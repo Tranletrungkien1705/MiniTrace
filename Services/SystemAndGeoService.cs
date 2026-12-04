@@ -200,6 +200,8 @@ public class SystemAndGeoService(AppDbContext db) : ISystemAndGeoService
         var group = await db.SysGroups.AsNoTracking().FirstOrDefaultAsync(x => x.Code.ToUpper() == grpUpper);
         if (group == null)
             return (false, $"Nhóm người dùng '{groupCode}' không có trong hệ thống!", "SysGroup_NotFound", []);
+        if (!group.Enable)
+            return (false, $"Nhóm người dùng '{group.Code}' đang ngừng hoạt động!", "Sys_Group_CheckDB_FlagActiveNotMatched", []);
 
         var requested = (userCodes ?? [])
             .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -211,8 +213,12 @@ public class SystemAndGeoService(AppDbContext db) : ISystemAndGeoService
         var userMap = existingUsers.ToDictionary(u => u.Code.ToUpperInvariant(), u => u);
         foreach (var uc in requested)
         {
-            if (!userMap.ContainsKey(U(uc)))
+            if (!userMap.TryGetValue(U(uc), out var user))
                 return (false, $"Người dùng '{uc}' không tồn tại trong hệ thống!", "SysUser_NotFound", []);
+            if (!user.Enable)
+                return (false, $"Người dùng '{user.Code}' đang ngừng hoạt động!", "Sys_User_CheckDB_FlagActiveNotMatched", []);
+            if (!string.Equals(group.DLCode, user.DLCode, StringComparison.OrdinalIgnoreCase))
+                return (false, $"Người dùng '{user.Code}' ({user.DLCode}) không thuộc đơn vị '{group.DLCode}' của nhóm!", "Sys_UserInGroup_Save_InputTblDtl_InvalidDLCode", []);
         }
 
         var nowStr = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
@@ -269,6 +275,8 @@ public class SystemAndGeoService(AppDbContext db) : ISystemAndGeoService
         var group = await db.SysGroups.AsNoTracking().FirstOrDefaultAsync(x => x.Code.ToUpper() == grpUpper);
         if (group == null)
             return (false, $"Nhóm người dùng '{groupCode}' không có trong hệ thống!", "SysGroup_NotFound", []);
+        if (!group.Enable)
+            return (false, $"Nhóm người dùng '{group.Code}' đang ngừng hoạt động!", "Sys_Group_CheckDB_FlagActiveNotMatched", []);
 
         var requested = (moduleCodes ?? [])
             .Where(x => !string.IsNullOrWhiteSpace(x))

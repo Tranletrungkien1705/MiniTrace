@@ -606,7 +606,6 @@ public static class Seeder
             db.SysUserInGroups.AddRange(
                 new SysUserInGroup { GroupCode = "ADMIN", UserCode = "admin", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
                 new SysUserInGroup { GroupCode = "ADMIN", UserCode = "kcs01", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
-                new SysUserInGroup { GroupCode = "KCS_SX", UserCode = "kcs01", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
                 new SysUserInGroup { GroupCode = "KCS_SX", UserCode = "kcs02", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
                 new SysUserInGroup { GroupCode = "DL_VIEW", UserCode = "dlhn01", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
             );

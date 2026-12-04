@@ -193,18 +193,18 @@ public class Wave6FinalTests
             Assert.Equal("QA_TEAM", created!.Code);
 
             // Gán người dùng (GetSysUser -> SaveUserInGroup) + kiểm ShowDetailData
-            var (okSaveU, _, _, savedUsers) = await sysSvc.SaveUsersInGroupAsync("QA_TEAM", ["kcs01", "kcs02", "kcs01"], "tester");
+            var (okSaveU, _, _, savedUsers) = await sysSvc.SaveUsersInGroupAsync("QA_TEAM", ["admin", "kcs01", "admin"], "tester");
             Assert.True(okSaveU);
             Assert.Equal(2, savedUsers.Count);
 
             var detailUsers = await sysSvc.GetUsersByGroupAsync("QA_TEAM");
             Assert.Equal(2, detailUsers.Count);
 
-            // Gán lại thay thế danh sách (xóa kcs01, giữ kcs02)
-            await sysSvc.SaveUsersInGroupAsync("QA_TEAM", ["kcs02"], "tester");
+            // Gán lại thay thế danh sách (xóa admin, giữ kcs01)
+            await sysSvc.SaveUsersInGroupAsync("QA_TEAM", ["kcs01"], "tester");
             var detailAfter = await sysSvc.GetUsersByGroupAsync("QA_TEAM");
             Assert.Single(detailAfter);
-            Assert.Equal("kcs02", detailAfter[0].Code);
+            Assert.Equal("kcs01", detailAfter[0].Code);
 
             // Gán module (GetSysModule -> SaveModuleInGroup)
             var (okSaveM, _, _, savedMods) = await sysSvc.SaveModulesInGroupAsync("QA_TEAM", ["MNU_INV_BALANCE_SERIAL", "MNU_INV_IN_FG"], "tester");
@@ -218,6 +218,60 @@ public class Wave6FinalTests
             Assert.True(okDel);
             Assert.Empty(await sysSvc.GetAccessByGroupAsync("QA_TEAM"));
             Assert.Empty(await sysSvc.GetUsersByGroupAsync("QA_TEAM"));
+        }
+    }
+
+    [Fact]
+    public async Task Wave6_SaveModulesInGroup_InactiveGroup_Returns_FlagActiveNotMatched()
+    {
+        var (_, _, sysSvc, conn) = await NewSeededAsync(); using (conn)
+        {
+            var (ok, _, errCode, saved) = await sysSvc.SaveModulesInGroupAsync("DL_VIEW", ["MNU_INV_BALANCE_SERIAL"], "tester");
+            Assert.False(ok);
+            Assert.Equal("Sys_Group_CheckDB_FlagActiveNotMatched", errCode);
+            Assert.Empty(saved);
+        }
+    }
+
+    [Fact]
+    public async Task Wave6_SaveUsersInGroup_InactiveGroup_Returns_FlagActiveNotMatched()
+    {
+        var (_, _, sysSvc, conn) = await NewSeededAsync(); using (conn)
+        {
+            var (ok, _, errCode, saved) = await sysSvc.SaveUsersInGroupAsync("DL_VIEW", ["dlhn01"], "tester");
+            Assert.False(ok);
+            Assert.Equal("Sys_Group_CheckDB_FlagActiveNotMatched", errCode);
+            Assert.Empty(saved);
+        }
+    }
+
+    [Fact]
+    public async Task Wave6_SaveUsersInGroup_InactiveUser_Returns_UserFlagActiveNotMatched()
+    {
+        var (_, _, sysSvc, conn) = await NewSeededAsync(); using (conn)
+        {
+            var (okCr, _, _, _) = await sysSvc.CreateGroupAsync(new SysGroupSaveReq
+            {
+                Code = "TS_TEAM", DLCode = "TIENSON", Description = "Nhóm Tiên Sơn hoạt động", Enable = true
+            }, "tester");
+            Assert.True(okCr);
+
+            var (ok, _, errCode, saved) = await sysSvc.SaveUsersInGroupAsync("TS_TEAM", ["dlhn01"], "tester");
+            Assert.False(ok);
+            Assert.Equal("Sys_User_CheckDB_FlagActiveNotMatched", errCode);
+            Assert.Empty(saved);
+        }
+    }
+
+    [Fact]
+    public async Task Wave6_SaveUsersInGroup_MismatchedDLCode_Returns_InvalidDLCode()
+    {
+        var (_, _, sysSvc, conn) = await NewSeededAsync(); using (conn)
+        {
+            var (ok, _, errCode, saved) = await sysSvc.SaveUsersInGroupAsync("ADMIN", ["kcs02"], "tester");
+            Assert.False(ok);
+            Assert.Equal("Sys_UserInGroup_Save_InputTblDtl_InvalidDLCode", errCode);
+            Assert.Empty(saved);
         }
     }
 
