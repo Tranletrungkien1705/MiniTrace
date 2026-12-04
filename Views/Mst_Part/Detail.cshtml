@@ -1,0 +1,213 @@
+@model MiniTrace.Models.MstPart
+@{
+    ViewData["Title"] = "Chi tiết sản phẩm";
+    var notFoundCode = ViewBag.NotFoundCode as string;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Chi tiết sản phẩm
+        <small class="text-muted fw-normal fs-6">(port 1:1 Detail.cshtml — Mst_Part)</small>
+    </h1>
+    <div class="d-flex gap-2">
+        @if (!string.IsNullOrEmpty(Model.PartCode) && string.IsNullOrEmpty(notFoundCode))
+        {
+            <a class="btn btn-primary btn-sm" href="@Url.Action("Update", "Mst_Part", new { partcode = Model.PartCode })"><i class="bi bi-pencil me-1"></i>Sửa</a>
+        }
+        <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("Index", "Mst_Part")"><i class="bi bi-arrow-left me-1"></i>Quay lại</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(notFoundCode))
+{
+    <div class="alert alert-warning">Sản phẩm '@notFoundCode' không có trong hệ thống!</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Mã sản phẩm</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.PartCode" readonly />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Mã vạch</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.PartBarCode" readonly />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Mã Brand</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.BrandCode" readonly />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Tên sản phẩm (TA)</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.PartName" readonly />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Tên sản phẩm (TV)</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.PartNameFS" readonly />
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Mã loại sản phẩm</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.PartType (@Model.PartTypeName)" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Mã nhóm sản phẩm</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.PMType" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Đơn vị chuẩn</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.PartUnitCodeStd" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Đơn vị thường dùng</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.PartUnitCodeDefault" readonly />
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Mã loại bảo hành</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.WarrantyType" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Tồn kho tối thiểu</label>
+                <input type="text" class="form-control form-control-sm text-end" value="@Model.QtyMinSt.ToString("N0")" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Tồn kho tối ưu</label>
+                <input type="text" class="form-control form-control-sm text-end" value="@Model.QtyEffSt.ToString("N0")" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Tồn kho tối đa</label>
+                <input type="text" class="form-control form-control-sm text-end" value="@Model.QtyMaxSt.ToString("N0")" readonly />
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Giá nhập</label>
+                <input type="text" class="form-control form-control-sm text-end" value="@Model.UPIn.ToString("N2")" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Giá bán</label>
+                <input type="text" class="form-control form-control-sm text-end" value="@Model.UPOut.ToString("N2")" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Thời hạn sử dụng (tháng)</label>
+                <input type="text" class="form-control form-control-sm text-end" value="@Model.QtyEffMonth.ToString("N0")" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Ghi chú thời gian</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.RemarkForEffUsed" readonly />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">File đính kèm</label>
+                <div class="form-control form-control-sm bg-light">
+                    @if (!string.IsNullOrWhiteSpace(Model.FilePath))
+                    {
+                        <a href="@Model.FilePath" target="_blank">@Model.FilePath</a>
+                    }
+                    else
+                    {
+                        <span class="text-muted">(Không có)</span>
+                    }
+                </div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Ảnh đại diện</label>
+                <div class="form-control form-control-sm bg-light">
+                    @if (!string.IsNullOrWhiteSpace(Model.ImagePath))
+                    {
+                        <a href="@Model.ImagePath" target="_blank">@Model.ImagePath</a>
+                    }
+                    else
+                    {
+                        <span class="text-muted">(Không có)</span>
+                    }
+                </div>
+            </div>
+
+            <div class="col-12">
+                <div class="d-flex flex-wrap gap-4 border rounded p-2 bg-light">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" checked="@(Model.FlagBOM == "1")" disabled />
+                        <label class="form-check-label small fw-semibold">FlagBOM</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" checked="@(Model.FlagVirtual == "1")" disabled />
+                        <label class="form-check-label small fw-semibold">Cờ part ảo</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" checked="@(Model.FlagInputLot == "1")" disabled />
+                        <label class="form-check-label small fw-semibold">Cờ quản lý LOT</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" checked="@(Model.FlagInputSerial == "1")" disabled />
+                        <label class="form-check-label small fw-semibold">Cờ quản lý Serial</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" checked="@(Model.FlagActive == "1")" disabled />
+                        <label class="form-check-label small fw-semibold">Kích hoạt</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Link quy trình sản xuất</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.UrlMnfSequence" readonly />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Tiêu chuẩn</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.MnfStandard" readonly />
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Nguồn gốc</label>
+                <textarea rows="2" class="form-control form-control-sm" readonly>@Model.PartOrigin</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Mô tả</label>
+                <textarea rows="2" class="form-control form-control-sm" readonly>@Model.PartDesc</textarea>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Thành phần</label>
+                <textarea rows="2" class="form-control form-control-sm" readonly>@Model.PartComponents</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Cách dùng</label>
+                <textarea rows="2" class="form-control form-control-sm" readonly>@Model.InstructionForUse</textarea>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Bảo quản</label>
+                <textarea rows="2" class="form-control form-control-sm" readonly>@Model.PartStorage</textarea>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Giới thiệu sản phẩm</label>
+                <textarea rows="2" class="form-control form-control-sm" readonly>@Model.PartIntroduction</textarea>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label small fw-semibold">Quy cách</label>
+                <textarea rows="2" class="form-control form-control-sm" readonly>@Model.PartStyle</textarea>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small text-muted">Người tạo</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.CreateBy" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small text-muted">Người sửa</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.UpdateBy" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small text-muted">LogLUBy</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.LogLUBy" readonly />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small text-muted">LogLUDTime</label>
+                <input type="text" class="form-control form-control-sm" value="@Model.LogLUDTime" readonly />
+            </div>
+        </div>
+    </div>
+</div>

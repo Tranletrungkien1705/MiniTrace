@@ -16,6 +16,7 @@ namespace MiniTrace.Controllers;
 public class ApiV1Controller(
     ITraceService svc,
     IInventoryReportAndSerialService invSvc,
+    IMasterCatalogService catSvc,
     AppDbContext db,
     ICache cache,
     ITenantContext tenant) : ControllerBase
@@ -930,6 +931,159 @@ public class ApiV1Controller(
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, docNo });
     }
+
+    // =========================================================================
+    // WAVE 5 — PORT 1:1 DANH MỤC Mst_Part & Mst_Dealer (100% CỘT NGUỒN)
+    // =========================================================================
+
+    [HttpGet("mst-parts")]
+    public async Task<IActionResult> ListMstParts(
+        [FromQuery] string? partCode, [FromQuery] string? partName, [FromQuery] string? partType,
+        [FromQuery] string? pmType, [FromQuery] string? brandCode, [FromQuery] string? flagActive,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    {
+        var res = await catSvc.SearchPartsAsync(partCode, partName, partType, pmType, brandCode, flagActive, page, pageSize);
+        return Ok(new
+        {
+            res.TotalCount,
+            res.TotalAll,
+            res.TotalActive,
+            res.TotalInactive,
+            res.Page,
+            res.PageSize,
+            res.TotalPages,
+            items = res.Items.Select(ToMstPartDto)
+        });
+    }
+
+    [HttpGet("mst-parts/{partCode}")]
+    public async Task<IActionResult> GetMstPart(string partCode)
+    {
+        var item = await catSvc.GetPartByCodeAsync(partCode);
+        if (item == null) return NotFound(new { errorCode = "MstPart_NotFound", error = $"Sản phẩm '{partCode}' không có trong hệ thống!" });
+        return Ok(ToMstPartDto(item));
+    }
+
+    [HttpPost("mst-parts")]
+    public async Task<IActionResult> CreateMstPart([FromBody] MstPartSaveReq r)
+    {
+        var (ok, msg, errCode, entity) = await catSvc.CreatePartAsync(r, r.Actor ?? "api");
+        if (!ok || entity == null)
+        {
+            if (errCode == "MstPart_Add_PartCodeExist") return Conflict(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, item = ToMstPartDto(entity) });
+    }
+
+    [HttpPut("mst-parts/{partCode}")]
+    public async Task<IActionResult> UpdateMstPart(string partCode, [FromBody] MstPartSaveReq r)
+    {
+        var (ok, msg, errCode, entity) = await catSvc.PartialUpdatePartAsync(partCode, r, r.Actor ?? "api");
+        if (!ok || entity == null)
+        {
+            if (errCode == "MstPart_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, item = ToMstPartDto(entity) });
+    }
+
+    [HttpDelete("mst-parts/{partCode}")]
+    public async Task<IActionResult> DeleteMstPart(string partCode, [FromQuery] string? actor)
+    {
+        var (ok, msg, errCode) = await catSvc.DeletePartAsync(partCode, actor ?? "api");
+        if (!ok)
+        {
+            if (errCode == "MstPart_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, partCode });
+    }
+
+    [HttpGet("mst-dealers")]
+    public async Task<IActionResult> ListMstDealers(
+        [FromQuery] string? dlCode, [FromQuery] string? dlName, [FromQuery] string? invCode,
+        [FromQuery] string? pmType, [FromQuery] string? flagActive,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    {
+        var res = await catSvc.SearchDealersAsync(dlCode, dlName, invCode, pmType, flagActive, page, pageSize);
+        return Ok(new
+        {
+            res.TotalCount,
+            res.TotalAll,
+            res.TotalActive,
+            res.TotalInactive,
+            res.Page,
+            res.PageSize,
+            res.TotalPages,
+            items = res.Items.Select(ToMstDealerDto)
+        });
+    }
+
+    [HttpGet("mst-dealers/{dlCode}")]
+    public async Task<IActionResult> GetMstDealer(string dlCode)
+    {
+        var item = await catSvc.GetDealerByCodeAsync(dlCode);
+        if (item == null) return NotFound(new { errorCode = "MstDealer_NotFound", error = $"Mã đơn vị '{dlCode}' không có trong hệ thống!" });
+        return Ok(ToMstDealerDto(item));
+    }
+
+    [HttpPost("mst-dealers")]
+    public async Task<IActionResult> CreateMstDealer([FromBody] MstDealerSaveReq r)
+    {
+        var (ok, msg, errCode, entity) = await catSvc.CreateDealerAsync(r, r.Actor ?? "api");
+        if (!ok || entity == null)
+        {
+            if (errCode == "MstDealer_Add_DLCodeExist") return Conflict(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, item = ToMstDealerDto(entity) });
+    }
+
+    [HttpPut("mst-dealers/{dlCode}")]
+    public async Task<IActionResult> UpdateMstDealer(string dlCode, [FromBody] MstDealerSaveReq r)
+    {
+        var (ok, msg, errCode, entity) = await catSvc.PartialUpdateDealerAsync(dlCode, r, r.Actor ?? "api");
+        if (!ok || entity == null)
+        {
+            if (errCode == "MstDealer_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, item = ToMstDealerDto(entity) });
+    }
+
+    [HttpDelete("mst-dealers/{dlCode}")]
+    public async Task<IActionResult> DeleteMstDealer(string dlCode, [FromQuery] string? actor)
+    {
+        var (ok, msg, errCode) = await catSvc.DeleteDealerAsync(dlCode, actor ?? "api");
+        if (!ok)
+        {
+            if (errCode == "MstDealer_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, dlCode });
+    }
+
+    private static object ToMstPartDto(MstPart p) => new
+    {
+        p.Id, p.PartCode, p.PartBarCode, p.PartName, p.PartNameFS, p.PartDesc,
+        p.PartType, p.PartTypeName, p.PMType, p.BrandCode,
+        p.PartUnitCodeStd, p.PartUnitCodeDefault,
+        p.QtyMaxSt, p.QtyMinSt, p.QtyEffSt, p.UPIn, p.UPOut,
+        p.FilePath, p.ImagePath, p.QtyEffMonth,
+        p.PartOrigin, p.PartComponents, p.InstructionForUse, p.PartStorage,
+        p.UrlMnfSequence, p.MnfStandard, p.PartStyle, p.PartIntroduction,
+        p.FlagBOM, p.FlagVirtual, p.FlagInputLot, p.FlagInputSerial, p.FlagActive,
+        p.RemarkForEffUsed, p.WarrantyType,
+        p.LogLUDTime, p.LogLUBy, p.CreateBy, p.UpdateBy
+    };
+
+    private static object ToMstDealerDto(MstDealer d) => new
+    {
+        d.Id, d.DLCode, d.DLCodeParent, d.DLBUCode, d.DLBUPattern, d.DLLevel,
+        d.InvCode, d.DLName, d.PMType, d.FlagRoot, d.SkycicSiteID,
+        d.Remark, d.FlagActive, d.LogLUDTime, d.LogLUBy, d.CreateBy, d.UpdateBy
+    };
 
     private static object ToSerialDto(InvInventoryBalanceSerial s) => new
     {

@@ -67,6 +67,7 @@ public interface IInventoryReportAndSerialService
     Task<(bool Ok, string Message, string? ErrorCode)> DeleteInvOutFGAsync(string ifInvOutFGNo, string actor);
 
     Task<List<InvFInventoryInFG>> SearchInvInFGsAsync(string? docNo, string? partCode, string? fromDate, string? toDate, string? status);
+    Task<PagedCatalogResult<InvFInventoryInFG>> SearchInvInFGsPagedAsync(string? docNo, string? partCode, string? fromDate, string? toDate, string? status, int page = 1, int pageSize = 20);
     Task<(bool Ok, string Message, string? ErrorCode)> DeleteInvInFGAsync(string ifInvInFGNo, string actor);
 
     string BuildCsv<T>(IEnumerable<T> items, (string Header, Func<T, object?> Getter)[] columns);
@@ -3537,6 +3538,26 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         var resolvedInv = !string.IsNullOrWhiteSpace(invCode) ? U(invCode) : (existing != null && !string.IsNullOrWhiteSpace(existing.InvCode) ? existing.InvCode : InvConst.DefaultInvCode);
         var resolvedFormOut = !string.IsNullOrWhiteSpace(formOutType) ? U(formOutType) : (existing != null && !string.IsNullOrWhiteSpace(existing.FormOutType) ? existing.FormOutType : InvConst.FormOutType.KhongMaVach);
 
+        // Guard InvFInventoryOut_CheckQtyNoSerial ngay lúc Create/Update cho phiếu KHONGMAVACH:
+        // Qty <= (QtyPlanTotal - QtyTotalOK) tại kho xuất resolvedInv
+        if (string.Equals(resolvedFormOut, InvConst.FormOutType.KhongMaVach, StringComparison.OrdinalIgnoreCase))
+        {
+            var invUpper = U(resolvedInv);
+            var balMap = (await db.InvBalances.AsNoTracking()
+                .Where(b => b.InvCode.ToUpper() == invUpper)
+                .ToListAsync())
+                .GroupBy(b => U(b.PartCode))
+                .ToDictionary(g => g.Key, g => g.First());
+
+            foreach (var (mp, qty) in resolvedParts)
+            {
+                balMap.TryGetValue(U(mp.PartCode), out var bal);
+                var availNoSerial = (bal?.QtyPlanTotal ?? 0.0) - (bal?.QtyTotalOK ?? 0.0);
+                if (qty <= 0 || (decimal)qty > (decimal)availNoSerial)
+                    return (false, $"Sản phẩm '{mp.PartCode}' tại kho '{resolvedInv}' không đủ tồn kho chưa gắn tem để xuất ({qty} > {availNoSerial}).", "InvFInventoryOut_CheckQtyNoSerial_InvalidQty", null);
+            }
+        }
+
         if (existing == null)
         {
             existing = new InvFInventoryOutFG
@@ -3626,6 +3647,18 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         existing.LogLUDTime = nowStr; existing.LogLUBy = who;
         existing.UpdateBy = who; existing.UpdateDTime = now;
 
+        var isNoSerialDoc = string.Equals(existing.FormOutType, InvConst.FormOutType.KhongMaVach, StringComparison.OrdinalIgnoreCase);
+        Dictionary<string, InvInventoryBalance>? noSerialBalMap = null;
+        if (isNoSerialDoc)
+        {
+            var invUpper = U(existing.InvCode);
+            noSerialBalMap = (await db.InvBalances.AsNoTracking()
+                .Where(b => b.InvCode.ToUpper() == invUpper)
+                .ToListAsync())
+                .GroupBy(b => U(b.PartCode))
+                .ToDictionary(g => g.Key, g => g.First());
+        }
+
         if (details != null)
         {
             if (details.Count == 0)
@@ -3651,17 +3684,30 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
                 if (existingMap.TryGetValue(pk, out var row))
                 {
-                    if (d.Qty.HasValue)
+                    var checkQty = d.Qty.HasValue ? (double)d.Qty.Value : row.Qty;
+                    if (d.Qty.HasValue && d.Qty.Value <= 0)
+                        return (false, $"Qty của '{mp.PartCode}' phải > 0.", "InvF_InventoryOutFG_Save_InvalidQty", null);
+                    if (isNoSerialDoc && noSerialBalMap != null)
                     {
-                        if (d.Qty.Value <= 0) return (false, $"Qty của '{mp.PartCode}' phải > 0.", "InvF_InventoryOutFG_Save_InvalidQty", null);
-                        row.Qty = (double)d.Qty.Value;
+                        noSerialBalMap.TryGetValue(pk, out var bal);
+                        var availNoSerial = (bal?.QtyPlanTotal ?? 0.0) - (bal?.QtyTotalOK ?? 0.0);
+                        if ((decimal)checkQty > (decimal)availNoSerial)
+                            return (false, $"Sản phẩm '{mp.PartCode}' tại kho '{existing.InvCode}' không đủ tồn kho chưa gắn tem để xuất ({checkQty} > {availNoSerial}).", "InvFInventoryOut_CheckQtyNoSerial_InvalidQty", null);
                     }
+                    if (d.Qty.HasValue) row.Qty = (double)d.Qty.Value;
                     row.LogLUDTime = nowStr; row.LogLUBy = who; row.UpdateBy = who; row.UpdateDTime = now;
                 }
                 else
                 {
                     if (!d.Qty.HasValue || d.Qty.Value <= 0)
                         return (false, $"Dòng mới '{mp.PartCode}' cần Qty > 0.", "InvF_InventoryOutFG_Save_InvalidQty", null);
+                    if (isNoSerialDoc && noSerialBalMap != null)
+                    {
+                        noSerialBalMap.TryGetValue(pk, out var bal);
+                        var availNoSerial = (bal?.QtyPlanTotal ?? 0.0) - (bal?.QtyTotalOK ?? 0.0);
+                        if (d.Qty.Value > (decimal)availNoSerial)
+                            return (false, $"Sản phẩm '{mp.PartCode}' tại kho '{existing.InvCode}' không đủ tồn kho chưa gắn tem để xuất ({d.Qty.Value} > {availNoSerial}).", "InvFInventoryOut_CheckQtyNoSerial_InvalidQty", null);
+                    }
                     db.InvOutFGDtls.Add(new InvFInventoryOutFGDtl
                     {
                         IF_InvOutFGNo = existing.IF_InvOutFGNo, PartCode = mp.PartCode, Qty = (double)d.Qty.Value,
@@ -3669,6 +3715,17 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                         LogLUDTime = nowStr, LogLUBy = who, CreateBy = who, UpdateBy = who, CreateDTime = now, UpdateDTime = now
                     });
                 }
+            }
+        }
+        else if (isNoSerialDoc && !string.IsNullOrWhiteSpace(invCode) && noSerialBalMap != null)
+        {
+            var existingDtls = await db.InvOutFGDtls.AsNoTracking().Where(x => x.IF_InvOutFGNo.ToUpper() == docNo).ToListAsync();
+            foreach (var row in existingDtls)
+            {
+                noSerialBalMap.TryGetValue(U(row.PartCode), out var bal);
+                var availNoSerial = (bal?.QtyPlanTotal ?? 0.0) - (bal?.QtyTotalOK ?? 0.0);
+                if ((decimal)row.Qty > (decimal)availNoSerial)
+                    return (false, $"Sản phẩm '{row.PartCode}' tại kho '{existing.InvCode}' không đủ tồn kho chưa gắn tem để xuất ({row.Qty} > {availNoSerial}).", "InvFInventoryOut_CheckQtyNoSerial_InvalidQty", null);
             }
         }
 
@@ -3701,11 +3758,22 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
     public async Task<List<InvFInventoryInFG>> SearchInvInFGsAsync(
         string? docNo, string? partCode, string? fromDate, string? toDate, string? status)
     {
+        var paged = await SearchInvInFGsPagedAsync(docNo, partCode, fromDate, toDate, status, page: 1, pageSize: 200);
+        return paged.Items;
+    }
+
+    public async Task<PagedCatalogResult<InvFInventoryInFG>> SearchInvInFGsPagedAsync(
+        string? docNo, string? partCode, string? fromDate, string? toDate, string? status,
+        int page = 1, int pageSize = 20)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+
         var q = db.InvInFGs.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(docNo))
         {
-            var term = docNo.Trim();
-            q = q.Where(x => EF.Functions.Like(x.IF_InvInFGNo, $"%{term}%"));
+            var term = docNo.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+            q = q.Where(x => EF.Functions.Like(x.IF_InvInFGNo, $"%{term}%", "\\"));
         }
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -3732,7 +3800,20 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                 .ToListAsync();
             q = q.Where(x => matchedNos.Contains(x.IF_InvInFGNo.ToUpper()));
         }
-        return await q.OrderByDescending(x => x.CreateDTime).ThenByDescending(x => x.Id).Take(200).ToListAsync();
+        var totalCount = await q.CountAsync();
+        var items = await q.OrderByDescending(x => x.CreateDTime).ThenByDescending(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        return new PagedCatalogResult<InvFInventoryInFG>
+        {
+            Items = items,
+            TotalCount = totalCount,
+            TotalAll = totalCount,
+            Page = page,
+            PageSize = pageSize
+        };
     }
 
     public async Task<(bool Ok, string Message, string? ErrorCode)> DeleteInvInFGAsync(string ifInvInFGNo, string actor)

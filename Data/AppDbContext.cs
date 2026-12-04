@@ -33,6 +33,13 @@ public class AppDbContext : DbContext
     public DbSet<InvInventoryBox> InvBoxes => Set<InvInventoryBox>();
     public DbSet<InvInventoryCanDlc> InvCanDlcs => Set<InvInventoryCanDlc>();
     public DbSet<InvInventoryTransaction> InvTransactions => Set<InvInventoryTransaction>();
+    // Bảng bổ sung Wave 5 — port 1:1 danh mục Mst_Dealer & tra cứu Mst_Part
+    public DbSet<MstDealer> MstDealers => Set<MstDealer>();
+    public DbSet<MstPartType> MstPartTypes => Set<MstPartType>();
+    public DbSet<MstPartUnit> MstPartUnits => Set<MstPartUnit>();
+    public DbSet<MstPartMaterialType> MstPartMaterialTypes => Set<MstPartMaterialType>();
+    public DbSet<MstBrand> MstBrands => Set<MstBrand>();
+    public DbSet<MstPartWarrantyType> MstPartWarrantyTypes => Set<MstPartWarrantyType>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -81,6 +88,12 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.OrgId, x.InvCode, x.PartCode, x.CreateDTimeSv });
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
+        b.Entity<MstDealer>(e => { e.HasIndex(x => new { x.OrgId, x.DLCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstPartType>(e => { e.HasIndex(x => new { x.OrgId, x.PartType }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstPartUnit>(e => { e.HasIndex(x => new { x.OrgId, x.PartUnitCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstPartMaterialType>(e => { e.HasIndex(x => new { x.OrgId, x.PMType }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstBrand>(e => { e.HasIndex(x => new { x.OrgId, x.BrandCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstPartWarrantyType>(e => { e.HasIndex(x => new { x.OrgId, x.WarrantyType }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
     }
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }

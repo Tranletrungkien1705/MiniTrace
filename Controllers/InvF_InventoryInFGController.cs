@@ -17,16 +17,21 @@ public class InvF_InventoryInFGController(IInventoryReportAndSerialService svc) 
     [HttpGet]
     public async Task<IActionResult> Index(
         string? ifinvinfgno = null, string? partcode = null,
-        string? fromdate = null, string? todate = null, string? tt = null)
+        string? fromdate = null, string? todate = null, string? tt = null,
+        int page = 1, int pageSize = 20)
     {
-        var list = await svc.SearchInvInFGsAsync(ifinvinfgno, partcode, fromdate, todate, tt);
+        var paged = await svc.SearchInvInFGsPagedAsync(ifinvinfgno, partcode, fromdate, todate, tt, page, pageSize);
         ViewBag.ListPart = await svc.GetActivePartsAsync();
         ViewBag.IF_InvInFGNo = ifinvinfgno ?? "";
         ViewBag.PartCode = partcode ?? "";
         ViewBag.FromDate = fromdate ?? "";
         ViewBag.ToDate = todate ?? "";
         ViewBag.IF_InvInFGStatus = tt ?? "";
-        return View("Index", list);
+        ViewBag.Page = paged.Page;
+        ViewBag.PageSize = paged.PageSize;
+        ViewBag.TotalCount = paged.TotalCount;
+        ViewBag.TotalPages = paged.TotalPages;
+        return View("Index", paged.Items);
     }
 
     [HttpGet]

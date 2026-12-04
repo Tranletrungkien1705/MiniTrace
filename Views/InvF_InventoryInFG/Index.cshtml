@@ -7,6 +7,10 @@
     var fromDate = ViewBag.FromDate as string ?? "";
     var toDate = ViewBag.ToDate as string ?? "";
     var status = ViewBag.IF_InvInFGStatus as string ?? "";
+    var curPage = (int)(ViewBag.Page ?? 1);
+    var pageSize = (int)(ViewBag.PageSize ?? 20);
+    var totalCount = (int)(ViewBag.TotalCount ?? Model.Count);
+    var totalPages = (int)(ViewBag.TotalPages ?? 1);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -59,6 +63,8 @@
                 </select>
             </div>
             <div class="col-md-1">
+                <input type="hidden" name="page" value="1" />
+                <input type="hidden" name="pageSize" value="@pageSize" />
                 <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-search"></i></button>
             </div>
         </form>
@@ -67,7 +73,7 @@
 
 <div class="card">
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold">Danh sách phiếu nhập kho thành phẩm (@Model.Count dòng)</span>
+        <span class="fw-semibold">Danh sách phiếu nhập kho thành phẩm (@Model.Count / @totalCount dòng · Trang @curPage/@totalPages)</span>
         <form id="tokenHolder" class="d-none">@Html.AntiForgeryToken()</form>
     </div>
     <div class="table-responsive">
@@ -85,7 +91,7 @@
                     <th>Diễn giải</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="inFgIndexBody">
                 @if (Model.Count == 0)
                 {
                     <tr><td colspan="9" class="text-center text-muted py-3">Không có phiếu nhập kho phù hợp.</td></tr>
@@ -98,12 +104,12 @@
                         <tr>
                             <td class="text-center">
                                 <div class="d-flex justify-content-center gap-1">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0" title="Chi tiết" onclick="showInDetail('@item.IF_InvInFGNo');"><i class="bi bi-eye"></i></button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 btn-in-detail" title="Chi tiết" data-docno="@item.IF_InvInFGNo"><i class="bi bi-eye"></i></button>
                                     @if (isPending)
                                     {
                                         <a class="btn btn-outline-primary btn-sm py-0" title="Sửa" href="@Url.Action("Update", "InvF_InventoryInFG", new { ifinvinfgno = item.IF_InvInFGNo })"><i class="bi bi-pencil"></i></a>
-                                        <button type="button" class="btn btn-outline-success btn-sm py-0" title="Duyệt" onclick="approveInFromIndex('@item.IF_InvInFGNo');"><i class="bi bi-check2"></i></button>
-                                        <button type="button" class="btn btn-outline-danger btn-sm py-0" title="Xóa" onclick="deleteInFromIndex('@item.IF_InvInFGNo');"><i class="bi bi-trash"></i></button>
+                                        <button type="button" class="btn btn-outline-success btn-sm py-0 btn-in-approve" title="Duyệt" data-docno="@item.IF_InvInFGNo"><i class="bi bi-check2"></i></button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 btn-in-delete" title="Xóa" data-docno="@item.IF_InvInFGNo"><i class="bi bi-trash"></i></button>
                                     }
                                 </div>
                             </td>
@@ -123,6 +129,28 @@
             </tbody>
         </table>
     </div>
+    @if (totalPages > 1)
+    {
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+            <span class="small text-muted">Trang @curPage / @totalPages (Tổng @totalCount phiếu)</span>
+            <nav aria-label="Phân trang phiếu nhập">
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item @(curPage <= 1 ? "disabled" : "")">
+                        <a class="page-link" href="@Url.Action("Index", "InvF_InventoryInFG", new { ifinvinfgno = docNo, partcode = partCode, fromdate = fromDate, todate = toDate, tt = status, page = Math.Max(1, curPage - 1), pageSize })">Trước</a>
+                    </li>
+                    @for (var p = Math.Max(1, curPage - 2); p <= Math.Min(totalPages, curPage + 2); p++)
+                    {
+                        <li class="page-item @(p == curPage ? "active" : "")">
+                            <a class="page-link" href="@Url.Action("Index", "InvF_InventoryInFG", new { ifinvinfgno = docNo, partcode = partCode, fromdate = fromDate, todate = toDate, tt = status, page = p, pageSize })">@p</a>
+                        </li>
+                    }
+                    <li class="page-item @(curPage >= totalPages ? "disabled" : "")">
+                        <a class="page-link" href="@Url.Action("Index", "InvF_InventoryInFG", new { ifinvinfgno = docNo, partcode = partCode, fromdate = fromDate, todate = toDate, tt = status, page = Math.Min(totalPages, curPage + 1), pageSize })">Sau</a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    }
 </div>
 
 <div class="modal fade" id="inDetailModal" tabindex="-1" aria-hidden="true">
@@ -144,29 +172,73 @@
         return el ? el.value : '';
     }
 
+    function showMsgBox(boxId, ok, text) {
+        var box = document.getElementById(boxId);
+        if (!box) return;
+        box.textContent = '';
+        var div = document.createElement('div');
+        div.className = ok ? 'alert alert-success' : 'alert alert-danger';
+        div.textContent = text || '';
+        box.appendChild(div);
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var tbody = document.getElementById('inFgIndexBody');
+        if (!tbody) return;
+        tbody.addEventListener('click', function (ev) {
+            var btn = ev.target.closest('button[data-docno]');
+            if (!btn) return;
+            var docNo = btn.getAttribute('data-docno') || '';
+            if (!docNo) return;
+            if (btn.classList.contains('btn-in-detail')) showInDetail(docNo);
+            else if (btn.classList.contains('btn-in-approve')) approveInFromIndex(docNo);
+            else if (btn.classList.contains('btn-in-delete')) deleteInFromIndex(docNo);
+        });
+    });
+
     async function showInDetail(docNo) {
         document.getElementById('inDetailTitle').textContent = 'Chi tiết phiếu nhập: ' + docNo;
-        document.getElementById('inDetailBody').innerHTML = 'Đang tải...';
+        var bodyEl = document.getElementById('inDetailBody');
+        bodyEl.textContent = 'Đang tải...';
         var modal = new bootstrap.Modal(document.getElementById('inDetailModal'));
         modal.show();
         var resp = await fetch('@Url.Action("DetailJson", "InvF_InventoryInFG")' + '?ifinvinfgno=' + encodeURIComponent(docNo));
         var data = await resp.json();
+        bodyEl.textContent = '';
         if (!data.success && !data.Success) {
-            document.getElementById('inDetailBody').innerHTML = '<div class="alert alert-danger">Không tải được chi tiết phiếu.</div>';
+            var errDiv = document.createElement('div');
+            errDiv.className = 'alert alert-danger';
+            errDiv.textContent = 'Không tải được chi tiết phiếu.';
+            bodyEl.appendChild(errDiv);
             return;
         }
         var h = data.header || {};
         var dtls = data.details || [];
-        var html = '<div class="small mb-2"><strong>Kho:</strong> ' + (h.invCode || '') +
-            ' · <strong>Hình thức:</strong> ' + (h.formInType || '') +
-            ' · <strong>PMType:</strong> ' + (h.pmType || '') +
-            ' · <strong>Trạng thái:</strong> ' + (h.iF_InvInFGStatus || h.IF_InvInFGStatus || '') + '</div>';
-        html += '<table class="table table-sm table-bordered"><thead><tr><th>Mã SP</th><th>Tên SP</th><th class="text-end">Số lượng</th><th class="text-center">Ngày SX</th></tr></thead><tbody>';
+        var meta = document.createElement('div');
+        meta.className = 'small mb-2';
+        meta.textContent = 'Kho: ' + (h.invCode || '') +
+            ' · Hình thức: ' + (h.formInType || '') +
+            ' · PMType: ' + (h.pmType || '') +
+            ' · Trạng thái: ' + (h.iF_InvInFGStatus || h.IF_InvInFGStatus || '');
+        bodyEl.appendChild(meta);
+
+        var tbl = document.createElement('table');
+        tbl.className = 'table table-sm table-bordered mb-0';
+        var thead = document.createElement('thead');
+        thead.innerHTML = '<tr><th>Mã SP</th><th>Tên SP</th><th class="text-end">Số lượng</th><th class="text-center">Ngày SX</th></tr>';
+        tbl.appendChild(thead);
+        var tb = document.createElement('tbody');
         dtls.forEach(function (d) {
-            html += '<tr><td class="fw-semibold">' + (d.partCode || '') + '</td><td>' + (d.partName || '') + '</td><td class="text-end">' + (d.qty || 0) + '</td><td class="text-center">' + (d.productionDate || '') + '</td></tr>';
+            var tr = document.createElement('tr');
+            var td1 = document.createElement('td'); td1.className = 'fw-semibold'; td1.textContent = d.partCode || '';
+            var td2 = document.createElement('td'); td2.textContent = d.partName || '';
+            var td3 = document.createElement('td'); td3.className = 'text-end'; td3.textContent = String(d.qty || 0);
+            var td4 = document.createElement('td'); td4.className = 'text-center'; td4.textContent = d.productionDate || '';
+            tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+            tb.appendChild(tr);
         });
-        html += '</tbody></table>';
-        document.getElementById('inDetailBody').innerHTML = html;
+        tbl.appendChild(tb);
+        bodyEl.appendChild(tbl);
     }
 
     async function approveInFromIndex(docNo) {
@@ -180,12 +252,11 @@
             body: body.toString()
         });
         var data = await resp.json();
-        var box = document.getElementById('inIndexMsg');
         if (data.success || data.Success) {
-            box.innerHTML = '<div class="alert alert-success">' + (data.title || data.Title) + '</div>';
+            showMsgBox('inIndexMsg', true, data.title || data.Title);
             setTimeout(function () { window.location.reload(); }, 500);
         } else {
-            box.innerHTML = '<div class="alert alert-danger">' + (data.detail || data.Detail || data.title || data.Title) + '</div>';
+            showMsgBox('inIndexMsg', false, data.detail || data.Detail || data.title || data.Title);
         }
     }
 
@@ -200,12 +271,11 @@
             body: body.toString()
         });
         var data = await resp.json();
-        var box = document.getElementById('inIndexMsg');
         if (data.success || data.Success) {
-            box.innerHTML = '<div class="alert alert-success">' + (data.title || data.Title) + '</div>';
+            showMsgBox('inIndexMsg', true, data.title || data.Title);
             setTimeout(function () { window.location.reload(); }, 500);
         } else {
-            box.innerHTML = '<div class="alert alert-danger">' + (data.detail || data.Detail || data.title || data.Title) + '</div>';
+            showMsgBox('inIndexMsg', false, data.detail || data.Detail || data.title || data.Title);
         }
     }
 </script>

@@ -99,6 +99,10 @@
                     <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("ExportTemplate", "InvF_InventoryOutFG")"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Mẫu CSV</a>
                     @if (isPending)
                     {
+                        <label class="btn btn-outline-secondary btn-sm mb-0" style="cursor:pointer;">
+                            <i class="bi bi-upload me-1"></i>Nhập CSV
+                            <input type="file" accept=".csv,.txt" class="d-none" onchange="importOutCsvUpdate(this);" />
+                        </label>
                         <select id="addOutPartSelect" class="form-select form-select-sm" style="width:200px">
                             @foreach (var p in parts)
                             {
@@ -172,6 +176,51 @@
         tbody.appendChild(tr);
     }
 
+    function showOutUpdateMsg(ok, text) {
+        var box = document.getElementById('updateOutMsg');
+        if (!box) return;
+        box.textContent = '';
+        var div = document.createElement('div');
+        div.className = ok ? 'alert alert-success' : 'alert alert-danger';
+        div.textContent = text || '';
+        box.appendChild(div);
+    }
+
+    function importOutCsvUpdate(input) {
+        if (!input || !input.files || !input.files[0]) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+            var text = (ev.target.result || '').replace(/^\uFEFF/, '');
+            var lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+            var tbody = document.getElementById('table-tbodyID');
+            var partMap = {};
+            document.querySelectorAll('#addOutPartSelect option').forEach(function (o) {
+                partMap[o.value.toUpperCase()] = o.getAttribute('data-name') || o.value;
+            });
+            for (var i = 0; i < lines.length; i++) {
+                var cols = lines[i].split(',').map(function (c) { return c.replace(/^"|"$/g, '').trim(); });
+                if (i === 0 && cols[0].toLowerCase() === 'partcode') continue;
+                var pc = cols[0];
+                var q = parseFloat(cols[1] || '1');
+                if (!pc || isNaN(q) || q <= 0) continue;
+                var tr = document.createElement('tr');
+                tr.className = 'trdata';
+                tr.setAttribute('data-partcode', pc);
+                tr.innerHTML =
+                    '<td class="text-center"><input type="checkbox" class="row-chk" checked /></td>' +
+                    '<td class="fw-semibold part-code"></td>' +
+                    '<td class="part-name"></td>' +
+                    '<td><input type="number" class="form-control form-control-sm text-end row-qty" min="1" step="1" /></td>';
+                tr.querySelector('.part-code').textContent = pc;
+                tr.querySelector('.part-name').textContent = partMap[pc.toUpperCase()] || pc;
+                tr.querySelector('.row-qty').value = q;
+                tbody.appendChild(tr);
+            }
+            input.value = '';
+        };
+        reader.readAsText(input.files[0], 'utf-8');
+    }
+
     async function saveUpdateOutFG() {
         var docNo = (document.getElementById('IF_InvOutFGNo').value || '').trim();
         if (!docNo) { alert('Số phiếu xuất không được trống!'); return; }
@@ -207,12 +256,11 @@
             body: body.toString()
         });
         var data = await resp.json();
-        var box = document.getElementById('updateOutMsg');
         if (data.success || data.Success) {
-            box.innerHTML = '<div class="alert alert-success">' + (data.title || data.Title) + '</div>';
+            showOutUpdateMsg(true, data.title || data.Title);
             setTimeout(function () { window.location.reload(); }, 600);
         } else {
-            box.innerHTML = '<div class="alert alert-danger">' + (data.detail || data.Detail || data.title || data.Title) + '</div>';
+            showOutUpdateMsg(false, data.detail || data.Detail || data.title || data.Title);
         }
     }
 
@@ -230,12 +278,11 @@
             body: body.toString()
         });
         var data = await resp.json();
-        var box = document.getElementById('updateOutMsg');
         if (data.success || data.Success) {
-            box.innerHTML = '<div class="alert alert-success">' + (data.title || data.Title) + '</div>';
+            showOutUpdateMsg(true, data.title || data.Title);
             setTimeout(function () { window.location.href = '@Url.Action("Create", "InvF_InventoryOutFG")'; }, 600);
         } else {
-            box.innerHTML = '<div class="alert alert-danger">' + (data.detail || data.Detail || data.title || data.Title) + '</div>';
+            showOutUpdateMsg(false, data.detail || data.Detail || data.title || data.Title);
         }
     }
 </script>

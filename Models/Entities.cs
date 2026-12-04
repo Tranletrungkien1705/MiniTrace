@@ -832,3 +832,182 @@ public class PartialInvOutFGDtlReq
     public string PartCode { get; set; } = "";
     public decimal? Qty { get; set; }
 }
+
+// ============================================================================
+// WAVE 5 — PORT 1:1 DANH MỤC Mst_Dealer & BẢNG TRA CỨU Mst_Part (iNOS.InBrand)
+// ============================================================================
+
+/// <summary>Danh mục đơn vị / đại lý nội bộ — port 1:1 bảng Mst_Dealer (16 cột nguồn).</summary>
+[Table("Mst_Dealer")]
+public class MstDealer : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string DLCode { get; set; } = "";              // Mã đơn vị (khóa nghiệp vụ)
+    public string? DLCodeParent { get; set; }             // Mã đơn vị cha
+    public string? DLBUCode { get; set; }                 // Mã đơn vị kinh doanh (BU)
+    public string? DLBUPattern { get; set; }              // Đường dẫn phân cấp BU
+    public double DLLevel { get; set; }                   // Cấp phân cấp đơn vị
+    public string? InvCode { get; set; }                  // Kho của đơn vị
+    public string DLName { get; set; } = "";              // Tên đơn vị
+    public string? PMType { get; set; }                   // Nhóm sản phẩm
+    public string FlagRoot { get; set; } = "0";           // Cờ đơn vị gốc (1/0)
+    public string? SkycicSiteID { get; set; }             // Mã site Skycic
+    public string? Remark { get; set; }                   // Ghi chú
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log cập nhật
+    public string? LogLUBy { get; set; }                  // Người ghi log cập nhật
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Danh mục loại sản phẩm — port 1:1 bảng Mst_PartType (7 cột nguồn).</summary>
+[Table("Mst_PartType")]
+public class MstPartType : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string PartType { get; set; } = "";            // Mã loại sản phẩm
+    public string PartTypeName { get; set; } = "";        // Tên loại sản phẩm
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Danh mục đơn vị tính — port 1:1 bảng Mst_PartUnit (8 cột nguồn).</summary>
+[Table("Mst_PartUnit")]
+public class MstPartUnit : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string PartUnitCode { get; set; } = "";        // Mã đơn vị tính
+    public string PartUnitName { get; set; } = "";        // Tên đơn vị tính
+    public string FlagUnitStd { get; set; } = "1";        // Cờ đơn vị chuẩn (1/0)
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Danh mục nhóm vật liệu — port 1:1 bảng Mst_PartMaterialType (7 cột nguồn).</summary>
+[Table("Mst_PartMaterialType")]
+public class MstPartMaterialType : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string PMType { get; set; } = "";              // Mã nhóm vật liệu
+    public string PMTypeName { get; set; } = "";          // Tên nhóm vật liệu
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Danh mục thương hiệu — port 1:1 bảng Mst_Brand (7 cột nguồn).</summary>
+[Table("Mst_Brand")]
+public class MstBrand : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string BrandCode { get; set; } = "";           // Mã thương hiệu
+    public string BrandName { get; set; } = "";           // Tên thương hiệu
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Danh mục loại bảo hành sản phẩm — port 1:1 bảng Mst_PartWarrantyType (11 cột nguồn).</summary>
+[Table("Mst_PartWarrantyType")]
+public class MstPartWarrantyType : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string? TenantId { get; set; }                 // Mã tenant nguồn
+    public string WarrantyType { get; set; } = "";        // Mã loại bảo hành
+    public string WarrantyName { get; set; } = "";        // Tên loại bảo hành
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? Remark { get; set; }                   // Ghi chú
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public DateTime CreateDTime { get; set; } = DateTime.Now; // Ngày tạo
+    public string? CreateBy { get; set; }                 // Người tạo
+    public DateTime UpdateDTime { get; set; } = DateTime.Now; // Ngày sửa
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Kết quả phân trang danh mục Wave 5.</summary>
+public class PagedCatalogResult<T>
+{
+    public List<T> Items { get; set; } = [];
+    public int TotalCount { get; set; }
+    public int TotalAll { get; set; }
+    public int TotalActive { get; set; }
+    public int TotalInactive { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+    public int TotalPages => PageSize <= 0 ? 1 : Math.Max(1, (int)Math.Ceiling((double)TotalCount / PageSize));
+}
+
+/// <summary>DTO tạo/cập nhật Mst_Part (dùng nullable cho partial PUT chống wipe cột).</summary>
+public class MstPartSaveReq
+{
+    public string? PartCode { get; set; }
+    public string? PartBarCode { get; set; }
+    public string? PartName { get; set; }
+    public string? PartNameFS { get; set; }
+    public string? PartDesc { get; set; }
+    public string? PartType { get; set; }
+    public string? PartTypeName { get; set; }
+    public string? PMType { get; set; }
+    public string? BrandCode { get; set; }
+    public string? PartUnitCodeStd { get; set; }
+    public string? PartUnitCodeDefault { get; set; }
+    public double? QtyMaxSt { get; set; }
+    public double? QtyMinSt { get; set; }
+    public double? QtyEffSt { get; set; }
+    public double? UPIn { get; set; }
+    public double? UPOut { get; set; }
+    public string? FilePath { get; set; }
+    public string? ImagePath { get; set; }
+    public double? QtyEffMonth { get; set; }
+    public string? PartOrigin { get; set; }
+    public string? PartComponents { get; set; }
+    public string? InstructionForUse { get; set; }
+    public string? PartStorage { get; set; }
+    public string? UrlMnfSequence { get; set; }
+    public string? MnfStandard { get; set; }
+    public string? PartStyle { get; set; }
+    public string? PartIntroduction { get; set; }
+    public string? FlagBOM { get; set; }
+    public string? FlagVirtual { get; set; }
+    public string? FlagInputLot { get; set; }
+    public string? FlagInputSerial { get; set; }
+    public string? FlagActive { get; set; }
+    public string? RemarkForEffUsed { get; set; }
+    public string? WarrantyType { get; set; }
+    public string? Actor { get; set; }
+}
+
+/// <summary>DTO tạo/cập nhật Mst_Dealer (dùng nullable cho partial PUT chống wipe cột).</summary>
+public class MstDealerSaveReq
+{
+    public string? DLCode { get; set; }
+    public string? DLCodeParent { get; set; }
+    public string? DLBUCode { get; set; }
+    public string? DLBUPattern { get; set; }
+    public double? DLLevel { get; set; }
+    public string? InvCode { get; set; }
+    public string? DLName { get; set; }
+    public string? PMType { get; set; }
+    public string? FlagRoot { get; set; }
+    public string? SkycicSiteID { get; set; }
+    public string? Remark { get; set; }
+    public string? FlagActive { get; set; }
+    public string? Actor { get; set; }
+}

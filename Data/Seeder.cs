@@ -194,6 +194,60 @@ public static class Seeder
             await db.SaveChangesAsync();
         }
 
+        // Seed Wave 5: Danh mục tra cứu cho Mst_Part & danh mục đơn vị Mst_Dealer
+        if (!await db.MstPartTypes.AnyAsync())
+        {
+            db.MstPartTypes.AddRange(
+                new MstPartType { PartType = "SENVOI", PartTypeName = "Sen vòi", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstPartType { PartType = "SU", PartTypeName = "Sứ vệ sinh", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+        if (!await db.MstPartUnits.AnyAsync())
+        {
+            db.MstPartUnits.AddRange(
+                new MstPartUnit { PartUnitCode = "BO", PartUnitName = "Bộ", FlagUnitStd = "1", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstPartUnit { PartUnitCode = "CAI", PartUnitName = "Cái", FlagUnitStd = "1", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstPartUnit { PartUnitCode = "HOP", PartUnitName = "Hộp", FlagUnitStd = "0", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+        if (!await db.MstPartMaterialTypes.AnyAsync())
+        {
+            db.MstPartMaterialTypes.AddRange(
+                new MstPartMaterialType { PMType = "SV", PMTypeName = "Sen vòi", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstPartMaterialType { PMType = "SU", PMTypeName = "Sứ vệ sinh", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+        if (!await db.MstBrands.AnyAsync())
+        {
+            db.MstBrands.AddRange(
+                new MstBrand { BrandCode = "VIGLACERA", BrandName = "Viglacera", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstBrand { BrandCode = "SANFI", BrandName = "Sanfi", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+        if (!await db.MstPartWarrantyTypes.AnyAsync())
+        {
+            db.MstPartWarrantyTypes.AddRange(
+                new MstPartWarrantyType { TenantId = "VGLA", WarrantyType = "A10", WarrantyName = "Bảo hành 12 tháng", FlagActive = "1", Remark = "Linh kiện tiêu chuẩn", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstPartWarrantyType { TenantId = "VGLA", WarrantyType = "A20", WarrantyName = "Bảo hành 24 tháng", FlagActive = "1", Remark = "Phụ kiện sen vòi", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstPartWarrantyType { TenantId = "VGLA", WarrantyType = "A30", WarrantyName = "Bảo hành 36 tháng", FlagActive = "1", Remark = "Sen vòi cao cấp", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstPartWarrantyType { TenantId = "VGLA", WarrantyType = "A40", WarrantyName = "Bảo hành 60 tháng", FlagActive = "1", Remark = "Sứ vệ sinh men Nano", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+        if (!await db.MstDealers.AnyAsync())
+        {
+            db.MstDealers.AddRange(
+                new MstDealer { DLCode = "HUNGYEN", DLCodeParent = "", DLBUCode = "VGLA", DLBUPattern = "/HUNGYEN/", DLLevel = 1, InvCode = "HUNGYEN", DLName = "Đơn vị trung tâm Hưng Yên", PMType = "SV", FlagRoot = "1", SkycicSiteID = "VGLA-HY", FlagActive = "1", Remark = "Đơn vị gốc phân phối", CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDealer { DLCode = "THUYNGUYEN", DLCodeParent = "HUNGYEN", DLBUCode = "VGLA", DLBUPattern = "/HUNGYEN/THUYNGUYEN/", DLLevel = 2, InvCode = "THUYNGUYEN", DLName = "Nhà máy Thủy Nguyên", PMType = "SU", FlagRoot = "0", SkycicSiteID = "VGLA-TN", FlagActive = "1", Remark = "Nhà máy sản xuất Sứ Hải Phòng", CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDealer { DLCode = "TIENSON", DLCodeParent = "HUNGYEN", DLBUCode = "VGLA", DLBUPattern = "/HUNGYEN/TIENSON/", DLLevel = 2, InvCode = "TIENSON", DLName = "Nhà máy Tiên Sơn", PMType = "SU", FlagRoot = "0", SkycicSiteID = "VGLA-TS", FlagActive = "1", Remark = "Nhà máy sản xuất Sứ Bắc Ninh", CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+
         if (!await db.MstAgents.AnyAsync())
         {
             db.MstAgents.AddRange(

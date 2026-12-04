@@ -1,0 +1,268 @@
+@model MiniTrace.Models.MstPart
+@{
+    ViewData["Title"] = "Tạo mới sản phẩm";
+    var partTypes = ViewBag.ListPartType as List<MiniTrace.Models.MstPartType> ?? [];
+    var partUnits = ViewBag.ListPartUnit as List<MiniTrace.Models.MstPartUnit> ?? [];
+    var pmTypes = ViewBag.ListPartMaterialType as List<MiniTrace.Models.MstPartMaterialType> ?? [];
+    var brands = ViewBag.ListMstBrand as List<MiniTrace.Models.MstBrand> ?? [];
+    var warrantyTypes = ViewBag.ListMstPartWarrantyType as List<MiniTrace.Models.MstPartWarrantyType> ?? [];
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Tạo mới sản phẩm
+        <small class="text-muted fw-normal fs-6">(port 1:1 Create.cshtml — Mst_Part)</small>
+    </h1>
+    <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("Index", "Mst_Part")"><i class="bi bi-arrow-left me-1"></i>Danh sách</a>
+</div>
+
+<div id="partCreateMsg"></div>
+
+<div class="card">
+    <div class="card-body">
+        <form id="manageForm" class="row g-3" enctype="multipart/form-data" onsubmit="return false;">
+            @Html.AntiForgeryToken()
+
+            <div class="col-md-4">
+                <label for="PartCode" class="form-label small fw-semibold">Mã sản phẩm <span class="text-danger">*</span></label>
+                <input type="text" id="PartCode" name="PartCode" class="form-control form-control-sm" autocomplete="off" autofocus required />
+            </div>
+            <div class="col-md-4">
+                <label for="PartBarCode" class="form-label small fw-semibold">Mã vạch (tự lấy theo Mã SP nếu trống)</label>
+                <input type="text" id="PartBarCode" name="PartBarCode" class="form-control form-control-sm" autocomplete="off" />
+            </div>
+            <div class="col-md-4">
+                <label for="BrandCode" class="form-label small fw-semibold">Mã Brand <span class="text-danger">*</span></label>
+                <select id="BrandCode" name="BrandCode" class="form-select form-select-sm" required>
+                    <option value="">-- Chọn Brand --</option>
+                    @foreach (var item in brands)
+                    {
+                        <option value="@item.BrandCode">@item.BrandCode — @item.BrandName</option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-md-6">
+                <label for="PartName" class="form-label small fw-semibold">Tên sản phẩm (TA) <span class="text-danger">*</span></label>
+                <input type="text" id="PartName" name="PartName" class="form-control form-control-sm" autocomplete="off" required />
+            </div>
+            <div class="col-md-6">
+                <label for="PartNameFS" class="form-label small fw-semibold">Tên sản phẩm (TV) <span class="text-danger">*</span></label>
+                <input type="text" id="PartNameFS" name="PartNameFS" class="form-control form-control-sm" autocomplete="off" required />
+            </div>
+
+            <div class="col-md-3">
+                <label for="PartType" class="form-label small fw-semibold">Mã loại sản phẩm <span class="text-danger">*</span></label>
+                <select id="PartType" name="PartType" class="form-select form-select-sm" required>
+                    <option value="">-- Chọn loại --</option>
+                    @foreach (var item in partTypes)
+                    {
+                        <option value="@item.PartType">@item.PartType — @item.PartTypeName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="PMType" class="form-label small fw-semibold">Mã nhóm sản phẩm <span class="text-danger">*</span></label>
+                <select id="PMType" name="PMType" class="form-select form-select-sm" required>
+                    <option value="">-- Chọn nhóm --</option>
+                    @foreach (var item in pmTypes)
+                    {
+                        <option value="@item.PMType">@item.PMType — @item.PMTypeName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="PartUnitCodeStd" class="form-label small fw-semibold">Đơn vị chuẩn <span class="text-danger">*</span></label>
+                <select id="PartUnitCodeStd" name="PartUnitCodeStd" class="form-select form-select-sm" required>
+                    <option value="">-- Chọn ĐV chuẩn --</option>
+                    @foreach (var item in partUnits)
+                    {
+                        <option value="@item.PartUnitCode">@item.PartUnitCode — @item.PartUnitName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="PartUnitCodeDefault" class="form-label small fw-semibold">Đơn vị thường dùng <span class="text-danger">*</span></label>
+                <select id="PartUnitCodeDefault" name="PartUnitCodeDefault" class="form-select form-select-sm" required>
+                    <option value="">-- Chọn ĐV thường dùng --</option>
+                    @foreach (var item in partUnits)
+                    {
+                        <option value="@item.PartUnitCode">@item.PartUnitCode — @item.PartUnitName</option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label for="WarrantyType" class="form-label small fw-semibold">Mã loại bảo hành</label>
+                <select id="WarrantyType" name="WarrantyType" class="form-select form-select-sm">
+                    <option value="">-- Chọn loại BH --</option>
+                    @foreach (var item in warrantyTypes)
+                    {
+                        <option value="@item.WarrantyType">@item.WarrantyType — @item.WarrantyName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="QtyMinSt" class="form-label small fw-semibold">Tồn kho tối thiểu <span class="text-danger">*</span></label>
+                <input type="number" step="any" min="0" id="QtyMinSt" name="QtyMinSt" class="form-control form-control-sm text-end" value="0" required />
+            </div>
+            <div class="col-md-3">
+                <label for="QtyEffSt" class="form-label small fw-semibold">Tồn kho tối ưu <span class="text-danger">*</span></label>
+                <input type="number" step="any" min="0" id="QtyEffSt" name="QtyEffSt" class="form-control form-control-sm text-end" value="0" required />
+            </div>
+            <div class="col-md-3">
+                <label for="QtyMaxSt" class="form-label small fw-semibold">Tồn kho tối đa <span class="text-danger">*</span></label>
+                <input type="number" step="any" min="0" id="QtyMaxSt" name="QtyMaxSt" class="form-control form-control-sm text-end" value="0" required />
+            </div>
+
+            <div class="col-md-3">
+                <label for="UPIn" class="form-label small fw-semibold">Giá nhập <span class="text-danger">*</span></label>
+                <input type="number" step="0.01" min="0" id="UPIn" name="UPIn" class="form-control form-control-sm text-end" value="0" required />
+            </div>
+            <div class="col-md-3">
+                <label for="UPOut" class="form-label small fw-semibold">Giá bán <span class="text-danger">*</span></label>
+                <input type="number" step="0.01" min="0" id="UPOut" name="UPOut" class="form-control form-control-sm text-end" value="0" required />
+            </div>
+            <div class="col-md-3">
+                <label for="QtyEffMonth" class="form-label small fw-semibold">Thời hạn sử dụng (tháng) <span class="text-danger">*</span></label>
+                <input type="number" step="1" min="0" id="QtyEffMonth" name="QtyEffMonth" class="form-control form-control-sm text-end" value="0" required />
+            </div>
+            <div class="col-md-3">
+                <label for="RemarkForEffUsed" class="form-label small fw-semibold">Ghi chú thời gian</label>
+                <input type="text" id="RemarkForEffUsed" name="RemarkForEffUsed" class="form-control form-control-sm" autocomplete="off" />
+            </div>
+
+            <div class="col-md-6">
+                <label for="file" class="form-label small fw-semibold">File đính kèm (tài liệu/bản vẽ)</label>
+                <input type="file" id="file" name="file" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-6">
+                <label for="fileImage" class="form-label small fw-semibold">Ảnh đại diện</label>
+                <input type="file" id="fileImage" name="fileImage" accept=".gif,.jpg,.jpeg,.png,.bmp" class="form-control form-control-sm" />
+            </div>
+
+            <div class="col-12">
+                <div class="d-flex flex-wrap gap-4 border rounded p-2 bg-light">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="FlagBOM" name="FlagBOM" value="1" checked />
+                        <input type="hidden" name="FlagBOM" value="0" />
+                        <label class="form-check-label small fw-semibold" for="FlagBOM">FlagBOM</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="FlagVirtual" name="FlagVirtual" value="1" checked />
+                        <input type="hidden" name="FlagVirtual" value="0" />
+                        <label class="form-check-label small fw-semibold" for="FlagVirtual">Cờ part ảo</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="FlagInputLot" name="FlagInputLot" value="1" />
+                        <input type="hidden" name="FlagInputLot" value="0" />
+                        <label class="form-check-label small fw-semibold" for="FlagInputLot">Cờ quản lý LOT</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="FlagInputSerial" name="FlagInputSerial" value="1" checked />
+                        <input type="hidden" name="FlagInputSerial" value="0" />
+                        <label class="form-check-label small fw-semibold" for="FlagInputSerial">Cờ quản lý Serial</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="FlagActive" name="FlagActive" value="1" checked />
+                        <input type="hidden" name="FlagActive" value="0" />
+                        <label class="form-check-label small fw-semibold" for="FlagActive">Kích hoạt</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label for="UrlMnfSequence" class="form-label small fw-semibold">Link quy trình sản xuất</label>
+                <input type="text" id="UrlMnfSequence" name="UrlMnfSequence" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-6">
+                <label for="MnfStandard" class="form-label small fw-semibold">Tiêu chuẩn</label>
+                <input type="text" id="MnfStandard" name="MnfStandard" class="form-control form-control-sm" />
+            </div>
+
+            <div class="col-md-6">
+                <label for="PartOrigin" class="form-label small fw-semibold">Nguồn gốc / Danh mục phụ kiện</label>
+                <textarea id="PartOrigin" name="PartOrigin" rows="2" class="form-control form-control-sm"></textarea>
+            </div>
+            <div class="col-md-6">
+                <label for="PartDesc" class="form-label small fw-semibold">Mô tả / Thông tin sản phẩm</label>
+                <textarea id="PartDesc" name="PartDesc" rows="2" class="form-control form-control-sm"></textarea>
+            </div>
+
+            <div class="col-md-6">
+                <label for="PartComponents" class="form-label small fw-semibold">Thành phần / Hình ảnh sản phẩm</label>
+                <textarea id="PartComponents" name="PartComponents" rows="2" class="form-control form-control-sm"></textarea>
+            </div>
+            <div class="col-md-6">
+                <label for="InstructionForUse" class="form-label small fw-semibold">Cách dùng / Hướng dẫn lắp đặt</label>
+                <textarea id="InstructionForUse" name="InstructionForUse" rows="2" class="form-control form-control-sm"></textarea>
+            </div>
+
+            <div class="col-md-6">
+                <label for="PartStorage" class="form-label small fw-semibold">Bảo quản / Bản vẽ kỹ thuật</label>
+                <textarea id="PartStorage" name="PartStorage" rows="2" class="form-control form-control-sm"></textarea>
+            </div>
+            <div class="col-md-6">
+                <label for="PartIntroduction" class="form-label small fw-semibold">Giới thiệu sản phẩm</label>
+                <textarea id="PartIntroduction" name="PartIntroduction" rows="2" class="form-control form-control-sm"></textarea>
+            </div>
+
+            <div class="col-12">
+                <label for="PartStyle" class="form-label small fw-semibold">Quy cách</label>
+                <textarea id="PartStyle" name="PartStyle" rows="2" class="form-control form-control-sm"></textarea>
+            </div>
+
+            <div class="col-12 d-flex gap-2">
+                <button type="button" id="btnSavePartCreate" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Lưu</button>
+                <button type="reset" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+                <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("Index", "Mst_Part")">Hủy</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function showCreateMsg(ok, text) {
+        var box = document.getElementById('partCreateMsg');
+        if (!box) return;
+        box.textContent = '';
+        var div = document.createElement('div');
+        div.className = ok ? 'alert alert-success' : 'alert alert-danger';
+        div.textContent = text || '';
+        box.appendChild(div);
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var btn = document.getElementById('btnSavePartCreate');
+        if (!btn) return;
+        btn.addEventListener('click', async function () {
+            var code = (document.getElementById('PartCode').value || '').trim();
+            if (!code) { showCreateMsg(false, 'Mã sản phẩm không được trống!'); return; }
+            var lot = document.getElementById('FlagInputLot').checked;
+            var ser = document.getElementById('FlagInputSerial').checked;
+            if (lot && ser) {
+                showCreateMsg(false, "Sản phẩm '" + code + "' chỉ quản lý LOT hoặc Serial!");
+                return;
+            }
+            var form = document.getElementById('manageForm');
+            var fd = new FormData(form);
+            fd.set('FlagBOM', document.getElementById('FlagBOM').checked ? '1' : '0');
+            fd.set('FlagVirtual', document.getElementById('FlagVirtual').checked ? '1' : '0');
+            fd.set('FlagInputLot', lot ? '1' : '0');
+            fd.set('FlagInputSerial', ser ? '1' : '0');
+            fd.set('FlagActive', document.getElementById('FlagActive').checked ? '1' : '0');
+
+            var resp = await fetch('@Url.Action("Create", "Mst_Part")', { method: 'POST', body: fd });
+            var data = await resp.json();
+            var msgs = data.messages || data.Messages || [];
+            if (data.success || data.Success) {
+                showCreateMsg(true, msgs[0] || data.title || 'Tạo sản phẩm thành công!');
+                setTimeout(function () { window.location.href = '@Url.Action("Index", "Mst_Part")'; }, 600);
+            } else {
+                showCreateMsg(false, msgs[0] || data.detail || data.Detail || 'Lỗi tạo sản phẩm!');
+            }
+        });
+    });
+</script>
+}

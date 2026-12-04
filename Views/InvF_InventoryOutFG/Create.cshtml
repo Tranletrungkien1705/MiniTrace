@@ -220,13 +220,19 @@
         });
         var data = await resp.json();
         var box = document.getElementById('createOutMsg');
+        box.textContent = '';
+        var alertDiv = document.createElement('div');
         if (data.success || data.Success) {
-            box.innerHTML = '<div class="alert alert-success">' + (data.title || data.Title) + '</div>';
+            alertDiv.className = 'alert alert-success';
+            alertDiv.textContent = data.title || data.Title || '';
+            box.appendChild(alertDiv);
             setTimeout(function () {
                 window.location.href = '@Url.Action("Update", "InvF_InventoryOutFG")' + '?ifinvoutfgno=' + encodeURIComponent(data.docNo || docNo);
             }, 600);
         } else {
-            box.innerHTML = '<div class="alert alert-danger">' + (data.detail || data.Detail || data.title || data.Title) + '</div>';
+            alertDiv.className = 'alert alert-danger';
+            alertDiv.textContent = data.detail || data.Detail || data.title || data.Title || '';
+            box.appendChild(alertDiv);
         }
     }
 </script>
