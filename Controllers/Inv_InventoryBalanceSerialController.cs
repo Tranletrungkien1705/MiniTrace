@@ -349,4 +349,120 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         TempData[ok ? "Success" : "Error"] = msg;
         return RedirectToAction(nameof(CanNoAgentCodeDC));
     }
+
+    // =========================================================================
+    // WAVE 3 — 2 MÀN HÌNH GHÉP SERIAL - HỘP - SP & SERIAL - THÙNG - SP
+    // =========================================================================
+
+    // W3-5. Ghép Serial - Mã hộp - Mã sản phẩm (SerialNoBoxPartCode.cshtml / MapSerialNoBoxPartCode)
+    [HttpGet]
+    public async Task<IActionResult> SerialNoBoxPartCode()
+    {
+        ViewBag.Today = DateTime.Now.ToString("yyyy-MM-dd");
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.UserBox = "";
+        ViewBag.RawText = "";
+        ViewBag.ListDuLieuMayQuet = new List<string>();
+        ViewBag.RecentSerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagBox == InvConst.Flag.Active)
+            .OrderByDescending(x => x.Id).Take(15).ToListAsync();
+        return View(new List<SerialNoBoxPartRow>());
+    }
+
+    [HttpGet]
+    public Task<IActionResult> MapSerialNoBoxPartCode() => SerialNoBoxPartCode();
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ImportSerialNoBoxPartCode(string? rawText, string? userBox, IFormFile? txtFile)
+    {
+        if (txtFile != null && txtFile.Length > 0)
+        {
+            using var reader = new StreamReader(txtFile.OpenReadStream());
+            rawText = await reader.ReadToEndAsync();
+        }
+        var (rawLines, rows) = await svc.ParseAndValidateSerialBoxPartAsync(rawText, userBox);
+        ViewBag.Today = DateTime.Now.ToString("yyyy-MM-dd");
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.UserBox = userBox ?? "";
+        ViewBag.RawText = rawText ?? "";
+        ViewBag.ListDuLieuMayQuet = rawLines;
+        ViewBag.RecentSerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagBox == InvConst.Flag.Active)
+            .OrderByDescending(x => x.Id).Take(15).ToListAsync();
+        return View("SerialNoBoxPartCode", rows);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveSerialNoBoxPartCode(string? userBox, string? rowsJson, int[]? pick)
+    {
+        var allRows = string.IsNullOrWhiteSpace(rowsJson)
+            ? new List<SerialNoBoxPartRow>()
+            : (JsonSerializer.Deserialize<List<SerialNoBoxPartRow>>(rowsJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? []);
+
+        var pickSet = (pick ?? []).ToHashSet();
+        var selected = pickSet.Count > 0
+            ? allRows.Where(r => pickSet.Contains(r.Idx) && r.InputStatus == "1").ToList()
+            : allRows.Where(r => r.InputStatus == "1").ToList();
+
+        var (ok, msg, _, _, _) = await svc.SaveSerialBoxPartAsync(selected, userBox ?? "", "minitrace");
+        TempData[ok ? "Success" : "Error"] = msg;
+        return RedirectToAction(nameof(SerialNoBoxPartCode));
+    }
+
+    // W3-6. Ghép Serial - Mã thùng - Mã sản phẩm (SerialNoCanNoPartCode.cshtml / MapSerialNoCanNoPartCode)
+    [HttpGet]
+    public async Task<IActionResult> SerialNoCanNoPartCode()
+    {
+        ViewBag.Today = DateTime.Now.ToString("yyyy-MM-dd");
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.UserCan = "";
+        ViewBag.UserKCS = "";
+        ViewBag.RawText = "";
+        ViewBag.ListDuLieuMayQuet = new List<string>();
+        ViewBag.RecentSerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagCan == InvConst.Flag.Active)
+            .OrderByDescending(x => x.Id).Take(15).ToListAsync();
+        return View(new List<SerialNoCanPartRow>());
+    }
+
+    [HttpGet]
+    public Task<IActionResult> MapSerialNoCanNoPartCode() => SerialNoCanNoPartCode();
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ImportSerialNoCanNoPartCode(string? rawText, string? userCan, string? userKcs, IFormFile? txtFile)
+    {
+        if (txtFile != null && txtFile.Length > 0)
+        {
+            using var reader = new StreamReader(txtFile.OpenReadStream());
+            rawText = await reader.ReadToEndAsync();
+        }
+        var (rawLines, rows) = await svc.ParseAndValidateSerialCanPartAsync(rawText, userCan, userKcs);
+        ViewBag.Today = DateTime.Now.ToString("yyyy-MM-dd");
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.UserCan = userCan ?? "";
+        ViewBag.UserKCS = userKcs ?? "";
+        ViewBag.RawText = rawText ?? "";
+        ViewBag.ListDuLieuMayQuet = rawLines;
+        ViewBag.RecentSerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagCan == InvConst.Flag.Active)
+            .OrderByDescending(x => x.Id).Take(15).ToListAsync();
+        return View("SerialNoCanNoPartCode", rows);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveSerialNoCanNoPartCode(string? userCan, string? userKcs, string? rowsJson, int[]? pick)
+    {
+        var allRows = string.IsNullOrWhiteSpace(rowsJson)
+            ? new List<SerialNoCanPartRow>()
+            : (JsonSerializer.Deserialize<List<SerialNoCanPartRow>>(rowsJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? []);
+
+        var pickSet = (pick ?? []).ToHashSet();
+        var selected = pickSet.Count > 0
+            ? allRows.Where(r => pickSet.Contains(r.Idx) && r.InputStatus == "1").ToList()
+            : allRows.Where(r => r.InputStatus == "1").ToList();
+
+        var (ok, msg, _, _, _) = await svc.SaveSerialCanPartAsync(selected, userCan ?? "", userKcs ?? "", "minitrace");
+        TempData[ok ? "Success" : "Error"] = msg;
+        return RedirectToAction(nameof(SerialNoCanNoPartCode));
+    }
 }

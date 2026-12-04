@@ -677,6 +677,163 @@ public class ApiV1Controller(
         return Ok(new { r.Id, r.SerialNo_Actual, r.SecretNo, r.Remark, r.LogLUDTime, r.LogLUBy, r.CreateBy, r.UpdateBy });
     }
 
+    // =========================================================================
+    // WAVE 3 — PORT 1:1 6 MÀN HÌNH (About, InvF_InventoryOutFG/Approve, InvF_InventoryInFG/Create & Update, SerialNoBoxPartCode, SerialNoCanNoPartCode)
+    // =========================================================================
+
+    /// <summary>W3-1. Thông tin hệ thống (port 1:1 Home/About.cshtml).</summary>
+    [HttpGet("system/about")]
+    public async Task<IActionResult> SystemAbout() => Ok(new
+    {
+        system = "MiniTrace × iNOS InBrand V10",
+        version = "3.0.0-wave3",
+        standard = "GS1 CTE/KDE + 1:1 InBrand",
+        counts = new
+        {
+            parts = await db.MstParts.CountAsync(),
+            agents = await db.MstAgents.CountAsync(),
+            inventories = await db.MstInventories.CountAsync(),
+            serialBalances = await db.InvBalanceSerials.CountAsync(),
+            inDocs = await db.InvInFGs.CountAsync(),
+            outDocs = await db.InvOutFGs.CountAsync()
+        }
+    });
+
+    /// <summary>W3-2a. Danh sách & chi tiết phiếu xuất kho thành phẩm (InvF_InventoryOutFG + Dtl).</summary>
+    [HttpGet("inv/out-fg")]
+    public async Task<IActionResult> ListInvOutFGs([FromQuery] string? status)
+    {
+        var list = await invSvc.ListInvOutFGsAsync(status);
+        return Ok(list.Select(h => new
+        {
+            h.Id, h.IF_InvOutFGNo, h.FormOutType, h.InvOutType, h.InvCode, h.DLCode, h.PMType,
+            h.CreateDTimeSv, h.CreateBySv, h.ApprDTime, h.ApprBy, h.LUDTime, h.LUBy,
+            h.IF_InvOutFGStatus, h.Remark, h.LogLUDTime, h.LogLUBy, h.CreateBy, h.UpdateBy, h.CreateDTime, h.UpdateDTime
+        }));
+    }
+
+    [HttpGet("inv/out-fg/{docNo}")]
+    public async Task<IActionResult> GetInvOutFG(string docNo)
+    {
+        var vm = await invSvc.GetInvOutFGForApproveAsync(docNo);
+        if (vm == null) return NotFound(new { error = $"Không tìm thấy phiếu xuất '{docNo}'." });
+        var h = vm.Header;
+        return Ok(new
+        {
+            h.Id, h.IF_InvOutFGNo, h.FormOutType, h.InvOutType, h.InvCode, h.DLCode, h.PMType,
+            h.CreateDTimeSv, h.CreateBySv, h.ApprDTime, h.ApprBy, h.LUDTime, h.LUBy,
+            h.IF_InvOutFGStatus, h.Remark, h.LogLUDTime, h.LogLUBy, h.CreateBy, h.UpdateBy, h.CreateDTime, h.UpdateDTime,
+            details = vm.Details
+        });
+    }
+
+    /// <summary>W3-2b. Duyệt phiếu xuất kho không mã vạch (port 1:1 InvF_InventoryOutFG/Approve.cshtml).</summary>
+    [HttpPost("inv/out-fg/{docNo}/approve")]
+    public async Task<IActionResult> ApproveInvOutFG(string docNo, [FromQuery] string? actor)
+    {
+        var (ok, msg, errCode, doc) = await invSvc.ApproveInvOutFGAsync(docNo, actor ?? "api");
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new
+        {
+            ok, msg,
+            doc = new
+            {
+                doc!.Id, doc.IF_InvOutFGNo, doc.FormOutType, doc.InvOutType, doc.InvCode, doc.DLCode, doc.PMType,
+                doc.CreateDTimeSv, doc.CreateBySv, doc.ApprDTime, doc.ApprBy, doc.LUDTime, doc.LUBy,
+                doc.IF_InvOutFGStatus, doc.Remark, doc.CreateBy, doc.UpdateBy, doc.CreateDTime, doc.UpdateDTime
+            }
+        });
+    }
+
+    /// <summary>W3-3/4a. Danh sách & chi tiết phiếu nhập kho thành phẩm (InvF_InventoryInFG + Dtl).</summary>
+    [HttpGet("inv/in-fg")]
+    public async Task<IActionResult> ListInvInFGs([FromQuery] string? status)
+    {
+        var list = await invSvc.ListInvInFGsAsync(status);
+        return Ok(list.Select(h => new
+        {
+            h.Id, h.IF_InvInFGNo, h.FormInType, h.InvInType, h.DLCode, h.InvCode, h.PMType,
+            h.CreateDTimeSv, h.CreateBySv, h.ApprDTime, h.ApprBy, h.LUDTime, h.LUBy,
+            h.IF_InvInFGStatus, h.Remark, h.LogLUDTime, h.LogLUBy, h.CreateBy, h.UpdateBy, h.CreateDTime, h.UpdateDTime
+        }));
+    }
+
+    [HttpGet("inv/in-fg/{docNo}")]
+    public async Task<IActionResult> GetInvInFG(string docNo)
+    {
+        var vm = await invSvc.GetInvInFGAsync(docNo);
+        if (vm == null) return NotFound(new { error = $"Không tìm thấy phiếu nhập '{docNo}'." });
+        var h = vm.Header;
+        return Ok(new
+        {
+            h.Id, h.IF_InvInFGNo, h.FormInType, h.InvInType, h.DLCode, h.InvCode, h.PMType,
+            h.CreateDTimeSv, h.CreateBySv, h.ApprDTime, h.ApprBy, h.LUDTime, h.LUBy,
+            h.IF_InvInFGStatus, h.Remark, h.LogLUDTime, h.LogLUBy, h.CreateBy, h.UpdateBy, h.CreateDTime, h.UpdateDTime,
+            details = vm.Details
+        });
+    }
+
+    /// <summary>W3-4b. Partial PUT cập nhật phiếu nhập kho PENDING — dùng decimal? để không wipe cột chưa truyền (Update.cshtml).</summary>
+    [HttpPut("inv/in-fg/{docNo}")]
+    public async Task<IActionResult> PartialUpdateInvInFG(string docNo, [FromBody] PartialUpdateInvInFGReq r)
+    {
+        var (ok, msg, errCode, doc) = await invSvc.PartialUpdateInvInFGAsync(docNo, r.Remark, r.InvCode, r.Details, r.Actor ?? "api");
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        var vm = await invSvc.GetInvInFGAsync(doc!.IF_InvInFGNo);
+        var h = vm!.Header;
+        return Ok(new
+        {
+            ok, msg,
+            h.Id, h.IF_InvInFGNo, h.FormInType, h.InvInType, h.DLCode, h.InvCode, h.PMType,
+            h.CreateDTimeSv, h.CreateBySv, h.ApprDTime, h.ApprBy, h.LUDTime, h.LUBy,
+            h.IF_InvInFGStatus, h.Remark, h.LogLUDTime, h.LogLUBy, h.CreateBy, h.UpdateBy, h.CreateDTime, h.UpdateDTime,
+            details = vm.Details
+        });
+    }
+
+    /// <summary>Duyệt phiếu nhập kho thành phẩm PENDING.</summary>
+    [HttpPost("inv/in-fg/{docNo}/approve")]
+    public async Task<IActionResult> ApproveInvInFG(string docNo, [FromQuery] string? actor)
+    {
+        var (ok, msg, errCode, doc) = await invSvc.ApproveInvInFGAsync(docNo, actor ?? "api");
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, docNo = doc!.IF_InvInFGNo, status = doc.IF_InvInFGStatus });
+    }
+
+    /// <summary>W3-5a. Parse &amp; kiểm tra ghép Serial - Hộp - SP (port 1:1 SerialNoBoxPartCode.cshtml).</summary>
+    [HttpPost("serial-balance/parse-serial-box-part")]
+    public async Task<IActionResult> ParseSerialBoxPart([FromBody] ScanParseReq r)
+    {
+        var (rawLines, rows) = await invSvc.ParseAndValidateSerialBoxPartAsync(r.RawText, r.UserBox);
+        return Ok(new { rawLines, count = rows.Count, validCount = rows.Count(x => x.InputStatus == "1"), rows });
+    }
+
+    /// <summary>W3-5b. Lưu ghép Serial - Hộp - SP (port 1:1 SerialNoBoxPartCode.cshtml).</summary>
+    [HttpPost("serial-balance/map-serial-box-part")]
+    public async Task<IActionResult> SaveSerialBoxPart([FromBody] SaveSerialBoxPartReq r)
+    {
+        var (ok, msg, errCode, docNo, saved) = await invSvc.SaveSerialBoxPartAsync(r.Rows ?? [], r.UserBox ?? "", r.Actor ?? "api");
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, inDocNo = docNo, count = saved.Count, items = saved.Select(ToSerialDto) });
+    }
+
+    /// <summary>W3-6a. Parse &amp; kiểm tra ghép Serial - Thùng - SP (port 1:1 SerialNoCanNoPartCode.cshtml).</summary>
+    [HttpPost("serial-balance/parse-serial-can-part")]
+    public async Task<IActionResult> ParseSerialCanPart([FromBody] ScanCanPartReq r)
+    {
+        var (rawLines, rows) = await invSvc.ParseAndValidateSerialCanPartAsync(r.RawText, r.UserCan, r.UserKCS);
+        return Ok(new { rawLines, count = rows.Count, validCount = rows.Count(x => x.InputStatus == "1"), rows });
+    }
+
+    /// <summary>W3-6b. Lưu ghép Serial - Thùng - SP (port 1:1 SerialNoCanNoPartCode.cshtml).</summary>
+    [HttpPost("serial-balance/map-serial-can-part")]
+    public async Task<IActionResult> SaveSerialCanPart([FromBody] SaveSerialCanPartReq r)
+    {
+        var (ok, msg, errCode, docNo, saved) = await invSvc.SaveSerialCanPartAsync(r.Rows ?? [], r.UserCan ?? "", r.UserKCS ?? "", r.Actor ?? "api");
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, inDocNo = docNo, count = saved.Count, items = saved.Select(ToSerialDto) });
+    }
+
     private static object ToSerialDto(InvInventoryBalanceSerial s) => new
     {
         s.Id, s.InvCode, s.PartCode, s.SerialNo, s.PMType, s.SerialNo_Actual, s.DLCode,
@@ -763,3 +920,7 @@ public class SaveCanBoxReplaceReq
 public class ScanRawReq { public string? RawText { get; set; } }
 public class SaveBoxNoCanNoReq { public string? UserCan { get; set; } public string? UserKCS { get; set; } public string? Actor { get; set; } public List<BoxNoCanNoRow>? Rows { get; set; } }
 public class SaveOutInvReq { public string? Actor { get; set; } public List<OutInvSerialDtlRow>? Details { get; set; } }
+public class PartialUpdateInvInFGReq { public string? Remark { get; set; } public string? InvCode { get; set; } public string? Actor { get; set; } public List<PartialInvInFGDtlReq>? Details { get; set; } }
+public class SaveSerialBoxPartReq { public string? UserBox { get; set; } public string? Actor { get; set; } public List<SerialNoBoxPartRow>? Rows { get; set; } }
+public class ScanCanPartReq { public string? RawText { get; set; } public string? UserCan { get; set; } public string? UserKCS { get; set; } }
+public class SaveSerialCanPartReq { public string? UserCan { get; set; } public string? UserKCS { get; set; } public string? Actor { get; set; } public List<SerialNoCanPartRow>? Rows { get; set; } }

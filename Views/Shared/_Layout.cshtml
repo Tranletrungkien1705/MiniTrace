@@ -47,12 +47,19 @@
             <a class="nav-link @(NavAct("Reports", "RptInvInventoryBalanceMonth"))" href="/Reports/RptInvInventoryBalanceMonth"><i class="bi bi-bar-chart-line"></i> Báo cáo X-N-T tháng</a>
             <div class="nav-section">Serial / Thùng / Hộp</div>
             <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "SerialNoPartBoxCan"))" href="/Inv_InventoryBalanceSerial/SerialNoPartBoxCan"><i class="bi bi-qr-code-scan"></i> Ghép SP rời Sen vòi</a>
+            <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "SerialNoBoxPartCode"))" href="/Inv_InventoryBalanceSerial/SerialNoBoxPartCode"><i class="bi bi-box-seam"></i> Ghép Serial - Hộp - SP</a>
+            <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "SerialNoCanNoPartCode"))" href="/Inv_InventoryBalanceSerial/SerialNoCanNoPartCode"><i class="bi bi-upc-scan"></i> Ghép Serial - Thùng - SP</a>
             <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "BoxNoCanNo"))" href="/Inv_InventoryBalanceSerial/BoxNoCanNo"><i class="bi bi-box2"></i> Ghép Hộp - Thùng</a>
             <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "CanBoxReplace"))" href="/Inv_InventoryBalanceSerial/CanBoxReplace"><i class="bi bi-arrow-left-right"></i> Thay thế Thùng / Hộp</a>
             <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "CanNoAgentCode"))" href="/Inv_InventoryBalanceSerial/CanNoAgentCode"><i class="bi bi-truck"></i> Xuất hàng (Sứ)</a>
             <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "CanNoAgentCodeSV"))" href="/Inv_InventoryBalanceSerial/CanNoAgentCodeSV"><i class="bi bi-droplet"></i> Xuất hàng (Sen vòi)</a>
             <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "CanNoAgentCodeDC"))" href="/Inv_InventoryBalanceSerial/CanNoAgentCodeDC"><i class="bi bi-arrow-left-right"></i> Xuất kho điều chuyển</a>
+            <div class="nav-section">Phiếu kho (iNOS)</div>
+            <a class="nav-link @(NavAct("InvF_InventoryInFG", "Create"))" href="/InvF_InventoryInFG/Create"><i class="bi bi-plus-square"></i> Tạo phiếu nhập kho</a>
+            <a class="nav-link @(NavAct("InvF_InventoryInFG", "Update"))" href="/InvF_InventoryInFG/Update"><i class="bi bi-pencil-square"></i> Sửa phiếu nhập kho</a>
+            <a class="nav-link @(NavAct("InvF_InventoryOutFG", "Approve"))" href="/InvF_InventoryOutFG/Approve"><i class="bi bi-check2-circle"></i> Duyệt phiếu xuất kho</a>
             <div class="nav-section">Hệ thống</div>
+            <a class="nav-link @(NavAct("Home", "About"))" href="/Home/About"><i class="bi bi-info-circle"></i> Giới thiệu (About)</a>
             <a class="nav-link @(Nav("Org"))" href="/Org"><i class="bi bi-building"></i> Nhà sản xuất</a>
         </div>
         <div class="mt-auto p-3" style="color:#5c5540;font-size:11px">Chuỗi truy xuất GS1 (CTE/KDE) · demo</div>

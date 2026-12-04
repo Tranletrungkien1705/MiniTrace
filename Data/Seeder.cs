@@ -422,6 +422,57 @@ public static class Seeder
             );
             await db.SaveChangesAsync();
         }
+
+        // Seed bổ sung Wave 3: phiếu nhập/xuất PENDING (cho Update / Approve) & thêm dải serial/hộp mẫu
+        for (var i = 13; i <= 18; i++)
+        {
+            var sAct = $"{InvConst.PrefixSerial}VGC2026{i:0000}";
+            if (!await db.InvSecrets.AnyAsync(s => s.SerialNo_Actual == sAct))
+                db.InvSecrets.Add(new InvInventorySecret { SerialNo_Actual = sAct, SecretNo = $"SEC{20260000 + i}", Remark = "Kho sinh số mẫu Wave 3", CreateBy = "system", LogLUDTime = nowStr });
+        }
+        for (var i = 11; i <= 16; i++)
+        {
+            var bNo = $"{InvConst.PrefixBox}B{i:0000}";
+            if (!await db.InvBoxes.AnyAsync(b => b.BoxNo == bNo))
+                db.InvBoxes.Add(new InvInventoryBox { BoxNo = bNo, SecretNo = $"BSEC{20260000 + i}", Remark = "Kho sinh mã hộp Wave 3", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system" });
+        }
+        if (!await db.InvInFGs.AnyAsync(x => x.IF_InvInFGNo == "IN20260002"))
+        {
+            db.InvInFGs.Add(new InvFInventoryInFG
+            {
+                IF_InvInFGNo = "IN20260002", FormInType = InvConst.FormInType.Manual, InvInType = "FG",
+                DLCode = InvConst.DefaultDlCode, InvCode = InvConst.DefaultInvCode, PMType = "SU",
+                CreateDTimeSv = nowStr, CreateBySv = "minitrace",
+                LUDTime = nowStr, LUBy = "minitrace",
+                IF_InvInFGStatus = InvConst.DocStatus.Pending, Remark = "Phiếu nhập kho Sứ chờ duyệt (mẫu Wave 3)",
+                CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+            });
+            db.InvInFGDtls.Add(new InvFInventoryInFGDtl
+            {
+                IF_InvInFGNo = "IN20260002", PartCode = "SU-C108", Qty = 5,
+                ProductionDate = today, IF_InvInFGStatusDtl = InvConst.DocStatus.Pending,
+                CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+            });
+        }
+        if (!await db.InvOutFGs.AnyAsync(x => x.IF_InvOutFGNo == "OUT20260002"))
+        {
+            db.InvOutFGs.Add(new InvFInventoryOutFG
+            {
+                IF_InvOutFGNo = "OUT20260002", FormOutType = InvConst.FormOutType.KhongMaVach, InvOutType = "FG",
+                InvCode = InvConst.DefaultInvCode, DLCode = InvConst.DefaultDlCode, PMType = "SU",
+                CreateDTimeSv = nowStr, CreateBySv = "minitrace",
+                LUDTime = nowStr, LUBy = "minitrace",
+                IF_InvOutFGStatus = InvConst.DocStatus.Pending, Remark = "Phiếu xuất kho không mã vạch chờ duyệt (mẫu Wave 3)",
+                CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+            });
+            db.InvOutFGDtls.Add(new InvFInventoryOutFGDtl
+            {
+                IF_InvOutFGNo = "OUT20260002", PartCode = "SU-C108", Qty = 3,
+                IF_InvOutFGStatusDtl = InvConst.DocStatus.Pending,
+                CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+            });
+        }
+        await db.SaveChangesAsync();
     }
 
     private static async Task MigratePostgresAsync(AppDbContext db)

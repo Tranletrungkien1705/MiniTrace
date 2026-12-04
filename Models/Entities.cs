@@ -307,6 +307,8 @@ public class InvFInventoryInFG : IOrgOwned
     public string? LogLUBy { get; set; }                  // Người ghi log
     public string? CreateBy { get; set; }                 // Người tạo
     public string? UpdateBy { get; set; }                 // Người sửa
+    public DateTime CreateDTime { get; set; } = DateTime.Now; // Ngày tạo phiếu
+    public DateTime UpdateDTime { get; set; } = DateTime.Now; // Ngày cập nhật phiếu
 }
 
 /// <summary>Chi tiết phiếu nhập kho thành phẩm — port 1:1 bảng InvF_InventoryInFGDtl.</summary>
@@ -324,6 +326,26 @@ public class InvFInventoryInFGDtl : IOrgOwned
     public string? LogLUBy { get; set; }                  // Người ghi log
     public string? CreateBy { get; set; }                 // Người tạo
     public string? UpdateBy { get; set; }                 // Người sửa
+    public DateTime CreateDTime { get; set; } = DateTime.Now; // Ngày tạo dòng
+    public DateTime UpdateDTime { get; set; } = DateTime.Now; // Ngày cập nhật dòng
+}
+
+/// <summary>Chi tiết serial phiếu nhập kho thành phẩm — port 1:1 bảng InvF_InventoryInFGInstSerial.</summary>
+[Table("InvF_InventoryInFGInstSerial")]
+public class InvFInventoryInFGInstSerial : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string IF_InvInFGNo { get; set; } = "";        // Số phiếu nhập
+    public string PartCode { get; set; } = "";            // Mã sản phẩm
+    public string SerialNo { get; set; } = "";            // Số serial
+    public string IF_InvInFGISStatus { get; set; } = "APPROVE"; // Trạng thái dòng serial
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+    public DateTime CreateDTime { get; set; } = DateTime.Now; // Ngày tạo
+    public DateTime UpdateDTime { get; set; } = DateTime.Now; // Ngày cập nhật
 }
 
 /// <summary>Phiếu xuất kho thành phẩm — port 1:1 bảng InvF_InventoryOutFG.</summary>
@@ -350,6 +372,8 @@ public class InvFInventoryOutFG : IOrgOwned
     public string? LogLUBy { get; set; }                  // Người ghi log
     public string? CreateBy { get; set; }                 // Người tạo
     public string? UpdateBy { get; set; }                 // Người sửa
+    public DateTime CreateDTime { get; set; } = DateTime.Now; // Ngày tạo phiếu
+    public DateTime UpdateDTime { get; set; } = DateTime.Now; // Ngày cập nhật phiếu
 }
 
 /// <summary>Chi tiết phiếu xuất kho thành phẩm — port 1:1 bảng InvF_InventoryOutFGDtl.</summary>
@@ -366,6 +390,27 @@ public class InvFInventoryOutFGDtl : IOrgOwned
     public string? LogLUBy { get; set; }                  // Người ghi log
     public string? CreateBy { get; set; }                 // Người tạo
     public string? UpdateBy { get; set; }                 // Người sửa
+    public DateTime CreateDTime { get; set; } = DateTime.Now; // Ngày tạo dòng
+    public DateTime UpdateDTime { get; set; } = DateTime.Now; // Ngày cập nhật dòng
+}
+
+/// <summary>Chi tiết serial phiếu xuất kho thành phẩm — port 1:1 bảng InvF_InventoryOutFGInstSerial.</summary>
+[Table("InvF_InventoryOutFGInstSerial")]
+public class InvFInventoryOutFGInstSerial : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string IF_InvOutFGNo { get; set; } = "";       // Số phiếu xuất
+    public string PartCode { get; set; } = "";            // Mã sản phẩm
+    public string SerialNo { get; set; } = "";            // Số serial
+    public string SerialNo_Actual { get; set; } = "";     // Số serial thực tế
+    public string IF_InvOutFGISStatus { get; set; } = "APPROVE"; // Trạng thái dòng serial
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+    public DateTime CreateDTime { get; set; } = DateTime.Now; // Ngày tạo
+    public DateTime UpdateDTime { get; set; } = DateTime.Now; // Ngày cập nhật
 }
 
 /// <summary>Tồn kho chốt tháng chi tiết — port 1:1 bảng Inv_InventoryBalanceMonthDtl (nguồn báo cáo Rpt_InventoryBalanceMonth).</summary>
@@ -682,4 +727,73 @@ public class OutInvRow
     public string ErrMapCode { get; set; } = "";          // Mã lỗi
     public string ErrMapName { get; set; } = "";          // Mô tả lỗi
     public List<OutInvSerialDtlRow> LstInvInvBalSerialOutInvDtls { get; set; } = [];
+}
+
+/// <summary>Dòng lưới ghép Serial - Hộp - Sản phẩm — port 1:1 InvInvBalSerialMapSerialBoxPart.cs (SerialNoBoxPartCode.cshtml).</summary>
+public class SerialNoBoxPartRow
+{
+    public int Idx { get; set; }                          // Thứ tự dòng
+    public string InvCode { get; set; } = "";             // Mã kho
+    public string PartCode { get; set; } = "";            // Mã sản phẩm
+    public string SerialNo_Actual { get; set; } = "";     // Số serial thực tế
+    public string BoxNo { get; set; } = "";               // Mã hộp
+    public string UserBox { get; set; } = "";             // Người đóng hộp
+    public string InputStatus { get; set; } = "1";        // 1: hợp lệ, 0: lỗi
+    public string Status { get; set; } = "1";             // 1: đúng, 0: sai
+    public string ErrMapCode { get; set; } = "";          // Mã lỗi
+    public string ErrMapName { get; set; } = "";          // Mô tả lỗi
+}
+
+/// <summary>Dòng lưới ghép Serial - Thùng - Sản phẩm — port 1:1 InvInvBalSerialMapSerialCanPart.cs (SerialNoCanNoPartCode.cshtml).</summary>
+public class SerialNoCanPartRow
+{
+    public int Idx { get; set; }                          // Thứ tự dòng
+    public string InvCode { get; set; } = "";             // Mã kho
+    public string PartCode { get; set; } = "";            // Mã sản phẩm
+    public string SerialNo_Actual { get; set; } = "";     // Số serial thực tế
+    public string CanNo { get; set; } = "";               // Mã thùng
+    public string UserCan { get; set; } = "";             // Người đóng thùng
+    public string UserKCS { get; set; } = "";             // Nhân viên KCS
+    public string InputStatus { get; set; } = "1";        // 1: hợp lệ, 0: lỗi
+    public string Status { get; set; } = "1";             // 1: đúng, 0: sai
+    public string ErrMapCode { get; set; } = "";          // Mã lỗi
+    public string ErrMapName { get; set; } = "";          // Mô tả lỗi
+}
+
+/// <summary>Thông tin hiển thị phiếu nhập kho thành phẩm — port 1:1 InvFInventoryInFGUI.</summary>
+public class InvFInventoryInFGVm
+{
+    public InvFInventoryInFG Header { get; set; } = new();
+    public List<InvFInventoryInFGDtlRowVm> Details { get; set; } = [];
+}
+
+public class InvFInventoryInFGDtlRowVm
+{
+    public string PartCode { get; set; } = "";
+    public string PartName { get; set; } = "";
+    public double Qty { get; set; }
+    public string ProductionDate { get; set; } = "";
+}
+
+/// <summary>Thông tin hiển thị duyệt phiếu xuất kho thành phẩm — port 1:1 InvFInventoryOutFGUI.</summary>
+public class InvFInventoryOutFGVm
+{
+    public InvFInventoryOutFG Header { get; set; } = new();
+    public List<InvFInventoryOutFGDtlRowVm> Details { get; set; } = [];
+}
+
+public class InvFInventoryOutFGDtlRowVm
+{
+    public string PartCode { get; set; } = "";
+    public string PartName { get; set; } = "";
+    public double Qty { get; set; }
+    public string StatusDtl { get; set; } = "";
+}
+
+/// <summary>DTO cập nhật từng phần chi tiết phiếu nhập kho (dùng decimal? để không wipe cột khi partial PUT).</summary>
+public class PartialInvInFGDtlReq
+{
+    public string PartCode { get; set; } = "";
+    public decimal? Qty { get; set; }
+    public string? ProductionDate { get; set; }
 }

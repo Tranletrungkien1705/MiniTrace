@@ -21,8 +21,10 @@ public class AppDbContext : DbContext
     public DbSet<InvInventoryBalanceSerial> InvBalanceSerials => Set<InvInventoryBalanceSerial>();
     public DbSet<InvFInventoryInFG> InvInFGs => Set<InvFInventoryInFG>();
     public DbSet<InvFInventoryInFGDtl> InvInFGDtls => Set<InvFInventoryInFGDtl>();
+    public DbSet<InvFInventoryInFGInstSerial> InvInFGInstSerials => Set<InvFInventoryInFGInstSerial>();
     public DbSet<InvFInventoryOutFG> InvOutFGs => Set<InvFInventoryOutFG>();
     public DbSet<InvFInventoryOutFGDtl> InvOutFGDtls => Set<InvFInventoryOutFGDtl>();
+    public DbSet<InvFInventoryOutFGInstSerial> InvOutFGInstSerials => Set<InvFInventoryOutFGInstSerial>();
     public DbSet<InvInventoryBalanceMonthDtl> InvBalanceMonthDtls => Set<InvInventoryBalanceMonthDtl>();
     public DbSet<InvCanBoxReplaceLog> InvCanBoxReplaceLogs => Set<InvCanBoxReplaceLog>();
     // Bảng bổ sung Wave 2 — port 1:1 từ 2017.A.iNOS.InBrand
@@ -64,8 +66,10 @@ public class AppDbContext : DbContext
         });
         b.Entity<InvFInventoryInFG>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvInFGNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvFInventoryInFGDtl>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvInFGNo, x.PartCode }); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvFInventoryInFGInstSerial>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvInFGNo, x.PartCode, x.SerialNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvFInventoryOutFG>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvOutFGNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvFInventoryOutFGDtl>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvOutFGNo, x.PartCode }); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvFInventoryOutFGInstSerial>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvOutFGNo, x.PartCode, x.SerialNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvInventoryBalanceMonthDtl>(e => { e.HasIndex(x => new { x.OrgId, x.InvBalMonth, x.InvCode, x.PartCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvCanBoxReplaceLog>(e => { e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvInventoryBalance>(e => { e.HasIndex(x => new { x.OrgId, x.InvCode, x.PartCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });

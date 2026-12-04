@@ -1,0 +1,57 @@
+@{
+    ViewData["Title"] = "Giới thiệu hệ thống";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Giới thiệu hệ thống iNOS InBrand &amp; MiniTrace
+        <small class="text-muted fw-normal fs-6">(port 1:1 About.cshtml — Static)</small>
+    </h1>
+    <span class="badge bg-warning text-dark">V10 · GS1 CTE/KDE</span>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-7">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold"><i class="bi bi-info-circle me-1"></i>Thông tin ứng dụng</div>
+            <div class="card-body">
+                <h5 class="fw-bold mb-2">MiniTrace × iNOS InBrand V10</h5>
+                <p class="text-muted">
+                    Hệ thống quản lý tồn kho thành phẩm theo Serial / Mã hộp / Mã thùng và truy xuất nguồn gốc chuẩn GS1 (CTE/KDE),
+                    port 1:1 nghiệp vụ từ dự án <code>2017.A.iNOS.InBrand</code>.
+                </p>
+                <ul class="list-group list-group-flush small">
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span>Quản lý phiếu nhập kho thành phẩm</span>
+                        <span class="fw-semibold">InvF_InventoryInFG (Create · Update)</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span>Duyệt phiếu xuất kho không mã vạch</span>
+                        <span class="fw-semibold">InvF_InventoryOutFG (Approve)</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span>Ghép Serial — Hộp — Thùng — Sản phẩm</span>
+                        <span class="fw-semibold">Inv_InventoryBalanceSerial</span>
+                    </li>
+                    <li class="list-group-item px-0 d-flex justify-content-between">
+                        <span>Báo cáo Nhập / Xuất / Tồn &amp; X-N-T tháng</span>
+                        <span class="fw-semibold">Reports (Sum &amp; BalanceMonth)</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-5">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold"><i class="bi bi-diagram-3 me-1"></i>Điều hướng nhanh</div>
+            <div class="card-body d-grid gap-2">
+                <a class="btn btn-outline-primary btn-sm text-start" href="/InvF_InventoryInFG/Create"><i class="bi bi-plus-circle me-2"></i>Tạo phiếu nhập kho thành phẩm</a>
+                <a class="btn btn-outline-primary btn-sm text-start" href="/InvF_InventoryInFG/Update"><i class="bi bi-pencil-square me-2"></i>Sửa phiếu nhập kho thành phẩm</a>
+                <a class="btn btn-outline-primary btn-sm text-start" href="/InvF_InventoryOutFG/Approve"><i class="bi bi-check2-circle me-2"></i>Duyệt phiếu xuất kho</a>
+                <a class="btn btn-outline-primary btn-sm text-start" href="/Inv_InventoryBalanceSerial/SerialNoBoxPartCode"><i class="bi bi-box-seam me-2"></i>Ghép Serial - Hộp - SP</a>
+                <a class="btn btn-outline-primary btn-sm text-start" href="/Inv_InventoryBalanceSerial/SerialNoCanNoPartCode"><i class="bi bi-upc-scan me-2"></i>Ghép Serial - Thùng - SP</a>
+                <a class="btn btn-outline-secondary btn-sm text-start" href="/Trace" target="_blank"><i class="bi bi-search me-2"></i>Tra cứu nguồn gốc công khai</a>
+            </div>
+        </div>
+    </div>
+</div>

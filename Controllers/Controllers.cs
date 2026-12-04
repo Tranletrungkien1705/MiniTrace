@@ -10,6 +10,10 @@ public class HomeController : Controller
 {
     // SPA React (admin) ở "/". Trang tra cứu công khai /Trace (Razor) giữ nguyên cho người tiêu dùng.
     public IActionResult Index() => Redirect("/index.html");
+
+    // Port 1:1 Views/Home/About.cshtml
+    [HttpGet]
+    public IActionResult About() => View();
 }
 
 public class LegacyController(ITraceService svc) : Controller
