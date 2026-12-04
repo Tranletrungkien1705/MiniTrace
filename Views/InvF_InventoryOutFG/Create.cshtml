@@ -1,0 +1,233 @@
+@{
+    ViewData["Title"] = "Tạo phiếu xuất kho không mã vạch";
+    var today = ViewBag.Today as string ?? DateTime.Now.ToString("yyyy-MM-dd");
+    var nextNo = ViewBag.IF_InvOutFGNo as string ?? "";
+    var parts = ViewBag.ListPart as List<MiniTrace.Models.MstPart> ?? [];
+    var invs = ViewBag.ListInventory as List<MiniTrace.Models.MstInventory> ?? [];
+    var recentDocs = ViewBag.RecentDocs as List<MiniTrace.Models.InvFInventoryOutFG> ?? [];
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Tạo phiếu xuất kho không mã vạch
+        <small class="text-muted fw-normal fs-6">(port 1:1 Create.cshtml — InvF_InventoryOutFG)</small>
+    </h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-primary btn-sm" href="@Url.Action("Update", "InvF_InventoryOutFG")"><i class="bi bi-pencil-square me-1"></i>Sửa phiếu xuất</a>
+        <a class="btn btn-outline-success btn-sm" href="@Url.Action("Approve", "InvF_InventoryOutFG")"><i class="bi bi-check2-circle me-1"></i>Duyệt phiếu xuất</a>
+    </div>
+</div>
+
+<div id="createOutMsg"></div>
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Thông tin phiếu xuất kho không mã vạch</div>
+    <div class="card-body">
+        <form id="manageForm" class="row g-3" onsubmit="return false;">
+            @Html.AntiForgeryToken()
+            <div class="col-md-3">
+                <label for="IF_InvOutFGNo" class="form-label small fw-semibold">Số phiếu xuất <span class="text-danger">*</span></label>
+                <input type="text" id="IF_InvOutFGNo" name="IF_InvOutFGNo" class="form-control form-control-sm" value="@nextNo" required />
+            </div>
+            <div class="col-md-3">
+                <label for="InvCode" class="form-label small fw-semibold">Kho xuất</label>
+                <select id="InvCode" name="InvCode" class="form-select form-select-sm">
+                    @foreach (var inv in invs)
+                    {
+                        <option value="@inv.InvCode" selected="@(inv.InvCode == "HUNGYEN")">@inv.InvCode — @inv.InvName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="CreateDTime" class="form-label small fw-semibold">Ngày tạo</label>
+                <input type="text" id="CreateDTime" name="CreateDTime" class="form-control form-control-sm" value="@today" readonly />
+            </div>
+            <div class="col-md-3">
+                <label for="PMType" class="form-label small fw-semibold">Nhóm vật liệu (PMType)</label>
+                <input type="text" id="PMType" name="PMType" class="form-control form-control-sm" placeholder="Tự lấy theo SP đầu tiên" />
+            </div>
+            <div class="col-12">
+                <label for="Remark" class="form-label small fw-semibold">Diễn giải</label>
+                <textarea id="Remark" name="Remark" rows="2" class="form-control form-control-sm" maxlength="400" placeholder="Ghi chú phiếu xuất kho không mã vạch..."></textarea>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-semibold">Danh sách sản phẩm</span>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <select id="addOutPartSelect" class="form-select form-select-sm" style="width:240px">
+                @foreach (var p in parts)
+                {
+                    <option value="@p.PartCode" data-name="@p.PartName" data-pm="@p.PMType">@p.PartCode — @p.PartName (@p.PMType)</option>
+                }
+            </select>
+            <input type="number" id="addOutQtyInput" class="form-control form-control-sm" style="width:90px" min="1" step="1" value="1" />
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="addOutDetailRow();"><i class="bi bi-plus-lg me-1"></i>Thêm dòng</button>
+            <label class="btn btn-outline-secondary btn-sm mb-0" title="Nhập chi tiết từ file CSV (PartCode,Qty)">
+                <i class="bi bi-upload me-1"></i>Nhập CSV
+                <input type="file" id="csvImportOutCreate" accept=".csv,.txt" class="d-none" onchange="importOutCsvCreate(this);" />
+            </label>
+            <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("ExportTemplate", "InvF_InventoryOutFG")"><i class="bi bi-download me-1"></i>Mẫu CSV</a>
+            <button type="button" class="btn btn-success btn-sm" onclick="saveCreateOutFG();"><i class="bi bi-save me-1"></i>Cập nhật (PENDING)</button>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-striped table-bordered align-middle mb-0">
+            <thead>
+                <tr>
+                    <th class="text-center"><input type="checkbox" id="chkAllOut" checked onclick="toggleAllOutCreateRows(this);" /></th>
+                    <th>Mã sản phẩm</th>
+                    <th>Tên sản phẩm</th>
+                    <th class="text-end" style="width:150px">Số lượng</th>
+                    <th class="text-center" style="width:70px">Xóa</th>
+                </tr>
+            </thead>
+            <tbody id="table-tbodyID"></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white fw-semibold">Phiếu xuất kho gần đây (@recentDocs.Count)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover table-bordered mb-0">
+            <thead><tr><th>Số phiếu</th><th>Kho</th><th>Loại xuất</th><th>PMType</th><th>Trạng thái</th><th>Diễn giải</th><th>Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var d in recentDocs.Take(10))
+                {
+                    <tr>
+                        <td class="fw-semibold">@d.IF_InvOutFGNo</td>
+                        <td>@d.InvCode</td>
+                        <td>@d.FormOutType</td>
+                        <td>@d.PMType</td>
+                        <td><span class="badge @(d.IF_InvOutFGStatus == "APPROVE" ? "bg-success" : "bg-warning text-dark")">@d.IF_InvOutFGStatus</span></td>
+                        <td>@d.Remark</td>
+                        <td class="d-flex gap-1">
+                            <a class="btn btn-outline-primary btn-sm py-0" href="@Url.Action("Update", "InvF_InventoryOutFG", new { ifinvoutfgno = d.IF_InvOutFGNo })">Sửa</a>
+                            <a class="btn btn-outline-success btn-sm py-0" href="@Url.Action("Approve", "InvF_InventoryOutFG", new { ifinvoutfgno = d.IF_InvOutFGNo })">Duyệt</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function addOutDetailRow() {
+        var sel = document.getElementById('addOutPartSelect');
+        if (!sel || sel.selectedIndex < 0) return;
+        var opt = sel.options[sel.selectedIndex];
+        var partCode = opt.value;
+        var partName = opt.getAttribute('data-name') || partCode;
+        var qty = parseFloat(document.getElementById('addOutQtyInput').value || '1');
+        if (isNaN(qty) || qty <= 0) { alert('Số lượng phải > 0!'); return; }
+
+        var tbody = document.getElementById('table-tbodyID');
+        var tr = document.createElement('tr');
+        tr.className = 'trdata';
+        tr.setAttribute('data-partcode', partCode);
+        tr.innerHTML =
+            '<td class="text-center"><input type="checkbox" class="row-chk" checked /></td>' +
+            '<td class="fw-semibold part-code"></td>' +
+            '<td class="part-name"></td>' +
+            '<td><input type="number" class="form-control form-control-sm text-end row-qty" min="1" step="1" /></td>' +
+            '<td class="text-center"><button type="button" class="btn btn-outline-danger btn-sm py-0" onclick="this.closest(\'tr\').remove();">X</button></td>';
+        tr.querySelector('.part-code').textContent = partCode;
+        tr.querySelector('.part-name').textContent = partName;
+        tr.querySelector('.row-qty').value = qty;
+        tbody.appendChild(tr);
+    }
+
+    function toggleAllOutCreateRows(el) {
+        document.querySelectorAll('.row-chk').forEach(function (c) { c.checked = el.checked; });
+    }
+
+    function importOutCsvCreate(input) {
+        if (!input || !input.files || !input.files[0]) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+            var text = (ev.target.result || '').replace(/^\uFEFF/, '');
+            var lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+            var tbody = document.getElementById('table-tbodyID');
+            var partMap = {};
+            document.querySelectorAll('#addOutPartSelect option').forEach(function (o) {
+                partMap[o.value.toUpperCase()] = o.getAttribute('data-name') || o.value;
+            });
+            for (var i = 0; i < lines.length; i++) {
+                var cols = lines[i].split(',').map(function (c) { return c.replace(/^"|"$/g, '').trim(); });
+                if (i === 0 && cols[0].toLowerCase() === 'partcode') continue;
+                var pc = cols[0];
+                var q = parseFloat(cols[1] || '1');
+                if (!pc || isNaN(q) || q <= 0) continue;
+                var tr = document.createElement('tr');
+                tr.className = 'trdata';
+                tr.setAttribute('data-partcode', pc);
+                tr.innerHTML =
+                    '<td class="text-center"><input type="checkbox" class="row-chk" checked /></td>' +
+                    '<td class="fw-semibold part-code"></td>' +
+                    '<td class="part-name"></td>' +
+                    '<td><input type="number" class="form-control form-control-sm text-end row-qty" min="1" step="1" /></td>' +
+                    '<td class="text-center"><button type="button" class="btn btn-outline-danger btn-sm py-0" onclick="this.closest(\'tr\').remove();">X</button></td>';
+                tr.querySelector('.part-code').textContent = pc;
+                tr.querySelector('.part-name').textContent = partMap[pc.toUpperCase()] || pc;
+                tr.querySelector('.row-qty').value = q;
+                tbody.appendChild(tr);
+            }
+            input.value = '';
+        };
+        reader.readAsText(input.files[0], 'utf-8');
+    }
+
+    async function saveCreateOutFG() {
+        var docNo = (document.getElementById('IF_InvOutFGNo').value || '').trim();
+        if (!docNo) { alert('Số phiếu xuất không được trống!'); return; }
+
+        var details = [];
+        document.querySelectorAll('#table-tbodyID tr.trdata').forEach(function (tr) {
+            var chk = tr.querySelector('.row-chk');
+            if (!chk || !chk.checked) return;
+            details.push({
+                PartCode: tr.getAttribute('data-partcode'),
+                PartName: tr.querySelector('.part-name').textContent,
+                Qty: parseFloat(tr.querySelector('.row-qty').value || '0')
+            });
+        });
+
+        if (details.length === 0) { alert('Chưa chọn sản phẩm cho phiếu xuất kho!'); return; }
+
+        var payload = {
+            IF_InvOutFGNo: docNo,
+            InvCode: document.getElementById('InvCode').value,
+            PMType: (document.getElementById('PMType').value || '').trim(),
+            Remark: (document.getElementById('Remark').value || '').trim(),
+            Details: details
+        };
+
+        var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+        var body = new URLSearchParams();
+        body.append('model', JSON.stringify(payload));
+        if (tokenEl) body.append('__RequestVerificationToken', tokenEl.value);
+
+        var resp = await fetch('@Url.Action("Create", "InvF_InventoryOutFG")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: body.toString()
+        });
+        var data = await resp.json();
+        var box = document.getElementById('createOutMsg');
+        if (data.success || data.Success) {
+            box.innerHTML = '<div class="alert alert-success">' + (data.title || data.Title) + '</div>';
+            setTimeout(function () {
+                window.location.href = '@Url.Action("Update", "InvF_InventoryOutFG")' + '?ifinvoutfgno=' + encodeURIComponent(data.docNo || docNo);
+            }, 600);
+        } else {
+            box.innerHTML = '<div class="alert alert-danger">' + (data.detail || data.Detail || data.title || data.Title) + '</div>';
+        }
+    }
+</script>
+}

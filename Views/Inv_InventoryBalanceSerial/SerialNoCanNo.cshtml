@@ -1,0 +1,179 @@
+@using System.Text.Json
+@model List<MiniTrace.Models.SerialNoCanNoRow>
+@{
+    ViewData["Title"] = "Ghép Mã QR - Mã thùng bộ";
+    var invCode = ViewBag.InvCode as string ?? MiniTrace.Models.InvConst.DefaultInvCode;
+    var userCan = ViewBag.UserCan as string ?? "";
+    var userKcs = ViewBag.UserKCS as string ?? "";
+    var rawText = ViewBag.RawText as string ?? "";
+    var listDuLieuMayQuet = ViewBag.ListDuLieuMayQuet as List<string> ?? [];
+    var pendingSerials = ViewBag.PendingSerials as List<MiniTrace.Models.InvInventoryBalanceSerial> ?? [];
+    var rowsJson = JsonSerializer.Serialize(Model);
+    var validCount = Model.Count(x => x.InputStatus == "1");
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Ghép Mã QR (Serial No) - Mã thùng bộ
+        <small class="text-muted fw-normal fs-6">(port 1:1 SerialNoCanNo.cshtml — Inv_InventoryBalanceSerial)</small>
+    </h1>
+    <span class="badge bg-warning text-dark">Kho: @invCode</span>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-upc-scan me-1"></i>Import dữ liệu máy quét (Thứ tự: Serial No → … → Mã thùng THU|VGC)</div>
+    <div class="card-body">
+        <form method="post" action="@Url.Action("ImportSerialNoCanNo", "Inv_InventoryBalanceSerial")" enctype="multipart/form-data" class="row g-3">
+            @Html.AntiForgeryToken()
+            <div class="col-md-4">
+                <label for="UserCan" class="form-label small fw-semibold">Người đóng thùng (UserCan) <span class="text-danger">*</span></label>
+                <input type="text" id="UserCan" name="userCan" class="form-control form-control-sm" value="@userCan" placeholder="VD: kcs01" required />
+                <label for="UserKCS" class="form-label small fw-semibold mt-2">KCS (UserKCS) <span class="text-danger">*</span></label>
+                <input type="text" id="UserKCS" name="userKcs" class="form-control form-control-sm" value="@userKcs" placeholder="VD: kcs01" required />
+                <label for="txtFile" class="form-label small fw-semibold mt-2">Hoặc chọn file .txt máy quét</label>
+                <input type="file" id="txtFile" name="txtFile" accept=".txt" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-8">
+                <label for="rawText" class="form-label small fw-semibold">Dữ liệu máy quét (mỗi dòng 1 mã)</label>
+                <textarea id="rawText" name="rawText" rows="6" class="form-control form-control-sm font-monospace"
+                          placeholder="http://pms.viglacera.vn/pi?qr=VGC20260025&#10;THU-2026-0401">@rawText</textarea>
+                <div class="mt-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-upload me-1"></i>Import &amp; Kiểm tra</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="fillSampleSerialCan();">Điền mẫu hợp lệ</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold">Dữ liệu máy quét (@listDuLieuMayQuet.Count dòng)</div>
+            <div class="table-responsive" style="max-height:360px">
+                <table class="table table-sm table-bordered mb-0">
+                    <thead><tr><th class="text-center">#</th><th>Dữ liệu máy quét</th></tr></thead>
+                    <tbody>
+                        @if (listDuLieuMayQuet.Count == 0)
+                        {
+                            <tr><td colspan="2" class="text-center text-muted py-3">Chưa có dữ liệu import.</td></tr>
+                        }
+                        else
+                        {
+                            for (var i = 0; i < listDuLieuMayQuet.Count; i++)
+                            {
+                                <tr><td class="text-end text-muted">@(i + 1)</td><td class="font-monospace small">@listDuLieuMayQuet[i]</td></tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-8">
+        <form method="post" action="@Url.Action("SaveSerialNoCanNo", "Inv_InventoryBalanceSerial")" onsubmit="return validateSaveSerialCan();">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="userCan" id="saveUserCan" value="@userCan" />
+            <input type="hidden" name="userKcs" id="saveUserKCS" value="@userKcs" />
+            <input type="hidden" name="rowsJson" value="@rowsJson" />
+            <div class="card">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">Kết quả phân tích Serial No - Mã thùng (@validCount/@Model.Count hợp lệ)</span>
+                    <button type="submit" class="btn btn-success btn-sm" @(validCount == 0 ? "disabled" : "")>
+                        <i class="bi bi-save me-1"></i>Lưu (@validCount dòng)
+                    </button>
+                </div>
+                <div class="table-responsive" style="max-height:360px">
+                    <table class="table table-sm table-striped table-bordered align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th class="text-center">STT</th>
+                                <th>Serial No</th>
+                                <th>Mã thùng</th>
+                                <th class="text-center"><input type="checkbox" id="chkAll" checked onclick="toggleAllCanPicks(this);" /></th>
+                                <th class="text-center">Mã lỗi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.Count == 0)
+                            {
+                                <tr><td colspan="5" class="text-center text-muted py-3">Chưa có dòng kết quả.</td></tr>
+                            }
+                            else
+                            {
+                                var stt = 0;
+                                foreach (var item in Model)
+                                {
+                                    stt++;
+                                    var ok = item.InputStatus == "1";
+                                    var rowStyle = ok ? "" : "color:#dc2626;";
+                                    <tr style="@rowStyle" title="@item.ErrMapName">
+                                        <td class="text-end">@stt</td>
+                                        <td class="font-monospace small">@item.SerialNo_Actual</td>
+                                        <td class="fw-semibold">@item.CanNo</td>
+                                        <td class="text-center">
+                                            <input type="checkbox" class="pick-chk" name="pick" value="@item.Idx" @(ok ? "checked" : "disabled") />
+                                        </td>
+                                        <td class="text-center fw-semibold">@item.ErrMapCode</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white fw-semibold">Serial chờ đóng thùng (Inv_InventoryBalanceSerial · FlagCan=0, FlagSales=0)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover table-bordered mb-0">
+            <thead>
+                <tr><th>Kho</th><th>Mã SP</th><th>Serial No</th><th>Hình thức</th><th>FlagMap</th><th>FlagBox</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in pendingSerials)
+                {
+                    <tr>
+                        <td>@s.InvCode</td>
+                        <td class="fw-semibold">@s.PartCode</td>
+                        <td class="font-monospace small">@s.SerialNo_Actual</td>
+                        <td>@s.FormInType</td>
+                        <td>@s.FlagMap</td>
+                        <td>@s.FlagBox</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function toggleAllCanPicks(el) {
+        document.querySelectorAll('.pick-chk:not(:disabled)').forEach(function (c) { c.checked = el.checked; });
+    }
+    function validateSaveSerialCan() {
+        var uCan = (document.getElementById('UserCan').value || '').trim();
+        var uKcs = (document.getElementById('UserKCS').value || '').trim();
+        document.getElementById('saveUserCan').value = uCan;
+        document.getElementById('saveUserKCS').value = uKcs;
+        if (!uCan) { alert('Người đóng thùng không được trống!'); return false; }
+        if (!uKcs) { alert('KCS không được trống!'); return false; }
+        var checked = document.querySelectorAll('.pick-chk:checked').length;
+        if (checked === 0) { alert('Chưa chọn dữ liệu!'); return false; }
+        return true;
+    }
+    function fillSampleSerialCan() {
+        document.getElementById('UserCan').value = 'kcs01';
+        document.getElementById('UserKCS').value = 'kcs01';
+        document.getElementById('rawText').value = [
+            'http://pms.viglacera.vn/pi?qr=VGC20260025',
+            'THU-2026-0401'
+        ].join('\n');
+    }
+</script>
+}

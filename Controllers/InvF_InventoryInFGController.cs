@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using MiniTrace.Models;
@@ -7,11 +8,35 @@ namespace MiniTrace.Controllers;
 
 /// <summary>
 /// Port 1:1 từ idn.iNOS.InBrand.V10.web/Controllers/InvF_InventoryInFGController.cs:
-/// - Create (Tạo phiếu nhập kho thành phẩm)
-/// - Update / Edit (Sửa phiếu nhập kho thành phẩm — không wipe cột chưa sửa)
+/// - Index (Quản lý kho thành phẩm — danh sách, lọc 5 tiêu chí, duyệt, xóa, xuất CSV)
+/// - Create (Tạo phiếu nhập kho thành phẩm + Xuất mẫu CSV / Nhập CSV)
+/// - Update / Edit (Sửa phiếu nhập kho thành phẩm — không wipe cột chưa sửa + Xuất CSV)
 /// </summary>
 public class InvF_InventoryInFGController(IInventoryReportAndSerialService svc) : Controller
 {
+    [HttpGet]
+    public async Task<IActionResult> Index(
+        string? ifinvinfgno = null, string? partcode = null,
+        string? fromdate = null, string? todate = null, string? tt = null)
+    {
+        var list = await svc.SearchInvInFGsAsync(ifinvinfgno, partcode, fromdate, todate, tt);
+        ViewBag.ListPart = await svc.GetActivePartsAsync();
+        ViewBag.IF_InvInFGNo = ifinvinfgno ?? "";
+        ViewBag.PartCode = partcode ?? "";
+        ViewBag.FromDate = fromdate ?? "";
+        ViewBag.ToDate = todate ?? "";
+        ViewBag.IF_InvInFGStatus = tt ?? "";
+        return View("Index", list);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DetailJson(string? ifinvinfgno)
+    {
+        var vm = await svc.GetInvInFGAsync(ifinvinfgno);
+        if (vm == null) return NotFound(new { Success = false, Title = "Không tìm thấy phiếu nhập." });
+        return Json(new { Success = true, header = vm.Header, details = vm.Details });
+    }
+
     [HttpGet]
     public async Task<IActionResult> Create()
     {
@@ -20,7 +45,7 @@ public class InvF_InventoryInFGController(IInventoryReportAndSerialService svc) 
         ViewBag.ListPart = await svc.GetActivePartsAsync();
         ViewBag.ListInventory = await svc.GetActiveInventoriesAsync();
         ViewBag.RecentDocs = await svc.ListInvInFGsAsync();
-        return View(new InvFInventoryInFGVm());
+        return View("Create", new InvFInventoryInFGVm());
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -50,7 +75,7 @@ public class InvF_InventoryInFGController(IInventoryReportAndSerialService svc) 
         ViewBag.Today = DateTime.Now.ToString("yyyy-MM-dd");
         ViewBag.ListPart = await svc.GetActivePartsAsync();
         ViewBag.ListInventory = await svc.GetActiveInventoriesAsync();
-        return View(vm);
+        return View("Update", vm);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -72,6 +97,65 @@ public class InvF_InventoryInFGController(IInventoryReportAndSerialService svc) 
     {
         var (ok, msg, errCode, doc) = await svc.ApproveInvInFGAsync(ifinvinfgno ?? "", "minitrace");
         return Json(new { Success = ok, Title = msg, Detail = ok ? msg : $"{errCode}: {msg}", errorCode = errCode, docNo = doc?.IF_InvInFGNo });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(string? ifinvinfgno)
+    {
+        var (ok, msg, errCode) = await svc.DeleteInvInFGAsync(ifinvinfgno ?? "", "minitrace");
+        return Json(new { Success = ok, Title = msg, Detail = ok ? msg : $"{errCode}: {msg}", errorCode = errCode });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Export(
+        string? ifinvinfgno = null, string? partcode = null,
+        string? fromdate = null, string? todate = null, string? tt = null)
+    {
+        var rows = await svc.SearchInvInFGsAsync(ifinvinfgno, partcode, fromdate, todate, tt);
+        var csv = svc.BuildCsv(rows,
+        [
+            ("Số phiếu nhập", x => x.IF_InvInFGNo),
+            ("Kho", x => x.InvCode),
+            ("Hình thức", x => x.FormInType),
+            ("PMType", x => x.PMType),
+            ("Người nhập phiếu", x => x.CreateBy ?? x.CreateBySv),
+            ("Ngày tạo phiếu", x => x.CreateDTimeSv),
+            ("Trạng thái", x => x.IF_InvInFGStatus),
+            ("Diễn giải", x => x.Remark)
+        ]);
+        return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"InvF_InventoryInFG_{DateTime.Now:yyyyMMddHHmmss}.csv");
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ExportDtl(string? ifinvinfgno)
+    {
+        var vm = await svc.GetInvInFGAsync(ifinvinfgno);
+        var rows = vm?.Details ?? [];
+        var csv = svc.BuildCsv(rows,
+        [
+            ("Số phiếu nhập", _ => vm?.Header?.IF_InvInFGNo ?? ""),
+            ("Mã sản phẩm", x => x.PartCode),
+            ("Tên sản phẩm", x => x.PartName),
+            ("Số lượng", x => x.Qty),
+            ("Ngày sản xuất", x => x.ProductionDate)
+        ]);
+        return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"InvF_InventoryInFGDtl_{(vm?.Header?.IF_InvInFGNo ?? "empty")}.csv");
+    }
+
+    [HttpGet]
+    public IActionResult ExportTemplate()
+    {
+        var sample = new[]
+        {
+            new InvFInventoryInFGDtlRowVm { PartCode = "SU-C108", Qty = 10, ProductionDate = DateTime.Now.ToString("yyyy-MM-dd") }
+        };
+        var csv = svc.BuildCsv(sample,
+        [
+            ("PartCode", x => x.PartCode),
+            ("Qty", x => x.Qty),
+            ("ProductionDate", x => x.ProductionDate)
+        ]);
+        return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", "Template_InvF_InventoryInFG.csv");
     }
 
     private static InvInFGFormPayload? DeserializePayload(string? model)

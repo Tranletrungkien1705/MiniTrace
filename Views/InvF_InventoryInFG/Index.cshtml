@@ -1,0 +1,212 @@
+@model List<MiniTrace.Models.InvFInventoryInFG>
+@{
+    ViewData["Title"] = "Quản lý kho thành phẩm";
+    var parts = ViewBag.ListPart as List<MiniTrace.Models.MstPart> ?? [];
+    var docNo = ViewBag.IF_InvInFGNo as string ?? "";
+    var partCode = ViewBag.PartCode as string ?? "";
+    var fromDate = ViewBag.FromDate as string ?? "";
+    var toDate = ViewBag.ToDate as string ?? "";
+    var status = ViewBag.IF_InvInFGStatus as string ?? "";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Quản lý phiếu nhập kho thành phẩm
+        <small class="text-muted fw-normal fs-6">(port 1:1 Index.cshtml — InvF_InventoryInFG)</small>
+    </h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-primary btn-sm" href="@Url.Action("Create", "InvF_InventoryInFG")"><i class="bi bi-plus-circle me-1"></i>Tạo phiếu nhập</a>
+        <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("Export", "InvF_InventoryInFG", new { ifinvinfgno = docNo, partcode = partCode, fromdate = fromDate, todate = toDate, tt = status })">
+            <i class="bi bi-download me-1"></i>Xuất CSV
+        </a>
+    </div>
+</div>
+
+<div id="inIndexMsg"></div>
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-search me-1"></i>Tìm kiếm phiếu nhập kho thành phẩm</div>
+    <div class="card-body">
+        <form method="get" action="@Url.Action("Index", "InvF_InventoryInFG")" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label for="ifinvinfgno" class="form-label small fw-semibold">Số phiếu nhập</label>
+                <input type="text" id="ifinvinfgno" name="ifinvinfgno" class="form-control form-control-sm" value="@docNo" placeholder="VD: IN2026" />
+            </div>
+            <div class="col-md-3">
+                <label for="partcode" class="form-label small fw-semibold">Mã sản phẩm</label>
+                <select id="partcode" name="partcode" class="form-select form-select-sm">
+                    <option value="">Tất cả</option>
+                    @foreach (var p in parts)
+                    {
+                        <option value="@p.PartCode" selected="@(string.Equals(partCode, p.PartCode, StringComparison.OrdinalIgnoreCase))">@p.PartCode — @p.PartName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="fromdate" class="form-label small fw-semibold">Ngày tạo từ</label>
+                <input type="date" id="fromdate" name="fromdate" class="form-control form-control-sm" value="@fromDate" />
+            </div>
+            <div class="col-md-2">
+                <label for="todate" class="form-label small fw-semibold">Đến ngày</label>
+                <input type="date" id="todate" name="todate" class="form-control form-control-sm" value="@toDate" />
+            </div>
+            <div class="col-md-2">
+                <label for="tt" class="form-label small fw-semibold">Trạng thái</label>
+                <select id="tt" name="tt" class="form-select form-select-sm">
+                    <option value="">Tất cả</option>
+                    <option value="PENDING" selected="@(status == "PENDING")">PENDING</option>
+                    <option value="APPROVE" selected="@(status == "APPROVE")">APPROVE</option>
+                </select>
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-search"></i></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Danh sách phiếu nhập kho thành phẩm (@Model.Count dòng)</span>
+        <form id="tokenHolder" class="d-none">@Html.AntiForgeryToken()</form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-striped table-hover table-bordered align-middle mb-0">
+            <thead>
+                <tr>
+                    <th class="text-center" style="width:180px">Thao tác</th>
+                    <th>Số phiếu nhập</th>
+                    <th>Kho</th>
+                    <th>Hình thức</th>
+                    <th>PMType</th>
+                    <th>Người nhập phiếu</th>
+                    <th class="text-center">Ngày tạo phiếu</th>
+                    <th class="text-center">Trạng thái</th>
+                    <th>Diễn giải</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="9" class="text-center text-muted py-3">Không có phiếu nhập kho phù hợp.</td></tr>
+                }
+                else
+                {
+                    foreach (var item in Model)
+                    {
+                        var isPending = string.Equals(item.IF_InvInFGStatus, MiniTrace.Models.InvConst.DocStatus.Pending, StringComparison.OrdinalIgnoreCase);
+                        <tr>
+                            <td class="text-center">
+                                <div class="d-flex justify-content-center gap-1">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0" title="Chi tiết" onclick="showInDetail('@item.IF_InvInFGNo');"><i class="bi bi-eye"></i></button>
+                                    @if (isPending)
+                                    {
+                                        <a class="btn btn-outline-primary btn-sm py-0" title="Sửa" href="@Url.Action("Update", "InvF_InventoryInFG", new { ifinvinfgno = item.IF_InvInFGNo })"><i class="bi bi-pencil"></i></a>
+                                        <button type="button" class="btn btn-outline-success btn-sm py-0" title="Duyệt" onclick="approveInFromIndex('@item.IF_InvInFGNo');"><i class="bi bi-check2"></i></button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0" title="Xóa" onclick="deleteInFromIndex('@item.IF_InvInFGNo');"><i class="bi bi-trash"></i></button>
+                                    }
+                                </div>
+                            </td>
+                            <td class="fw-semibold">@item.IF_InvInFGNo</td>
+                            <td>@item.InvCode</td>
+                            <td>@item.FormInType</td>
+                            <td>@item.PMType</td>
+                            <td>@(item.CreateBy ?? item.CreateBySv)</td>
+                            <td class="text-center">@item.CreateDTimeSv</td>
+                            <td class="text-center">
+                                <span class="badge @(isPending ? "bg-warning text-dark" : "bg-success")">@item.IF_InvInFGStatus</span>
+                            </td>
+                            <td>@item.Remark</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="inDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="inDetailTitle">Chi tiết phiếu nhập kho</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="inDetailBody">Đang tải...</div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function getCsrfToken() {
+        var el = document.querySelector('#tokenHolder input[name="__RequestVerificationToken"]');
+        return el ? el.value : '';
+    }
+
+    async function showInDetail(docNo) {
+        document.getElementById('inDetailTitle').textContent = 'Chi tiết phiếu nhập: ' + docNo;
+        document.getElementById('inDetailBody').innerHTML = 'Đang tải...';
+        var modal = new bootstrap.Modal(document.getElementById('inDetailModal'));
+        modal.show();
+        var resp = await fetch('@Url.Action("DetailJson", "InvF_InventoryInFG")' + '?ifinvinfgno=' + encodeURIComponent(docNo));
+        var data = await resp.json();
+        if (!data.success && !data.Success) {
+            document.getElementById('inDetailBody').innerHTML = '<div class="alert alert-danger">Không tải được chi tiết phiếu.</div>';
+            return;
+        }
+        var h = data.header || {};
+        var dtls = data.details || [];
+        var html = '<div class="small mb-2"><strong>Kho:</strong> ' + (h.invCode || '') +
+            ' · <strong>Hình thức:</strong> ' + (h.formInType || '') +
+            ' · <strong>PMType:</strong> ' + (h.pmType || '') +
+            ' · <strong>Trạng thái:</strong> ' + (h.iF_InvInFGStatus || h.IF_InvInFGStatus || '') + '</div>';
+        html += '<table class="table table-sm table-bordered"><thead><tr><th>Mã SP</th><th>Tên SP</th><th class="text-end">Số lượng</th><th class="text-center">Ngày SX</th></tr></thead><tbody>';
+        dtls.forEach(function (d) {
+            html += '<tr><td class="fw-semibold">' + (d.partCode || '') + '</td><td>' + (d.partName || '') + '</td><td class="text-end">' + (d.qty || 0) + '</td><td class="text-center">' + (d.productionDate || '') + '</td></tr>';
+        });
+        html += '</tbody></table>';
+        document.getElementById('inDetailBody').innerHTML = html;
+    }
+
+    async function approveInFromIndex(docNo) {
+        if (!confirm("Đồng ý duyệt phiếu nhập kho thành phẩm: '" + docNo + "' ?")) return;
+        var body = new URLSearchParams();
+        body.append('ifinvinfgno', docNo);
+        body.append('__RequestVerificationToken', getCsrfToken());
+        var resp = await fetch('@Url.Action("Approve", "InvF_InventoryInFG")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: body.toString()
+        });
+        var data = await resp.json();
+        var box = document.getElementById('inIndexMsg');
+        if (data.success || data.Success) {
+            box.innerHTML = '<div class="alert alert-success">' + (data.title || data.Title) + '</div>';
+            setTimeout(function () { window.location.reload(); }, 500);
+        } else {
+            box.innerHTML = '<div class="alert alert-danger">' + (data.detail || data.Detail || data.title || data.Title) + '</div>';
+        }
+    }
+
+    async function deleteInFromIndex(docNo) {
+        if (!confirm("Đồng ý xóa phiếu nhập kho thành phẩm: '" + docNo + "' ?")) return;
+        var body = new URLSearchParams();
+        body.append('ifinvinfgno', docNo);
+        body.append('__RequestVerificationToken', getCsrfToken());
+        var resp = await fetch('@Url.Action("Delete", "InvF_InventoryInFG")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: body.toString()
+        });
+        var data = await resp.json();
+        var box = document.getElementById('inIndexMsg');
+        if (data.success || data.Success) {
+            box.innerHTML = '<div class="alert alert-success">' + (data.title || data.Title) + '</div>';
+            setTimeout(function () { window.location.reload(); }, 500);
+        } else {
+            box.innerHTML = '<div class="alert alert-danger">' + (data.detail || data.Detail || data.title || data.Title) + '</div>';
+        }
+    }
+</script>
+}

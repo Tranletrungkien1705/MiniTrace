@@ -300,7 +300,7 @@ public class InventoryWaveTests
             Assert.False(okAlready);
             Assert.Equal("InvF_InventoryOutFG_CheckDB_StatusNotMatched", errAlready);
 
-            // Negative: tồn kho không đủ -> InvFInventoryOut_CheckQtyNoSerial_InvalidQty
+            // Negative: tồn kho chưa gắn tem không đủ (Qty > QtyPlanTotal - QtyTotalOK = 10) -> InvFInventoryOut_CheckQtyNoSerial_InvalidQty
             db.InvOutFGs.Add(new InvFInventoryOutFG
             {
                 IF_InvOutFGNo = "OUT_OVER_QTY", FormOutType = InvConst.FormOutType.KhongMaVach,
@@ -308,15 +308,15 @@ public class InventoryWaveTests
                 CreateDTimeSv = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), CreateBySv = "tester",
                 IF_InvOutFGStatus = InvConst.DocStatus.Pending
             });
-            db.InvOutFGDtls.Add(new InvFInventoryOutFGDtl { IF_InvOutFGNo = "OUT_OVER_QTY", PartCode = "SU-C108", Qty = 9999, IF_InvOutFGStatusDtl = InvConst.DocStatus.Pending });
+            db.InvOutFGDtls.Add(new InvFInventoryOutFGDtl { IF_InvOutFGNo = "OUT_OVER_QTY", PartCode = "SU-C108", Qty = 15, IF_InvOutFGStatusDtl = InvConst.DocStatus.Pending });
             await db.SaveChangesAsync();
 
             var (okOver, _, errOver, _) = await svc.ApproveInvOutFGAsync("OUT_OVER_QTY", "tester");
             Assert.False(okOver);
             Assert.Equal("InvFInventoryOut_CheckQtyNoSerial_InvalidQty", errOver);
 
-            // Positive: duyệt phiếu PENDING mẫu OUT20260002 (SU-C108 qty 3)
-            var balBefore = (await db.InvBalances.FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108")).QtyAvailOK;
+            // Positive: duyệt phiếu KHONGMAVACH mẫu OUT20260002 (SU-C108 qty 3) -> 2 lớp: (deltaTotalOk=0, deltaPlanTotal=-3), RefType=INVF_INVENTORYOUTDTL
+            var balBefore = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
             var (okAppr, _, _, apprDoc) = await svc.ApproveInvOutFGAsync("OUT20260002", "approver1");
             Assert.True(okAppr);
             Assert.NotNull(apprDoc);
@@ -324,9 +324,13 @@ public class InventoryWaveTests
             Assert.Equal("approver1", apprDoc.ApprBy);
             Assert.False(string.IsNullOrWhiteSpace(apprDoc.ApprDTime));
 
-            var balAfter = (await db.InvBalances.FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108")).QtyAvailOK;
-            Assert.Equal(balBefore - 3, balAfter);
-            Assert.True(await db.InvTransactions.AnyAsync(t => t.RefCode00 == "OUT20260002" && t.QtyChTotalOK == -3));
+            var balAfter = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
+            Assert.Equal(balBefore.QtyTotalOK, balAfter.QtyTotalOK);
+            Assert.Equal(balBefore.QtyAvailOK, balAfter.QtyAvailOK);
+            Assert.Equal(balBefore.QtyPlanTotal - 3, balAfter.QtyPlanTotal);
+            Assert.Equal(balBefore.QtyPlanAvail - 3, balAfter.QtyPlanAvail);
+            Assert.True(await db.InvTransactions.AnyAsync(t =>
+                t.RefCode00 == "OUT20260002" && t.RefType == "INVF_INVENTORYOUTDTL" && t.QtyChTotalOK == 0 && t.QtyPlanChTotal == -3));
         }
     }
 
@@ -382,13 +386,16 @@ public class InventoryWaveTests
             Assert.False(okApprEdit);
             Assert.Equal("InvF_InventoryInFG_Save_InvalidStatus", errApprEdit);
 
-            // Positive Approve IN_W3_001 -> tăng tồn kho +7
-            var balBefore = (await db.InvBalances.FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108")).QtyPlanTotal;
+            // Positive Approve IN_W3_001 (MANUAL) -> 2 lớp: QtyPlanTotal += 7, QtyTotalOK giữ nguyên, RefType=INVF_INVENTORYINFGDTL
+            var balBefore = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
             var (okApprIn, _, _, apprIn) = await svc.ApproveInvInFGAsync("IN_W3_001", "approver1");
             Assert.True(okApprIn);
             Assert.Equal(InvConst.DocStatus.Approve, apprIn!.IF_InvInFGStatus);
-            var balAfter = (await db.InvBalances.FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108")).QtyPlanTotal;
-            Assert.Equal(balBefore + 7, balAfter);
+            var balAfter = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
+            Assert.Equal(balBefore.QtyPlanTotal + 7, balAfter.QtyPlanTotal);
+            Assert.Equal(balBefore.QtyTotalOK, balAfter.QtyTotalOK);
+            Assert.True(await db.InvTransactions.AnyAsync(t =>
+                t.RefCode00 == "IN_W3_001" && t.RefType == "INVF_INVENTORYINFGDTL" && t.QtyChTotalOK == 0 && t.QtyPlanChTotal == 7));
         }
     }
 
@@ -486,6 +493,267 @@ public class InventoryWaveTests
             var (okOut, _, _, _, outUpdated) = await svc.SaveOutInvAsync(outDtls, "tester");
             Assert.True(okOut);
             Assert.Equal(InvConst.FormOutType.KhongMaVach, outUpdated[0].FormOutType);
+        }
+    }
+
+    // =========================================================================
+    // WAVE 3 AUDIT FIXES — MÔ HÌNH 2 LỚP, ALIAS ROUTES, GUARDS & BLOCK PARSE
+    // =========================================================================
+
+    [Fact]
+    public async Task AuditW3_TwoLayerBalance_InAutoVsManual_OutMaVach_AndSerialCanPartNoDoubleCount()
+    {
+        var (db, svc, conn) = await NewSeededAsync(); using (conn)
+        {
+            // 1. InvF_InventoryInFG AUTO: tăng cả 2 lớp (+Qty, +Qty) với RefType = INVF_INVENTORYINFGDTL
+            var balBefore = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
+            var (okAutoCr, _, _, _) = await svc.SaveInvInFGAsync("IN_AUTO_01", "HUNGYEN", "SU", InvConst.FormInType.Auto, "Auto test",
+                [new InvFInventoryInFGDtlRowVm { PartCode = "SU-C108", Qty = 4, ProductionDate = "2026-12-01" }], isUpdate: false, "tester");
+            Assert.True(okAutoCr);
+            var (okAutoAppr, _, _, _) = await svc.ApproveInvInFGAsync("IN_AUTO_01", "tester");
+            Assert.True(okAutoAppr);
+            var balAfterAuto = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
+            Assert.Equal(balBefore.QtyTotalOK + 4, balAfterAuto.QtyTotalOK);
+            Assert.Equal(balBefore.QtyPlanTotal + 4, balAfterAuto.QtyPlanTotal);
+            Assert.True(await db.InvTransactions.AnyAsync(t => t.RefCode00 == "IN_AUTO_01" && t.RefType == "INVF_INVENTORYINFGDTL" && t.QtyChTotalOK == 4 && t.QtyPlanChTotal == 4));
+
+            // 2. InvF_InventoryOutFG MAVACH: trừ cả 2 lớp (-Qty, -Qty) với RefType = INVF_INVENTORYOUTDTL
+            var (okOutCr, _, _, _) = await svc.SaveInvOutFGAsync("OUT_MV_01", "HUNGYEN", "SU", InvConst.FormOutType.MaVach, "MaVach test",
+                [new InvFInventoryOutFGDtlRowVm { PartCode = "SU-C108", Qty = 2 }], isUpdate: false, "tester");
+            Assert.True(okOutCr);
+            var (okOutAppr, _, _, _) = await svc.ApproveInvOutFGAsync("OUT_MV_01", "tester");
+            Assert.True(okOutAppr);
+            var balAfterMv = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
+            Assert.Equal(balAfterAuto.QtyTotalOK - 2, balAfterMv.QtyTotalOK);
+            Assert.Equal(balAfterAuto.QtyPlanTotal - 2, balAfterMv.QtyPlanTotal);
+            Assert.True(await db.InvTransactions.AnyAsync(t => t.RefCode00 == "OUT_MV_01" && t.RefType == "INVF_INVENTORYOUTDTL" && t.QtyChTotalOK == -2 && t.QtyPlanChTotal == -2));
+
+            // 3. SaveSerialCanPartAsync: KHÔNG tạo InvF_InventoryInFG thừa, chỉ chuyển (+cnt, 0), chặn QtyMapOnverQtyInInv
+            var inCountBefore = await db.InvInFGs.CountAsync();
+            var (_, canPartRows) = await svc.ParseAndValidateSerialCanPartAsync(
+                "SU-C108\nhttp://pms.viglacera.vn/pi?qr=VGC20260015\nhttp://pms.viglacera.vn/pi?qr=VGC20260016\nTHU-2026-0911", "kcs01", "kcs02");
+            var (okCp, _, _, inDocNo, savedCp) = await svc.SaveSerialCanPartAsync(canPartRows, "kcs01", "kcs02", "tester");
+            Assert.True(okCp);
+            Assert.Null(inDocNo);
+            Assert.Equal(inCountBefore, await db.InvInFGs.CountAsync());
+            Assert.All(savedCp, s => { Assert.Null(s.IF_InvInFGNo); Assert.Equal(InvConst.FormInType.Manual, s.FormInType); });
+
+            var balAfterCp = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
+            Assert.Equal(balAfterMv.QtyTotalOK + 2, balAfterCp.QtyTotalOK);
+            Assert.Equal(balAfterMv.QtyPlanTotal, balAfterCp.QtyPlanTotal);
+            Assert.True(await db.InvTransactions.AnyAsync(t => t.RefCode00 == "THU-2026-0911" && t.RefType == "INV_INVENTORYBALANCESERIAL" && t.QtyChTotalOK == 2 && t.QtyPlanChTotal == 0));
+
+            // Guard QtyMapOnverQtyInInv: SV-VG111 có QtyPlanAvail=2, QtyAvailOK=2 (availMap=0) -> phải bị chặn
+            var (_, overRows) = await svc.ParseAndValidateSerialCanPartAsync(
+                "SV-VG111\nhttp://pms.viglacera.vn/pi?qr=VGC20260017\nTHU-2026-0912", "kcs01", "kcs02");
+            var (okOverMap, _, errOverMap, _, _) = await svc.SaveSerialCanPartAsync(overRows, "kcs01", "kcs02", "tester");
+            Assert.False(okOverMap);
+            Assert.Equal("InvInventoryBalanceSerial_Check_QtyMapOnverQtyInInv", errOverMap);
+        }
+    }
+
+    [Fact]
+    public async Task AuditW3_Guards_InvalidPMType_CurPartBlockIsolation_DupPartialPut_AndAliasViewNames()
+    {
+        var (db, svc, conn) = await NewSeededAsync(); using (conn)
+        {
+            // 1. SaveSerialBoxPartAsync: trộn PMType (SV + SU) => InvalidPMType
+            var mixedBoxRows = new List<SerialNoBoxPartRow>
+            {
+                new() { Idx = 0, InvCode = "HUNGYEN", PartCode = "SV-VG111", SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260013", BoxNo = $"{InvConst.PrefixBox}B0011", InputStatus = "1" },
+                new() { Idx = 1, InvCode = "HUNGYEN", PartCode = "SU-C108", SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260014", BoxNo = $"{InvConst.PrefixBox}B0012", InputStatus = "1" }
+            };
+            var (okMixBox, _, errMixBox, _, _) = await svc.SaveSerialBoxPartAsync(mixedBoxRows, "kcs01", "tester");
+            Assert.False(okMixBox);
+            Assert.Equal("Inv_InventoryBalanceSerial_AddMulti_InventoryBalanceSerialTblInput_InvalidPMType", errMixBox);
+
+            // 2. CurPart block isolation: block 1 thiếu hộp/thùng (QUETTHIEU), block 2 trùng PartCode có hộp/thùng -> KHÔNG ghi đè dòng QUETTHIEU cũ
+            var boxBlockScan = string.Join("\n",
+                "SV-VG111",
+                "http://pms.viglacera.vn/pi?qr=VGC20260013",
+                "SV-VG111",
+                "http://pms.viglacera.vn/pi?qr=VGC20260014",
+                "http://pms.viglacera.vn/BOX?QR=B0011");
+            var (_, boxRows) = await svc.ParseAndValidateSerialBoxPartAsync(boxBlockScan, "kcs01");
+            Assert.Equal(2, boxRows.Count);
+            Assert.Equal(InvConst.ErrMapCode.QuetThieu, boxRows[0].ErrMapCode);
+            Assert.Equal("", boxRows[0].BoxNo);
+            Assert.Equal(InvConst.ErrMapCode.TrungMa, boxRows[1].ErrMapCode);
+
+            var canBlockScan = string.Join("\n",
+                "SU-C108",
+                "http://pms.viglacera.vn/pi?qr=VGC20260015",
+                "SU-C108",
+                "http://pms.viglacera.vn/pi?qr=VGC20260016",
+                "THU-2026-0915");
+            var (_, canRows) = await svc.ParseAndValidateSerialCanPartAsync(canBlockScan, "kcs01", "kcs02");
+            Assert.Equal(2, canRows.Count);
+            Assert.Equal(InvConst.ErrMapCode.QuetThieu, canRows[0].ErrMapCode);
+            Assert.Equal("", canRows[0].CanNo);
+            Assert.Equal(InvConst.ErrMapCode.TrungMa, canRows[1].ErrMapCode);
+
+            // 3. PartialUpdateInvInFGAsync: chặn trùng PartCode trong 1 payload partial PUT => TRUNGMA
+            var (okDupPut, _, errDupPut, _) = await svc.PartialUpdateInvInFGAsync("IN20260002", null, null,
+                [
+                    new PartialInvInFGDtlReq { PartCode = "SU-C108", Qty = 3m },
+                    new PartialInvInFGDtlReq { PartCode = "SU-C108", Qty = 4m }
+                ], "tester");
+            Assert.False(okDupPut);
+            Assert.Equal(InvConst.ErrMapCode.TrungMa, errDupPut);
+
+            // 4. Alias routes trả tường minh tên View (không còn HTTP 500 ViewNotFound)
+            var ctrl = new MiniTrace.Controllers.Inv_InventoryBalanceSerialController(svc, db);
+            var vrBox = Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(await ctrl.MapSerialNoBoxPartCode());
+            Assert.Equal("SerialNoBoxPartCode", vrBox.ViewName);
+            var vrCan = Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(await ctrl.MapSerialNoCanNoPartCode());
+            Assert.Equal("SerialNoCanNoPartCode", vrCan.ViewName);
+            var vrSC = Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(await ctrl.MapSerialNoCanNo());
+            Assert.Equal("SerialNoCanNo", vrSC.ViewName);
+            var vrSP = Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(await ctrl.MapSerialNoPartCode());
+            Assert.Equal("SerialNoPartCode", vrSP.ViewName);
+        }
+    }
+
+    // =========================================================================
+    // WAVE 4 — 5 MÀN HÌNH MỚI: SerialNoPartCode, SerialNoCanNo, OutFG Create/Update, InFG Index/Delete
+    // =========================================================================
+
+    [Fact]
+    public async Task Wave4_SerialNoPartCode_And_SerialNoCanNo_EndToEndChain_AndGuards()
+    {
+        var (db, svc, conn) = await NewSeededAsync(); using (conn)
+        {
+            // 1. SerialNoPartCode DB priority: SPKHONGCO > SERIKHONGCO > SERIDACO
+            var priScan = string.Join("\n",
+                "INVALID-PART",
+                "http://pms.viglacera.vn/pi?qr=NOTINSECRET",
+                "SU-C108",
+                "http://pms.viglacera.vn/pi?qr=NOTINSECRET2",
+                "http://pms.viglacera.vn/pi?qr=VGC20260001");
+            var (_, priRows) = await svc.ParseAndValidateSerialPartCodeAsync(priScan);
+            Assert.Equal(3, priRows.Count);
+            Assert.Equal(InvConst.ErrMapCode.SpKhongCo, priRows[0].ErrMapCode);
+            Assert.Equal(InvConst.ErrMapCode.SeriKhongCo, priRows[1].ErrMapCode);
+            Assert.Equal(InvConst.ErrMapCode.SeriDaCo, priRows[2].ErrMapCode);
+
+            // 2. SerialNoPartCode positive: map VGC20260019 + VGC20260020 -> SU-C108 (chuyển tồn (+2, 0))
+            var balBefore = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
+            var (_, spRows) = await svc.ParseAndValidateSerialPartCodeAsync(
+                "SU-C108\nhttp://pms.viglacera.vn/pi?qr=VGC20260019\nhttp://pms.viglacera.vn/pi?qr=VGC20260020");
+            Assert.Equal(2, spRows.Count);
+            Assert.All(spRows, r => Assert.Equal("1", r.InputStatus));
+
+            var (okSp, _, _, savedSp) = await svc.SaveSerialNoPartCodeAsync(spRows, "tester");
+            Assert.True(okSp);
+            Assert.Equal(2, savedSp.Count);
+            Assert.All(savedSp, s => { Assert.Equal("1", s.FlagMap); Assert.Equal("0", s.FlagCan); Assert.Null(s.IF_InvInFGNo); });
+
+            var balAfterSp = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
+            Assert.Equal(balBefore.QtyTotalOK + 2, balAfterSp.QtyTotalOK);
+            Assert.Equal(balBefore.QtyPlanTotal, balAfterSp.QtyPlanTotal);
+            Assert.True(await db.InvTransactions.AnyAsync(t =>
+                t.FunctionName == "Inv_InventoryBalanceSerial_AddMulti_MapSerialPart" && t.RefType == "INV_INVENTORYBALANCESERIAL" && t.QtyChTotalOK == 2 && t.QtyPlanChTotal == 0));
+
+            // Guard QtyMapOnverQtyInInv trên SerialNoPartCode (SV-VG111 availMap = 0)
+            var (_, overSp) = await svc.ParseAndValidateSerialPartCodeAsync("SV-VG111\nhttp://pms.viglacera.vn/pi?qr=VGC20260021");
+            var (okOverSp, _, errOverSp, _) = await svc.SaveSerialNoPartCodeAsync(overSp, "tester");
+            Assert.False(okOverSp);
+            Assert.Equal("InvInventoryBalanceSerial_Check_QtyMapOnverQtyInInv", errOverSp);
+
+            // 3. SerialNoCanNo DB priority: THUDACO > SERIKOCOKHOXT > SERIDAMAP > SERIDABAN + THULOI
+            var badCanScan = string.Join("\n",
+                "http://pms.viglacera.vn/pi?qr=VGC20260019", "THU-2026-0001",
+                "http://pms.viglacera.vn/pi?qr=NOEXIST999", "THU-NEW-901",
+                "http://pms.viglacera.vn/pi?qr=VGC20260003", "THU-NEW-902",
+                "http://pms.viglacera.vn/pi?qr=VGC20260020", "BADPREFIX99");
+            var (_, badCanRows) = await svc.ParseAndValidateSerialCanNoAsync(badCanScan, "kcs01", "kcs02");
+            Assert.Equal(InvConst.ErrMapCode.ThuDaCo, badCanRows[0].ErrMapCode);
+            Assert.Equal(InvConst.ErrMapCode.SeriKoCoKhoXT, badCanRows[1].ErrMapCode);
+            Assert.Equal(InvConst.ErrMapCode.SeriDaMap, badCanRows[2].ErrMapCode);
+            Assert.Equal(InvConst.ErrMapCode.ThuLoi, badCanRows[3].ErrMapCode);
+
+            // 4. SerialNoCanNo positive: đóng 2 serial vừa map ở bước 2 vào thùng THU-2026-0419 (không đổi tồn kho)
+            var (_, okCanRows) = await svc.ParseAndValidateSerialCanNoAsync(
+                "http://pms.viglacera.vn/pi?qr=VGC20260019\nhttp://pms.viglacera.vn/pi?qr=VGC20260020\nTHU-2026-0419", "kcs01", "kcs02");
+            Assert.Equal(2, okCanRows.Count);
+            Assert.All(okCanRows, r => { Assert.Equal("1", r.InputStatus); Assert.Equal("THU-2026-0419", r.CanNo); });
+
+            // Guard UserKCS bắt buộc với FormInType = MANUAL
+            var (okNoKcs, _, errNoKcs, _) = await svc.SaveSerialNoCanNoAsync(okCanRows, "kcs01", "", "tester");
+            Assert.False(okNoKcs);
+            Assert.Equal("Inv_InventoryBalanceSerial_MapCan_InventoryBalanceSerialTblInput_InvalidUserKCS", errNoKcs);
+
+            var (okCanSave, _, _, canUpdated) = await svc.SaveSerialNoCanNoAsync(okCanRows, "kcs01", "kcs02", "tester");
+            Assert.True(okCanSave);
+            Assert.Equal(2, canUpdated.Count);
+            Assert.All(canUpdated, s => { Assert.Equal("1", s.FlagCan); Assert.Equal("THU-2026-0419", s.CanNo); Assert.Equal("kcs01", s.UserCan); Assert.Equal("kcs02", s.UserKCS); });
+            var balAfterCan = await db.InvBalances.AsNoTracking().FirstAsync(x => x.InvCode == "HUNGYEN" && x.PartCode == "SU-C108");
+            Assert.Equal(balAfterSp.QtyTotalOK, balAfterCan.QtyTotalOK);
+            Assert.Equal(balAfterSp.QtyPlanTotal, balAfterCan.QtyPlanTotal);
+        }
+    }
+
+    [Fact]
+    public async Task Wave4_InvFOutFG_CreateUpdateDelete_And_InvFInFG_SearchDelete()
+    {
+        var (db, svc, conn) = await NewSeededAsync(); using (conn)
+        {
+            // 1. InvF_InventoryOutFG Create guards
+            var (okEmptyOut, _, errEmptyOut, _) = await svc.SaveInvOutFGAsync("OUT_BAD1", "HUNGYEN", "SU", null, "Test", [], isUpdate: false, "tester");
+            Assert.False(okEmptyOut);
+            Assert.Equal("InvF_InventoryOutFG_Save_InvalidInputInvFInventoryOutFGDtlTbl", errEmptyOut);
+
+            var (okMixOut, _, errMixOut, _) = await svc.SaveInvOutFGAsync("OUT_BAD2", "HUNGYEN", null, null, "Test",
+                [new InvFInventoryOutFGDtlRowVm { PartCode = "SU-C108", Qty = 1 }, new InvFInventoryOutFGDtlRowVm { PartCode = "SV-VG111", Qty = 1 }],
+                isUpdate: false, "tester");
+            Assert.False(okMixOut);
+            Assert.Equal("InvF_InventoryOutFG_Save_InventoryOutFGInputTbl_InvalidPMType", errMixOut);
+
+            // 2. Positive Create PENDING KHONGMAVACH
+            var (okCrOut, _, _, createdOut) = await svc.SaveInvOutFGAsync("OUT_W4_001", "HUNGYEN", null, null, "Ghi chú xuất gốc",
+                [new InvFInventoryOutFGDtlRowVm { PartCode = "SU-C108", Qty = 2 }], isUpdate: false, "creator1");
+            Assert.True(okCrOut);
+            Assert.Equal(InvConst.FormOutType.KhongMaVach, createdOut!.FormOutType);
+            Assert.Equal(InvConst.DocStatus.Pending, createdOut.IF_InvOutFGStatus);
+
+            // 3. Partial PUT không wipe cột + chặn trùng PartCode trong payload
+            var (okKeepOut, _, _, keptOut) = await svc.PartialUpdateInvOutFGAsync("OUT_W4_001", remark: null, invCode: null,
+                details: [new PartialInvOutFGDtlReq { PartCode = "SU-C108", Qty = null }], actor: "editor1");
+            Assert.True(okKeepOut);
+            Assert.Equal("Ghi chú xuất gốc", keptOut!.Remark);
+            Assert.Equal(2, (await db.InvOutFGDtls.FirstAsync(d => d.IF_InvOutFGNo == "OUT_W4_001")).Qty);
+
+            var (okDupOutPut, _, errDupOutPut, _) = await svc.PartialUpdateInvOutFGAsync("OUT_W4_001", null, null,
+                [new PartialInvOutFGDtlReq { PartCode = "SU-C108", Qty = 3m }, new PartialInvOutFGDtlReq { PartCode = "SU-C108", Qty = 4m }], "editor1");
+            Assert.False(okDupOutPut);
+            Assert.Equal(InvConst.ErrMapCode.TrungMa, errDupOutPut);
+
+            var (okUpdQtyOut, _, _, _) = await svc.PartialUpdateInvOutFGAsync("OUT_W4_001", "Đã sửa ghi chú", null,
+                [new PartialInvOutFGDtlReq { PartCode = "SU-C108", Qty = 4m }], "editor2");
+            Assert.True(okUpdQtyOut);
+            Assert.Equal(4, (await db.InvOutFGDtls.FirstAsync(d => d.IF_InvOutFGNo == "OUT_W4_001")).Qty);
+
+            // 4. Delete OUT_W4_001 (PENDING) thành công; Delete OUT20260001 (APPROVE) bị chặn
+            var (okDelApprOut, _, errDelApprOut) = await svc.DeleteInvOutFGAsync("OUT20260001", "tester");
+            Assert.False(okDelApprOut);
+            Assert.Equal("InvF_InventoryOutFG_Save_InvalidStatus", errDelApprOut);
+
+            var (okDelOut, _, _) = await svc.DeleteInvOutFGAsync("OUT_W4_001", "tester");
+            Assert.True(okDelOut);
+            Assert.False(await db.InvOutFGs.AnyAsync(x => x.IF_InvOutFGNo == "OUT_W4_001"));
+
+            // 5. InvF_InventoryInFG Search (LIKE docNo + exact PartCode + status) & Delete guards
+            var foundPending = await svc.SearchInvInFGsAsync("20260002", "SU-C108", null, null, InvConst.DocStatus.Pending);
+            Assert.Single(foundPending);
+            Assert.Equal("IN20260002", foundPending[0].IF_InvInFGNo);
+
+            var (okDelApprIn, _, errDelApprIn) = await svc.DeleteInvInFGAsync("IN20260001", "tester");
+            Assert.False(okDelApprIn);
+            Assert.Equal("InvF_InventoryInFG_Save_InvalidStatus", errDelApprIn);
+
+            var (okDelPendIn, _, _) = await svc.DeleteInvInFGAsync("IN20260002", "tester");
+            Assert.True(okDelPendIn);
+            Assert.False(await db.InvInFGs.AnyAsync(x => x.IF_InvInFGNo == "IN20260002"));
         }
     }
 }

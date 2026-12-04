@@ -25,7 +25,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.ListDuLieuMayQuet = new List<string>();
         ViewBag.RecentSerials = await db.InvBalanceSerials.AsNoTracking()
             .OrderByDescending(x => x.Id).Take(20).ToListAsync();
-        return View(new List<SerialNoPartBoxCanRow>());
+        return View("SerialNoPartBoxCan", new List<SerialNoPartBoxCanRow>());
     }
 
     [HttpGet]
@@ -79,7 +79,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.RawText = "";
         ViewBag.RecentLogs = await db.InvCanBoxReplaceLogs.AsNoTracking()
             .OrderByDescending(x => x.Id).Take(15).ToListAsync();
-        return View(vm);
+        return View("CanBoxReplace", vm);
     }
 
     [HttpGet]
@@ -143,7 +143,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.PendingBoxes = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagBox == InvConst.Flag.Active && x.FlagCan == InvConst.Flag.No && x.FlagSales == InvConst.Flag.No)
             .OrderByDescending(x => x.Id).Take(20).ToListAsync();
-        return View(new List<BoxNoCanNoRow>());
+        return View("BoxNoCanNo", new List<BoxNoCanNoRow>());
     }
 
     [HttpGet]
@@ -197,7 +197,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.ReadyCans = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagCan == InvConst.Flag.Active && x.FlagSales == InvConst.Flag.No && x.CanNo != null && x.CanNo != "")
             .OrderByDescending(x => x.Id).Take(20).ToListAsync();
-        return View(new List<OutInvRow>());
+        return View("CanNoAgentCode", new List<OutInvRow>());
     }
 
     [HttpGet]
@@ -251,7 +251,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.ReadySerials = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagSales == InvConst.Flag.No && ((x.CanNo != null && x.CanNo != "") || (x.BoxNo != null && x.BoxNo != "")))
             .OrderByDescending(x => x.Id).Take(20).ToListAsync();
-        return View(new List<OutInvRow>());
+        return View("CanNoAgentCodeSV", new List<OutInvRow>());
     }
 
     [HttpGet]
@@ -306,7 +306,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.ReadyMoveSerials = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagSales == InvConst.Flag.No && x.FlagCan == InvConst.Flag.Active && x.InvCode != InvConst.InvCodeDC)
             .OrderByDescending(x => x.Id).Take(20).ToListAsync();
-        return View(new List<OutInvRow>());
+        return View("CanNoAgentCodeDC", new List<OutInvRow>());
     }
 
     [HttpGet]
@@ -366,7 +366,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.RecentSerials = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagBox == InvConst.Flag.Active)
             .OrderByDescending(x => x.Id).Take(15).ToListAsync();
-        return View(new List<SerialNoBoxPartRow>());
+        return View("SerialNoBoxPartCode", new List<SerialNoBoxPartRow>());
     }
 
     [HttpGet]
@@ -422,7 +422,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.RecentSerials = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagCan == InvConst.Flag.Active)
             .OrderByDescending(x => x.Id).Take(15).ToListAsync();
-        return View(new List<SerialNoCanPartRow>());
+        return View("SerialNoCanNoPartCode", new List<SerialNoCanPartRow>());
     }
 
     [HttpGet]
@@ -464,5 +464,115 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         var (ok, msg, _, _, _) = await svc.SaveSerialCanPartAsync(selected, userCan ?? "", userKcs ?? "", "minitrace");
         TempData[ok ? "Success" : "Error"] = msg;
         return RedirectToAction(nameof(SerialNoCanNoPartCode));
+    }
+
+    // =========================================================================
+    // WAVE 4 — 2 MÀN HÌNH GHÉP SERIAL - THÙNG BỘ & SERIAL - SẢN PHẨM BỘ
+    // =========================================================================
+
+    // W4-1. Ghép Mã QR (Serial No) - Mã thùng bộ (SerialNoCanNo.cshtml / MapSerialNoCanNo)
+    [HttpGet]
+    public async Task<IActionResult> SerialNoCanNo()
+    {
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.UserCan = "";
+        ViewBag.UserKCS = "";
+        ViewBag.RawText = "";
+        ViewBag.ListDuLieuMayQuet = new List<string>();
+        ViewBag.PendingSerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagCan == InvConst.Flag.No && x.FlagSales == InvConst.Flag.No)
+            .OrderByDescending(x => x.Id).Take(15).ToListAsync();
+        return View("SerialNoCanNo", new List<SerialNoCanNoRow>());
+    }
+
+    [HttpGet]
+    public Task<IActionResult> MapSerialNoCanNo() => SerialNoCanNo();
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ImportSerialNoCanNo(string? rawText, string? userCan, string? userKcs, IFormFile? txtFile)
+    {
+        if (txtFile != null && txtFile.Length > 0)
+        {
+            using var reader = new StreamReader(txtFile.OpenReadStream());
+            rawText = await reader.ReadToEndAsync();
+        }
+        var (rawLines, rows) = await svc.ParseAndValidateSerialCanNoAsync(rawText, userCan, userKcs);
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.UserCan = userCan ?? "";
+        ViewBag.UserKCS = userKcs ?? "";
+        ViewBag.RawText = rawText ?? "";
+        ViewBag.ListDuLieuMayQuet = rawLines;
+        ViewBag.PendingSerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagCan == InvConst.Flag.No && x.FlagSales == InvConst.Flag.No)
+            .OrderByDescending(x => x.Id).Take(15).ToListAsync();
+        return View("SerialNoCanNo", rows);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveSerialNoCanNo(string? userCan, string? userKcs, string? rowsJson, int[]? pick)
+    {
+        var allRows = string.IsNullOrWhiteSpace(rowsJson)
+            ? new List<SerialNoCanNoRow>()
+            : (JsonSerializer.Deserialize<List<SerialNoCanNoRow>>(rowsJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? []);
+
+        var pickSet = (pick ?? []).ToHashSet();
+        var selected = pickSet.Count > 0
+            ? allRows.Where(r => pickSet.Contains(r.Idx) && r.InputStatus == "1").ToList()
+            : allRows.Where(r => r.InputStatus == "1").ToList();
+
+        var (ok, msg, _, _) = await svc.SaveSerialNoCanNoAsync(selected, userCan ?? "", userKcs ?? "", "minitrace");
+        TempData[ok ? "Success" : "Error"] = msg;
+        return RedirectToAction(nameof(SerialNoCanNo));
+    }
+
+    // W4-2. Ghép Mã QR (Serial No) - Thông tin SP bộ (SerialNoPartCode.cshtml / MapSerialNoPartCode)
+    [HttpGet]
+    public async Task<IActionResult> SerialNoPartCode()
+    {
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.RawText = "";
+        ViewBag.ListDuLieuMayQuet = new List<string>();
+        ViewBag.RecentMapped = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagMap == InvConst.Flag.Active)
+            .OrderByDescending(x => x.Id).Take(15).ToListAsync();
+        return View("SerialNoPartCode", new List<SerialNoPartCodeRow>());
+    }
+
+    [HttpGet]
+    public Task<IActionResult> MapSerialNoPartCode() => SerialNoPartCode();
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ImportSerialNoPartCode(string? rawText, IFormFile? txtFile)
+    {
+        if (txtFile != null && txtFile.Length > 0)
+        {
+            using var reader = new StreamReader(txtFile.OpenReadStream());
+            rawText = await reader.ReadToEndAsync();
+        }
+        var (rawLines, rows) = await svc.ParseAndValidateSerialPartCodeAsync(rawText);
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.RawText = rawText ?? "";
+        ViewBag.ListDuLieuMayQuet = rawLines;
+        ViewBag.RecentMapped = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagMap == InvConst.Flag.Active)
+            .OrderByDescending(x => x.Id).Take(15).ToListAsync();
+        return View("SerialNoPartCode", rows);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveSerialNoPartCode(string? rowsJson, int[]? pick)
+    {
+        var allRows = string.IsNullOrWhiteSpace(rowsJson)
+            ? new List<SerialNoPartCodeRow>()
+            : (JsonSerializer.Deserialize<List<SerialNoPartCodeRow>>(rowsJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? []);
+
+        var pickSet = (pick ?? []).ToHashSet();
+        var selected = pickSet.Count > 0
+            ? allRows.Where(r => pickSet.Contains(r.Idx) && r.InputStatus == "1").ToList()
+            : allRows.Where(r => r.InputStatus == "1").ToList();
+
+        var (ok, msg, _, _) = await svc.SaveSerialNoPartCodeAsync(selected, "minitrace");
+        TempData[ok ? "Success" : "Error"] = msg;
+        return RedirectToAction(nameof(SerialNoPartCode));
     }
 }

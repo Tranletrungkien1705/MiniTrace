@@ -404,7 +404,7 @@ public static class Seeder
                 new InvInventoryBalance { InvCode = "HUNGYEN", PartCode = "SV-VG111", QtyTotalOK = 2, QtyAvailOK = 2, QtyPlanTotal = 2, QtyPlanAvail = 2, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
                 new InvInventoryBalance { InvCode = "HUNGYEN", PartCode = "SV-VG514", QtyTotalOK = 2, QtyAvailOK = 2, QtyPlanTotal = 2, QtyPlanAvail = 2, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
                 new InvInventoryBalance { InvCode = "THUYNGUYEN", PartCode = "SU-C108", QtyTotalOK = 2, QtyAvailOK = 2, QtyPlanTotal = 2, QtyPlanAvail = 2, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
-                new InvInventoryBalance { InvCode = "HUNGYEN", PartCode = "SU-C108", QtyTotalOK = 50, QtyAvailOK = 50, QtyPlanTotal = 50, QtyPlanAvail = 50, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
+                new InvInventoryBalance { InvCode = "HUNGYEN", PartCode = "SU-C108", QtyTotalOK = 50, QtyAvailOK = 50, QtyPlanTotal = 60, QtyPlanAvail = 60, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
             );
             await db.SaveChangesAsync();
         }
@@ -470,6 +470,30 @@ public static class Seeder
                 IF_InvOutFGNo = "OUT20260002", PartCode = "SU-C108", Qty = 3,
                 IF_InvOutFGStatusDtl = InvConst.DocStatus.Pending,
                 CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+            });
+        }
+        // Seed bổ sung Wave 4: thêm dải serial mẫu (19..24) & serial đã ghép SP sẵn sàng đóng thùng bộ (SerialNoCanNo)
+        for (var i = 19; i <= 24; i++)
+        {
+            var sAct = $"{InvConst.PrefixSerial}VGC2026{i:0000}";
+            if (!await db.InvSecrets.AnyAsync(s => s.SerialNo_Actual == sAct))
+                db.InvSecrets.Add(new InvInventorySecret { SerialNo_Actual = sAct, SecretNo = $"SEC{20260000 + i}", Remark = "Kho sinh số mẫu Wave 4", CreateBy = "system", LogLUDTime = nowStr });
+        }
+        var sReadyCan = $"{InvConst.PrefixSerial}VGC20260025";
+        if (!await db.InvSecrets.AnyAsync(s => s.SerialNo_Actual == sReadyCan))
+            db.InvSecrets.Add(new InvInventorySecret { SerialNo_Actual = sReadyCan, SecretNo = "SEC20260025", Remark = "Serial đã map SP chờ đóng thùng (Wave 4)", CreateBy = "system", LogLUDTime = nowStr });
+        if (!await db.InvBalanceSerials.AnyAsync(s => s.SerialNo_Actual == sReadyCan))
+        {
+            db.InvBalanceSerials.Add(new InvInventoryBalanceSerial
+            {
+                InvCode = InvConst.DefaultInvCode, OriginalInvCode = InvConst.DefaultInvCode, DLCode = InvConst.DefaultDlCode,
+                PartCode = "SU-C108", PMType = "SU", SerialNo = sReadyCan, SerialNo_Actual = sReadyCan,
+                SecretNo = "SEC20260025", BoxNo = sReadyCan, CanNo = "",
+                PackageDate = nowStr, ProductionDate = today,
+                BlockStatus = "0", FlagNG = "0", FlagMap = "1", FlagUI = "1", FlagSales = "0", FlagBox = "0", FlagCan = "0",
+                FormInType = InvConst.FormInType.Manual, IF_InvInFGNo = null,
+                CreateDTimeSv = nowStr, CreateBySv = "minitrace", InvDTime = nowStr, InvBy = "minitrace",
+                LUDTime = nowStr, LUBy = "minitrace", LogLUDTime = nowStr, LogLUBy = "minitrace", CreateBy = "system", UpdateBy = "system"
             });
         }
         await db.SaveChangesAsync();

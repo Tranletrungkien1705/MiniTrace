@@ -797,3 +797,38 @@ public class PartialInvInFGDtlReq
     public decimal? Qty { get; set; }
     public string? ProductionDate { get; set; }
 }
+
+/// <summary>Dòng lưới ghép Serial No - Mã thùng bộ — port 1:1 InvInvBalSerialMapSerialCan.cs (SerialNoCanNo.cshtml).</summary>
+public class SerialNoCanNoRow
+{
+    public int Idx { get; set; }                          // Thứ tự dòng
+    public string InvCode { get; set; } = "";             // Mã kho
+    public string SerialNo_Actual { get; set; } = "";     // Số serial thực tế
+    public string CanNo { get; set; } = "";               // Mã thùng
+    public string UserCan { get; set; } = "";             // Người đóng thùng
+    public string UserKCS { get; set; } = "";             // Nhân viên KCS
+    public string InputStatus { get; set; } = "1";        // 1: hợp lệ, 0: lỗi
+    public string Status { get; set; } = "1";             // 1: đúng, 0: sai
+    public string ErrMapCode { get; set; } = "";          // Mã lỗi
+    public string ErrMapName { get; set; } = "";          // Mô tả lỗi
+}
+
+/// <summary>Dòng lưới ghép Serial No - Mã sản phẩm bộ — port 1:1 InvInvBalSerialMapSerialPart.cs (SerialNoPartCode.cshtml).</summary>
+public class SerialNoPartCodeRow
+{
+    public int Idx { get; set; }                          // Thứ tự dòng
+    public string InvCode { get; set; } = "";             // Mã kho
+    public string PartCode { get; set; } = "";            // Mã sản phẩm
+    public string SerialNo_Actual { get; set; } = "";     // Số serial thực tế
+    public string InputStatus { get; set; } = "1";        // 1: hợp lệ, 0: lỗi
+    public string Status { get; set; } = "1";             // 1: đúng, 0: sai
+    public string ErrMapCode { get; set; } = "";          // Mã lỗi
+    public string ErrMapName { get; set; } = "";          // Mô tả lỗi
+}
+
+/// <summary>DTO cập nhật từng phần chi tiết phiếu xuất kho không mã vạch (dùng decimal? để không wipe cột khi partial PUT).</summary>
+public class PartialInvOutFGDtlReq
+{
+    public string PartCode { get; set; } = "";
+    public decimal? Qty { get; set; }
+}

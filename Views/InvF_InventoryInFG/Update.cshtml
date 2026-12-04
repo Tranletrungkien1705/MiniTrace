@@ -13,7 +13,10 @@
         Sửa phiếu nhập kho thành phẩm
         <small class="text-muted fw-normal fs-6">(port 1:1 Update.cshtml — InvF_InventoryInFG)</small>
     </h1>
-    <a class="btn btn-outline-primary btn-sm" href="@Url.Action("Create", "InvF_InventoryInFG")"><i class="bi bi-plus-circle me-1"></i>Tạo phiếu mới</a>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("Index", "InvF_InventoryInFG")"><i class="bi bi-list-ul me-1"></i>Danh sách phiếu nhập</a>
+        <a class="btn btn-outline-primary btn-sm" href="@Url.Action("Create", "InvF_InventoryInFG")"><i class="bi bi-plus-circle me-1"></i>Tạo phiếu mới</a>
+    </div>
 </div>
 
 <div id="updateMsg"></div>
@@ -89,9 +92,18 @@
         <div class="card">
             <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span class="fw-semibold">Danh sách sản phẩm (@Model.Details.Count dòng)</span>
-                @if (isPending)
-                {
-                    <div class="d-flex gap-2 align-items-center">
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    @if (!string.IsNullOrEmpty(hdr.IF_InvInFGNo))
+                    {
+                        <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("ExportDtl", "InvF_InventoryInFG", new { ifinvinfgno = hdr.IF_InvInFGNo })"><i class="bi bi-download me-1"></i>Xuất CSV</a>
+                    }
+                    <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("ExportTemplate", "InvF_InventoryInFG")"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Mẫu CSV</a>
+                    @if (isPending)
+                    {
+                        <label class="btn btn-outline-secondary btn-sm mb-0" title="Nhập chi tiết từ file CSV (PartCode,Qty,ProductionDate)">
+                            <i class="bi bi-upload me-1"></i>Nhập CSV
+                            <input type="file" id="csvImportInUpd" accept=".csv,.txt" class="d-none" onchange="importInCsvUpdate(this);" />
+                        </label>
                         <select id="addPartSelect" class="form-select form-select-sm" style="width:200px">
                             @foreach (var p in parts)
                             {
@@ -101,8 +113,8 @@
                         <button type="button" class="btn btn-outline-primary btn-sm" onclick="addUpdateRow();">+ Thêm SP</button>
                         <button type="button" class="btn btn-primary btn-sm" onclick="saveUpdateInFG();"><i class="bi bi-save me-1"></i>Cập nhật</button>
                         <button type="button" class="btn btn-success btn-sm" onclick="approveInDoc();"><i class="bi bi-check2-circle me-1"></i>Duyệt phiếu</button>
-                    </div>
-                }
+                    }
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="table table-sm table-striped table-bordered align-middle mb-0">
@@ -144,6 +156,44 @@
 <script>
     function toggleAllUpdRows(el) {
         document.querySelectorAll('.row-chk:not(:disabled)').forEach(function (c) { c.checked = el.checked; });
+    }
+
+    function importInCsvUpdate(input) {
+        if (!input || !input.files || !input.files[0]) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+            var text = (ev.target.result || '').replace(/^\uFEFF/, '');
+            var lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+            var tbody = document.getElementById('table-tbodyID');
+            var partMap = {};
+            document.querySelectorAll('#addPartSelect option').forEach(function (o) {
+                partMap[o.value.toUpperCase()] = o.getAttribute('data-name') || o.value;
+            });
+            for (var i = 0; i < lines.length; i++) {
+                var cols = lines[i].split(',').map(function (c) { return c.replace(/^"|"$/g, '').trim(); });
+                if (i === 0 && cols[0].toLowerCase() === 'partcode') continue;
+                var pc = cols[0];
+                var q = parseFloat(cols[1] || '1');
+                var pd = cols[2] || '@today';
+                if (!pc || isNaN(q) || q <= 0) continue;
+                var tr = document.createElement('tr');
+                tr.className = 'trdata';
+                tr.setAttribute('data-partcode', pc);
+                tr.innerHTML =
+                    '<td class="text-center"><input type="checkbox" class="row-chk" checked /></td>' +
+                    '<td class="fw-semibold part-code"></td>' +
+                    '<td class="part-name"></td>' +
+                    '<td><input type="number" class="form-control form-control-sm text-end row-qty" min="1" step="1" /></td>' +
+                    '<td><input type="date" class="form-control form-control-sm row-proddate" /></td>';
+                tr.querySelector('.part-code').textContent = pc;
+                tr.querySelector('.part-name').textContent = partMap[pc.toUpperCase()] || pc;
+                tr.querySelector('.row-qty').value = q;
+                tr.querySelector('.row-proddate').value = pd;
+                tbody.appendChild(tr);
+            }
+            input.value = '';
+        };
+        reader.readAsText(input.files[0], 'utf-8');
     }
 
     function addUpdateRow() {
