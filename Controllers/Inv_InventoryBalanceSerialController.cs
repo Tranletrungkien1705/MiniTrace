@@ -18,18 +18,27 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
     [HttpGet]
     public async Task<IActionResult> SerialNoPartBoxCan()
     {
-        ViewBag.Today = DateTime.Now.ToString("yyyy-MM-dd");
-        ViewBag.InvCode = InvConst.DefaultInvCode;
-        ViewBag.UserBox = "";
-        ViewBag.RawText = "";
-        ViewBag.ListDuLieuMayQuet = new List<string>();
-        ViewBag.RecentSerials = await db.InvBalanceSerials.AsNoTracking()
-            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+        await PrepareSerialNoPartBoxCanViewBagAsync("", "");
         return View("SerialNoPartBoxCan", new List<SerialNoPartBoxCanRow>());
     }
 
     [HttpGet]
-    public Task<IActionResult> MapSerialNoPartBoxCan() => SerialNoPartBoxCan();
+    public async Task<IActionResult> MapSerialNoPartBoxCan()
+    {
+        await PrepareSerialNoPartBoxCanViewBagAsync("", "");
+        return View("MapSerialNoPartBoxCan", new List<SerialNoPartBoxCanRow>());
+    }
+
+    private async Task PrepareSerialNoPartBoxCanViewBagAsync(string userBox, string rawText, List<string>? rawLines = null)
+    {
+        ViewBag.Today = DateTime.Now.ToString("yyyy-MM-dd");
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.UserBox = userBox;
+        ViewBag.RawText = rawText;
+        ViewBag.ListDuLieuMayQuet = rawLines ?? [];
+        ViewBag.RecentSerials = await db.InvBalanceSerials.AsNoTracking()
+            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+    }
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ImportSerialNoPartBoxCan(string? rawText, string? userBox, IFormFile? txtFile)
@@ -67,9 +76,22 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         return RedirectToAction(nameof(SerialNoPartBoxCan));
     }
 
-    // 5. Màn thay thế mã thùng / mã hộp KCS (CanBoxReplace.cshtml)
+    // 5. Màn thay thế mã thùng / mã hộp KCS (CanBoxReplace.cshtml / MapCanBoxReplace.cshtml)
     [HttpGet]
     public async Task<IActionResult> CanBoxReplace(bool isSenVoi = true)
+    {
+        var vm = await PrepareCanBoxReplaceVmAsync(isSenVoi);
+        return View("CanBoxReplace", vm);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> MapCanBoxReplace(bool isSenVoi = true)
+    {
+        var vm = await PrepareCanBoxReplaceVmAsync(isSenVoi);
+        return View("MapCanBoxReplace", vm);
+    }
+
+    private async Task<CanBoxReplaceCalcVm> PrepareCanBoxReplaceVmAsync(bool isSenVoi)
     {
         var vm = new CanBoxReplaceCalcVm
         {
@@ -79,11 +101,8 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.RawText = "";
         ViewBag.RecentLogs = await db.InvCanBoxReplaceLogs.AsNoTracking()
             .OrderByDescending(x => x.Id).Take(15).ToListAsync();
-        return View("CanBoxReplace", vm);
+        return vm;
     }
-
-    [HttpGet]
-    public Task<IActionResult> MapCanBoxReplace(bool isSenVoi = true) => CanBoxReplace(isSenVoi);
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ImportCanBoxReplace(string? rawText, bool isSenVoi, IFormFile? txtFile)
@@ -131,9 +150,22 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
     // WAVE 2 — 4 MÀN HÌNH QUÉT GHÉP HỘP-THÙNG & XUẤT KHO SỨ / SEN VÒI / ĐIỀU CHUYỂN
     // =========================================================================
 
-    // W2-1. Ghép Mã hộp - Mã thùng (BoxNoCanNo.cshtml / MapBoxNoCanNo)
+    // W2-1. Ghép Mã hộp - Mã thùng (BoxNoCanNo.cshtml / MapBoxNoCanNo.cshtml)
     [HttpGet]
     public async Task<IActionResult> BoxNoCanNo()
+    {
+        await PrepareBoxNoCanNoViewBagAsync();
+        return View("BoxNoCanNo", new List<BoxNoCanNoRow>());
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> MapBoxNoCanNo()
+    {
+        await PrepareBoxNoCanNoViewBagAsync();
+        return View("MapBoxNoCanNo", new List<BoxNoCanNoRow>());
+    }
+
+    private async Task PrepareBoxNoCanNoViewBagAsync()
     {
         ViewBag.InvCode = InvConst.DefaultInvCode;
         ViewBag.UserCan = "";
@@ -143,11 +175,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.PendingBoxes = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagBox == InvConst.Flag.Active && x.FlagCan == InvConst.Flag.No && x.FlagSales == InvConst.Flag.No)
             .OrderByDescending(x => x.Id).Take(20).ToListAsync();
-        return View("BoxNoCanNo", new List<BoxNoCanNoRow>());
     }
-
-    [HttpGet]
-    public Task<IActionResult> MapBoxNoCanNo() => BoxNoCanNo();
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ImportBoxNoCanNo(string? rawText, string? userCan, string? userKcs, IFormFile? txtFile)
@@ -186,9 +214,22 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         return RedirectToAction(nameof(BoxNoCanNo));
     }
 
-    // W2-2. Xuất hàng Sứ — Thùng -> Đại lý (CanNoAgentCode.cshtml / MapCanNoAgentCode)
+    // W2-2. Xuất hàng Sứ — Thùng -> Đại lý (CanNoAgentCode.cshtml / MapCanNoAgentCode.cshtml)
     [HttpGet]
     public async Task<IActionResult> CanNoAgentCode()
+    {
+        await PrepareCanNoAgentCodeViewBagAsync();
+        return View("CanNoAgentCode", new List<OutInvRow>());
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> MapCanNoAgentCode()
+    {
+        await PrepareCanNoAgentCodeViewBagAsync();
+        return View("MapCanNoAgentCode", new List<OutInvRow>());
+    }
+
+    private async Task PrepareCanNoAgentCodeViewBagAsync()
     {
         ViewBag.InvCode = InvConst.DefaultInvCode;
         ViewBag.RawText = "";
@@ -197,11 +238,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.ReadyCans = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagCan == InvConst.Flag.Active && x.FlagSales == InvConst.Flag.No && x.CanNo != null && x.CanNo != "")
             .OrderByDescending(x => x.Id).Take(20).ToListAsync();
-        return View("CanNoAgentCode", new List<OutInvRow>());
     }
-
-    [HttpGet]
-    public Task<IActionResult> MapCanNoAgentCode() => CanNoAgentCode();
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ImportCanNoAgentCode(string? rawText, IFormFile? txtFile)
@@ -240,9 +277,22 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         return RedirectToAction(nameof(CanNoAgentCode));
     }
 
-    // W2-3. Xuất hàng Sen vòi — Thùng/Hộp -> Đại lý (CanNoAgentCodeSV.cshtml / MapCanNoAgentCodeSV)
+    // W2-3. Xuất hàng Sen vòi — Thùng/Hộp -> Đại lý (CanNoAgentCodeSV.cshtml / MapCanNoAgentCodeSV.cshtml)
     [HttpGet]
     public async Task<IActionResult> CanNoAgentCodeSV()
+    {
+        await PrepareCanNoAgentCodeSVViewBagAsync();
+        return View("CanNoAgentCodeSV", new List<OutInvRow>());
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> MapCanNoAgentCodeSV()
+    {
+        await PrepareCanNoAgentCodeSVViewBagAsync();
+        return View("MapCanNoAgentCodeSV", new List<OutInvRow>());
+    }
+
+    private async Task PrepareCanNoAgentCodeSVViewBagAsync()
     {
         ViewBag.InvCode = InvConst.DefaultInvCode;
         ViewBag.RawText = "";
@@ -251,11 +301,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.ReadySerials = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagSales == InvConst.Flag.No && ((x.CanNo != null && x.CanNo != "") || (x.BoxNo != null && x.BoxNo != "")))
             .OrderByDescending(x => x.Id).Take(20).ToListAsync();
-        return View("CanNoAgentCodeSV", new List<OutInvRow>());
     }
-
-    [HttpGet]
-    public Task<IActionResult> MapCanNoAgentCodeSV() => CanNoAgentCodeSV();
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ImportCanNoAgentCodeSV(string? rawText, IFormFile? txtFile)
@@ -294,9 +340,22 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         return RedirectToAction(nameof(CanNoAgentCodeSV));
     }
 
-    // W2-4. Xuất kho điều chuyển — Thùng -> Kho HUNGYEN (CanNoAgentCodeDC.cshtml / MapCanNoAgentCodeDC)
+    // W2-4. Xuất kho điều chuyển — Thùng -> Kho HUNGYEN (CanNoAgentCodeDC.cshtml / MapCanNoAgentCodeDC.cshtml)
     [HttpGet]
     public async Task<IActionResult> CanNoAgentCodeDC()
+    {
+        await PrepareCanNoAgentCodeDCViewBagAsync();
+        return View("CanNoAgentCodeDC", new List<OutInvRow>());
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> MapCanNoAgentCodeDC()
+    {
+        await PrepareCanNoAgentCodeDCViewBagAsync();
+        return View("MapCanNoAgentCodeDC", new List<OutInvRow>());
+    }
+
+    private async Task PrepareCanNoAgentCodeDCViewBagAsync()
     {
         ViewBag.OriginalInvCode = "THUYNGUYEN";
         ViewBag.DestInvCode = InvConst.InvCodeDC;
@@ -306,11 +365,7 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         ViewBag.ReadyMoveSerials = await db.InvBalanceSerials.AsNoTracking()
             .Where(x => x.FlagSales == InvConst.Flag.No && x.FlagCan == InvConst.Flag.Active && x.InvCode != InvConst.InvCodeDC)
             .OrderByDescending(x => x.Id).Take(20).ToListAsync();
-        return View("CanNoAgentCodeDC", new List<OutInvRow>());
     }
-
-    [HttpGet]
-    public Task<IActionResult> MapCanNoAgentCodeDC() => CanNoAgentCodeDC();
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ImportCanNoAgentCodeDC(string? rawText, IFormFile? txtFile)

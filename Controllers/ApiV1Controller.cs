@@ -17,6 +17,7 @@ public class ApiV1Controller(
     ITraceService svc,
     IInventoryReportAndSerialService invSvc,
     IMasterCatalogService catSvc,
+    ISystemAndGeoService sysSvc,
     AppDbContext db,
     ICache cache,
     ITenantContext tenant) : ControllerBase
@@ -1098,6 +1099,205 @@ public class ApiV1Controller(
         s.RefNo_Type, s.RefNo_PK, s.LogLUDTime, s.LogLUBy, s.CreateBy, s.UpdateBy,
         s.OriginalInvCode, s.CreateDTime, s.UpdateDTime
     };
+
+    // =========================================================================
+    // WAVE 6 FINAL — SysGroup (GetSysUser, GetSysModule, ShowDetailData),
+    // InvF_InventoryInFG/ImportExcel, Home/LoadDistrict, pi/ShowPopupKhuyenmai
+    // =========================================================================
+
+    [HttpGet("sys-groups")]
+    public async Task<IActionResult> ListSysGroups()
+    {
+        var list = await sysSvc.ListGroupsAsync();
+        return Ok(list.Select(ToSysGroupDto));
+    }
+
+    [HttpGet("sys-groups/{code}")]
+    public async Task<IActionResult> GetSysGroup(string code)
+    {
+        var item = await sysSvc.GetGroupAsync(code);
+        if (item == null) return NotFound(new { errorCode = "SysGroup_NotFound", error = $"Nhóm '{code}' không tồn tại!" });
+        return Ok(ToSysGroupDto(item));
+    }
+
+    [HttpPost("sys-groups")]
+    public async Task<IActionResult> CreateSysGroup([FromBody] SysGroupSaveReq r)
+    {
+        var (ok, msg, errCode, entity) = await sysSvc.CreateGroupAsync(r, r.Actor ?? "api");
+        if (!ok || entity == null)
+        {
+            if (errCode == "SysGroup_Add_CodeExist") return Conflict(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, item = ToSysGroupDto(entity) });
+    }
+
+    [HttpPut("sys-groups/{code}")]
+    public async Task<IActionResult> UpdateSysGroup(string code, [FromBody] SysGroupSaveReq r)
+    {
+        var (ok, msg, errCode, entity) = await sysSvc.PartialUpdateGroupAsync(code, r, r.Actor ?? "api");
+        if (!ok || entity == null)
+        {
+            if (errCode == "SysGroup_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, item = ToSysGroupDto(entity) });
+    }
+
+    [HttpDelete("sys-groups/{code}")]
+    public async Task<IActionResult> DeleteSysGroup(string code)
+    {
+        var (ok, msg, errCode) = await sysSvc.DeleteGroupAsync(code);
+        if (!ok)
+        {
+            if (errCode == "SysGroup_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, code });
+    }
+
+    [HttpGet("sys-groups/{code}/users")]
+    public async Task<IActionResult> GetSysGroupUsers(string code)
+    {
+        var grp = await sysSvc.GetGroupAsync(code);
+        if (grp == null) return NotFound(new { errorCode = "SysGroup_NotFound", error = $"Nhóm '{code}' không tồn tại!" });
+        var users = await sysSvc.GetUsersByGroupAsync(grp.Code);
+        return Ok(new { groupCode = grp.Code, count = users.Count, items = users.Select(ToSysUserDto) });
+    }
+
+    [HttpPost("sys-groups/{code}/users")]
+    public async Task<IActionResult> SaveSysGroupUsers(string code, [FromBody] SysGroupUsersReq r)
+    {
+        var userCodes = r.UserCodes ?? r.LstSysUserInGroup?.Select(x => x.UserCode).ToList() ?? [];
+        var (ok, msg, errCode, saved) = await sysSvc.SaveUsersInGroupAsync(code, userCodes, r.Actor ?? "api");
+        if (!ok)
+        {
+            if (errCode == "SysGroup_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, groupCode = code, count = saved.Count, items = saved.Select(x => new { x.GroupCode, x.UserCode, x.LogLUDTime, x.LogLUBy }) });
+    }
+
+    [HttpGet("sys-groups/{code}/modules")]
+    public async Task<IActionResult> GetSysGroupModules(string code)
+    {
+        var grp = await sysSvc.GetGroupAsync(code);
+        if (grp == null) return NotFound(new { errorCode = "SysGroup_NotFound", error = $"Nhóm '{code}' không tồn tại!" });
+        var accesses = await sysSvc.GetAccessByGroupAsync(grp.Code);
+        var allModules = await sysSvc.GetAllModulesAsync();
+        var assignedSet = accesses.Select(a => a.ModuleCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Ok(new
+        {
+            groupCode = grp.Code,
+            assignedCount = accesses.Count,
+            assignedCodes = accesses.Select(a => a.ModuleCode).ToList(),
+            modules = allModules.Select(m => new
+            {
+                m.Id, m.Code, m.Title, m.Description, m.ModuleType, m.ParentCode,
+                assigned = assignedSet.Contains(m.Code)
+            })
+        });
+    }
+
+    [HttpPost("sys-groups/{code}/modules")]
+    public async Task<IActionResult> SaveSysGroupModules(string code, [FromBody] SysGroupModulesReq r)
+    {
+        var moduleCodes = r.ModuleCodes ?? r.LstSysAccess?.Select(x => x.ModuleCode).ToList() ?? [];
+        var (ok, msg, errCode, saved) = await sysSvc.SaveModulesInGroupAsync(code, moduleCodes, r.Actor ?? "api");
+        if (!ok)
+        {
+            if (errCode == "SysGroup_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
+            return BadRequest(new { ok, errorCode = errCode, error = msg });
+        }
+        return Ok(new { ok, msg, groupCode = code, count = saved.Count, items = saved.Select(x => new { x.GroupCode, x.ModuleCode, x.LogLUDTime, x.LogLUBy }) });
+    }
+
+    [HttpGet("sys-users")]
+    public async Task<IActionResult> ListActiveSysUsers()
+    {
+        var users = await sysSvc.GetActiveUsersAsync();
+        return Ok(users.Select(ToSysUserDto));
+    }
+
+    [HttpGet("sys-modules")]
+    public async Task<IActionResult> ListSysModules()
+    {
+        var mods = await sysSvc.GetAllModulesAsync();
+        return Ok(mods.Select(m => new { m.Id, m.Code, m.Title, m.Description, m.ModuleType, m.ParentCode, m.LogLUDTime, m.LogLUBy, m.CreateBy, m.UpdateBy }));
+    }
+
+    [HttpPost("inv/in-fg/import-preview")]
+    public async Task<IActionResult> PreviewInvInFGImport([FromBody] InvInFGImportPreviewReq r)
+    {
+        var (ok, msg, errCode, rows) = await sysSvc.ParseInvInFGImportAsync(null, null, r.RawCsv);
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, count = rows.Count, validCount = rows.Count(x => x.IsValid), rows });
+    }
+
+    [HttpGet("mst/provinces")]
+    public async Task<IActionResult> ListProvinces()
+    {
+        var list = await sysSvc.ListProvincesAsync(activeOnly: true);
+        return Ok(list.Select(p => new { p.Id, p.ProvinceCode, p.ProvinceName, p.FlagActive, p.Remark, p.LogLUDTime, p.LogLUBy, p.CreateBy, p.UpdateBy }));
+    }
+
+    [HttpGet("mst/districts")]
+    public async Task<IActionResult> ListDistricts([FromQuery] string? provinceCode)
+    {
+        var list = await sysSvc.ListDistrictsAsync(provinceCode, activeOnly: true);
+        return Ok(new
+        {
+            provinceCode = provinceCode ?? "",
+            count = list.Count,
+            items = list.Select(d => new { d.Id, d.ProvinceCode, d.DistrictCode, d.DistrictName, d.FlagActive, d.Remark, d.LogLUDTime, d.LogLUBy, d.CreateBy, d.UpdateBy })
+        });
+    }
+
+    [HttpPost("mst/districts")]
+    public async Task<IActionResult> SaveDistrict([FromBody] MstDistrictSaveReq r)
+    {
+        var (ok, msg, errCode, entity) = await sysSvc.SaveDistrictAsync(r, r.Actor ?? "api");
+        if (!ok || entity == null) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, item = new { entity.Id, entity.ProvinceCode, entity.DistrictCode, entity.DistrictName, entity.FlagActive, entity.Remark, entity.LogLUDTime, entity.LogLUBy, entity.CreateBy, entity.UpdateBy } });
+    }
+
+    [HttpGet("notify-for-search")]
+    public async Task<IActionResult> ListNotifyForSearch([FromQuery] bool includeInactive = false)
+    {
+        var list = await sysSvc.ListNotificationsAsync(activeOnly: !includeInactive);
+        return Ok(new
+        {
+            count = list.Count,
+            items = list.Select(ToNotifyDto)
+        });
+    }
+
+    [HttpPost("notify-for-search")]
+    public async Task<IActionResult> SaveNotifyForSearch([FromBody] MstNotifyForSearchSaveReq r)
+    {
+        var (ok, msg, errCode, entity) = await sysSvc.SaveNotificationAsync(r, r.Actor ?? "api");
+        if (!ok || entity == null) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, item = ToNotifyDto(entity) });
+    }
+
+    private static object ToSysGroupDto(SysGroup g) => new
+    {
+        g.Id, g.Code, g.DLCode, g.Description, g.Enable, g.FlagActive, g.LogLUDTime, g.LogLUBy, g.CreateBy, g.UpdateBy
+    };
+
+    private static object ToSysUserDto(SysUser u) => new
+    {
+        u.Id, u.Code, u.UserType, u.DLCode, u.Email, u.FullName, u.PhoneNo,
+        u.SysAdmin, u.Enable, u.Lockout, u.LockoutDate, u.Language, u.Avatar,
+        u.LogLUDTime, u.LogLUBy, u.CreateBy, u.UpdateBy
+    };
+
+    private static object ToNotifyDto(MstNotifyForSearch n) => new
+    {
+        n.Id, n.NotiFSNo, n.NetworkID, n.OrgID, n.NotifyDesc, n.EffDateStart, n.EffDateEnd,
+        n.ESNotifyID, n.CreateDTimeUTC, n.CreateBy, n.LUDTimeUTC, n.LUBy, n.FlagActive,
+        n.Remark, n.LogLUDTimeUTC, n.LogLUBy, n.FunctionActionType, n.ELTSObjectId
+    };
 }
 
 public record DashDto(int Products, int Units, int Events, int Completed, List<ByStageDto> ByStage);
@@ -1189,3 +1389,4 @@ public class CreateInvOutFGNoSerialReq
     public List<InvFInventoryOutFGDtlRowVm>? Details { get; set; }
 }
 public class PartialUpdateInvOutFGReq { public string? Remark { get; set; } public string? InvCode { get; set; } public string? Actor { get; set; } public List<PartialInvOutFGDtlReq>? Details { get; set; } }
+public class InvInFGImportPreviewReq { public string? RawCsv { get; set; } }

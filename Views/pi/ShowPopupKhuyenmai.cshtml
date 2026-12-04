@@ -1,0 +1,163 @@
+@model List<MiniTrace.Models.MstNotifyForSearch>
+@{
+    var isPartial = ViewBag.IsPartial as bool? ?? false;
+    if (isPartial) { Layout = null; }
+    ViewData["Title"] = "Thông báo khuyến mãi khi quét tem";
+    var listNotify = ViewBag.ListMst_NotifyForSearch as List<MiniTrace.Models.MstNotifyForSearch> ?? Model ?? [];
+    var firstActive = listNotify.FirstOrDefault(x => x.FlagActive == "1") ?? listNotify.FirstOrDefault();
+    var notifyDesc = firstActive?.NotifyDesc ?? "";
+    var prizeStampStatus = ViewBag.PrizeStampStatus as string ?? "";
+    var stampResult = ViewBag.StampResult as string ?? "";
+    var winningPrizeMessage = ViewBag.WinningPrizeMessage as string ?? "";
+    var includeInactive = ViewBag.IncludeInactive as bool? ?? false;
+
+    var statusNote = "Thông báo chương trình khuyến mãi mặc định";
+    if (!string.IsNullOrWhiteSpace(prizeStampStatus) && !string.IsNullOrWhiteSpace(stampResult))
+    {
+        if (string.Equals(stampResult, MiniTrace.Models.InvConst.ClientPrizeStampStatus.Success, StringComparison.OrdinalIgnoreCase))
+            statusNote = "Trạng thái tem: SUCCESS — Hiển thị thông báo trúng thưởng";
+        else if (string.Equals(stampResult, MiniTrace.Models.InvConst.ClientPrizeStampStatus.Failed, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(prizeStampStatus, MiniTrace.Models.InvConst.ClientPrizeStampStatus.Zero0, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(prizeStampStatus, MiniTrace.Models.InvConst.ClientPrizeStampStatus.Zero1, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(prizeStampStatus, MiniTrace.Models.InvConst.ClientPrizeStampStatus.NotIn, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(prizeStampStatus, MiniTrace.Models.InvConst.ClientPrizeStampStatus.Ok, StringComparison.OrdinalIgnoreCase))
+            statusNote = "Trạng thái tem: FAILED — Tiếp tục hiển thị popup thời gian kích hoạt bảo hành";
+    }
+}
+
+@if (!isPartial)
+{
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h5 fw-bold mb-0">
+            Popup thông báo khuyến mãi (BrandPositioning / PI)
+            <small class="text-muted fw-normal fs-6">(port 1:1 ShowPopupKhuyenmai.cshtml — Mst_NotifyForSearch)</small>
+        </h1>
+        <span class="badge bg-warning text-dark">@listNotify.Count thông báo</span>
+    </div>
+}
+else
+{
+    <!-- port 1:1 ShowPopupKhuyenmai.cshtml — Mst_NotifyForSearch -->
+}
+
+<div class="row g-3">
+    <div class="col-md-5">
+        <div id="ModelInfoPromotion1" class="card border-warning shadow-sm">
+            <div class="card-header text-white text-center fw-bold" style="background:linear-gradient(135deg,#ca8a04,#a16207)">
+                <i class="bi bi-bell-fill me-2"></i>THÔNG BÁO
+            </div>
+            <div class="card-body text-center py-4">
+                <p class="mb-2 fw-bold text-uppercase">CÔNG TY CỔ PHẦN THƯƠNG MẠI VIGLACERA</p>
+                <p class="mb-3">@notifyDesc</p>
+                @if (!string.IsNullOrWhiteSpace(winningPrizeMessage))
+                {
+                    <div id="mes-result" class="alert alert-info py-2 small mb-3">@winningPrizeMessage</div>
+                }
+                <div class="small text-muted mb-3">@statusNote</div>
+                <button type="button" id="btnClosePromoPopup" class="btn btn-secondary btn-sm px-4">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    @if (!isPartial)
+    {
+        <div class="col-md-7">
+            <div class="card mb-3">
+                <div class="card-header bg-white fw-semibold">Quản lý / Kiểm tra thông báo khuyến mãi (Mst_NotifyForSearch)</div>
+                <div class="card-body">
+                    <div id="promoMsg"></div>
+                    <form id="promoSaveForm" class="row g-2" onsubmit="return false;">
+                        <div class="col-md-4">
+                            <label for="notiFSNo" class="form-label small fw-semibold">Mã thông báo <span class="text-danger">*</span></label>
+                            <input type="text" id="notiFSNo" class="form-control form-control-sm" placeholder="NOTI20260003" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="notiEffStart" class="form-label small fw-semibold">Hiệu lực từ</label>
+                            <input type="date" id="notiEffStart" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-4">
+                            <label for="notiEffEnd" class="form-label small fw-semibold">Hiệu lực đến</label>
+                            <input type="date" id="notiEffEnd" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-12">
+                            <label for="notiDesc" class="form-label small fw-semibold">Nội dung thông báo <span class="text-danger">*</span></label>
+                            <textarea id="notiDesc" rows="2" class="form-control form-control-sm" required></textarea>
+                        </div>
+                        <div class="col-12 d-flex justify-content-between align-items-center">
+                            <div class="form-check">
+                                <input type="checkbox" id="notiFlagActive" class="form-check-input" value="1" checked />
+                                <input type="hidden" name="FlagActiveFallback" value="0" />
+                                <label for="notiFlagActive" class="form-check-label small">Kích hoạt (FlagActive = 1)</label>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("ShowPopupKhuyenmai", "pi", new { includeInactive = !includeInactive })">
+                                    @(includeInactive ? "Chỉ hiện Active" : "Hiện cả hết hạn")
+                                </a>
+                                <button type="submit" class="btn btn-primary btn-sm">Lưu thông báo</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header bg-white fw-semibold">Danh sách Mst_NotifyForSearch</div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped table-bordered align-middle mb-0">
+                        <thead><tr><th>Mã</th><th>Nội dung</th><th>Hiệu lực</th><th class="text-center">TT</th></tr></thead>
+                        <tbody>
+                            @foreach (var n in listNotify)
+                            {
+                                <tr>
+                                    <td class="fw-semibold font-monospace small">@n.NotiFSNo</td>
+                                    <td class="small">@n.NotifyDesc</td>
+                                    <td class="small text-nowrap">@n.EffDateStart → @n.EffDateEnd</td>
+                                    <td class="text-center"><span class="badge @(n.FlagActive == "1" ? "bg-success" : "bg-secondary")">@(n.FlagActive == "1" ? "Active" : "Inactive")</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<script>
+    (function () {
+        var btnClose = document.getElementById('btnClosePromoPopup');
+        if (btnClose) {
+            btnClose.addEventListener('click', function () {
+                var box = document.getElementById('ModelInfoPromotion1');
+                if (box) box.style.display = 'none';
+            });
+        }
+        var form = document.getElementById('promoSaveForm');
+        if (form) {
+            form.addEventListener('submit', function () {
+                var msgBox = document.getElementById('promoMsg');
+                var payload = {
+                    NotiFSNo: document.getElementById('notiFSNo').value,
+                    NotifyDesc: document.getElementById('notiDesc').value,
+                    EffDateStart: document.getElementById('notiEffStart').value,
+                    EffDateEnd: document.getElementById('notiEffEnd').value,
+                    FlagActive: document.getElementById('notiFlagActive').checked ? '1' : '0'
+                };
+                fetch('/api/v1/notify-for-search', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.ok) {
+                        window.location.reload();
+                    } else {
+                        msgBox.className = 'alert alert-danger py-2';
+                        msgBox.textContent = data.error || 'Lỗi lưu thông báo';
+                    }
+                });
+            });
+        }
+    })();
+</script>

@@ -1,0 +1,185 @@
+@model List<MiniTrace.Models.SysGroup>
+@{
+    ViewData["Title"] = "Quản lý nhóm người dùng";
+    var selectedCode = ViewBag.SelectedGroupCode as string ?? "";
+    var listDtl = ViewBag.ListDtl as List<MiniTrace.Models.SysUser> ?? [];
+    var dealers = ViewBag.ListDealer as List<MiniTrace.Models.MstDealer> ?? [];
+    var totalRow = Model?.Count ?? 0;
+    var totalActive = Model?.Count(x => x.Enable) ?? 0;
+    var totalInactive = totalRow - totalActive;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <h1 class="h5 fw-bold mb-0">
+        Quản lý nhóm người dùng
+        <small class="text-muted fw-normal fs-6">(port 1:1 Index.cshtml — SysGroup)</small>
+    </h1>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("Export", "SysGroup")"><i class="bi bi-download me-1"></i>Xuất CSV</a>
+        <button type="button" id="btnOpenCreateGroup" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>Tạo nhóm mới</button>
+    </div>
+</div>
+
+<div id="sysGroupMsg"></div>
+
+<div class="card mb-3">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Danh sách nhóm người dùng</span>
+        <span class="small text-muted">Tổng: <b>@totalRow</b> · Active: <b class="text-success">@totalActive</b> · Inactive: <b class="text-danger">@totalInactive</b></span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-striped table-bordered table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th class="text-center" style="width:210px">Thao tác</th>
+                    <th style="width:160px">Mã nhóm người dùng</th>
+                    <th style="width:140px">Đơn vị</th>
+                    <th>Mô tả nhóm người dùng</th>
+                    <th class="text-center" style="width:100px">Trạng thái</th>
+                </tr>
+            </thead>
+            <tbody id="tbodySysGroups">
+                @if (Model == null || Model.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-3">Dữ liệu không tồn tại!</td></tr>
+                }
+                else
+                {
+                    foreach (var item in Model)
+                    {
+                        var isSel = string.Equals(item.Code, selectedCode, StringComparison.OrdinalIgnoreCase);
+                        <tr class="sysgroup-row @(isSel ? "table-warning" : "")" data-groupcode="@item.Code">
+                            <td class="text-center">
+                                <div class="btn-group btn-group-sm">
+                                    <a class="btn btn-outline-secondary" title="Chi tiết thành viên" href="@Url.Action("ShowDetailData", "SysGroup", new { groupcode = item.Code })"><i class="bi bi-people"></i></a>
+                                    @if (item.Enable)
+                                    {
+                                        <a class="btn btn-outline-primary" title="Gán người dùng (GetSysUser)" href="@Url.Action("GetSysUser", "SysGroup", new { groupcode = item.Code })"><i class="bi bi-person-plus"></i></a>
+                                        <a class="btn btn-outline-info" title="Gán module (GetSysModule)" href="@Url.Action("GetSysModule", "SysGroup", new { groupcode = item.Code })"><i class="bi bi-grid"></i></a>
+                                    }
+                                    <button type="button" class="btn btn-outline-danger btn-del-group" title="Xóa" data-code="@item.Code" data-desc="@item.Description"><i class="bi bi-trash"></i></button>
+                                </div>
+                            </td>
+                            <td class="fw-semibold">
+                                <a class="text-decoration-none" href="@Url.Action("Index", "SysGroup", new { groupcode = item.Code })">@item.Code</a>
+                            </td>
+                            <td>@item.DLCode</td>
+                            <td>@item.Description</td>
+                            <td class="text-center">
+                                @if (item.Enable)
+                                {
+                                    <span class="badge bg-success">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger">Inactive</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="divDtl">
+    @await Html.PartialAsync("ShowDetailData", listDtl, new ViewDataDictionary(ViewData) { ["IsPartial"] = true, ["GroupCode"] = selectedCode })
+</div>
+
+<div class="modal fade" id="createGroupModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form id="createGroupForm" class="modal-content" onsubmit="return false;">
+            @Html.AntiForgeryToken()
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Tạo nhóm người dùng mới</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body row g-3">
+                <div class="col-md-6">
+                    <label for="grpCode" class="form-label small fw-semibold">Mã nhóm <span class="text-danger">*</span></label>
+                    <input type="text" id="grpCode" name="Code" class="form-control form-control-sm" required />
+                </div>
+                <div class="col-md-6">
+                    <label for="grpDlCode" class="form-label small fw-semibold">Mã đơn vị <span class="text-danger">*</span></label>
+                    <select id="grpDlCode" name="DLCode" class="form-select form-select-sm" required>
+                        @foreach (var d in dealers)
+                        {
+                            <option value="@d.DLCode">@d.DLCode — @d.DLName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label for="grpDesc" class="form-label small fw-semibold">Mô tả nhóm <span class="text-danger">*</span></label>
+                    <input type="text" id="grpDesc" name="Description" class="form-control form-control-sm" maxlength="400" required />
+                </div>
+                <div class="col-12">
+                    <div class="form-check">
+                        <input type="checkbox" id="grpEnable" name="Enable" class="form-check-input" value="true" checked />
+                        <input type="hidden" name="Enable" value="false" />
+                        <label for="grpEnable" class="form-check-label small">Hoạt động (Enable)</label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" id="btnSubmitCreateGroup" class="btn btn-primary btn-sm">Lưu nhóm</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        var msgBox = document.getElementById('sysGroupMsg');
+        var btnOpen = document.getElementById('btnOpenCreateGroup');
+        var createForm = document.getElementById('createGroupForm');
+        if (btnOpen) {
+            btnOpen.addEventListener('click', function () {
+                var m = new bootstrap.Modal(document.getElementById('createGroupModal'));
+                m.show();
+            });
+        }
+        if (createForm) {
+            createForm.addEventListener('submit', function () {
+                var fd = new FormData(createForm);
+                fetch('@Url.Action("Create", "SysGroup")', { method: 'POST', body: fd })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (data.success || data.Success) {
+                            window.location.reload();
+                        } else {
+                            msgBox.className = 'alert alert-danger py-2';
+                            msgBox.textContent = data.detail || data.Detail || data.title || data.Title || 'Lỗi tạo nhóm';
+                        }
+                    });
+            });
+        }
+        document.getElementById('tbodySysGroups').addEventListener('click', function (ev) {
+            var btn = ev.target.closest('.btn-del-group');
+            if (!btn) return;
+            var code = btn.dataset.code || '';
+            var desc = btn.dataset.desc || '';
+            if (!confirm('Đồng ý xóa nhóm người dùng ' + code + ': ' + desc + ' ?')) return;
+            var tokenEl = document.querySelector('#createGroupForm input[name="__RequestVerificationToken"]');
+            var body = new URLSearchParams();
+            if (tokenEl) body.append('__RequestVerificationToken', tokenEl.value);
+            body.append('code', code);
+            fetch('@Url.Action("Delete", "SysGroup")', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: body.toString()
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (data.success || data.Success) window.location.reload();
+                else {
+                    msgBox.className = 'alert alert-danger py-2';
+                    msgBox.textContent = data.detail || data.Detail || 'Không thể xóa nhóm';
+                }
+            });
+        });
+    })();
+</script>
+}

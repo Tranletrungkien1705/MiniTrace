@@ -1,0 +1,150 @@
+@model List<MiniTrace.Models.MstDistrict>
+@{
+    var isPartial = ViewBag.IsPartial as bool? ?? false;
+    if (isPartial) { Layout = null; }
+    var provinces = ViewBag.Provinces as List<MiniTrace.Models.MstProvince> ?? [];
+    var provinceCode = ViewBag.ProvinceCode as string ?? "";
+    var districts = Model ?? [];
+}
+
+@if (isPartial)
+{
+    <!-- port 1:1 LoadDistrict.cshtml — Mst_District -->
+    <option value=""></option>
+    @foreach (var item in districts)
+    {
+        <option value="@item.DistrictCode" data-desc="@item.DistrictName">@item.DistrictName</option>
+    }
+}
+else
+{
+    ViewData["Title"] = "Tra cứu Quận/Huyện theo Tỉnh/Thành phố";
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h5 fw-bold mb-0">
+            Tra cứu Tỉnh/Thành phố — Quận/Huyện
+            <small class="text-muted fw-normal fs-6">(port 1:1 LoadDistrict.cshtml — Mst_District)</small>
+        </h1>
+        <span class="badge bg-secondary">@provinces.Count Tỉnh/TP · @districts.Count Quận/Huyện</span>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header bg-white fw-semibold">Chọn Tỉnh/Thành phố để nạp danh sách Quận/Huyện (Cascading)</div>
+        <div class="card-body">
+            <form id="loadDistrictForm" method="get" action="@Url.Action("LoadDistrict", "Home")" class="row g-3 align-items-end">
+                @Html.AntiForgeryToken()
+                <div class="col-md-4">
+                    <label for="ProvinceCodeSelect" class="form-label small fw-semibold">Tỉnh / Thành phố (Mst_Province)</label>
+                    <select id="ProvinceCodeSelect" name="provincecode" class="form-select form-select-sm">
+                        <option value="">-- Chọn Tỉnh/Thành phố --</option>
+                        @foreach (var p in provinces)
+                        {
+                            <option value="@p.ProvinceCode" selected="@(string.Equals(p.ProvinceCode, provinceCode, StringComparison.OrdinalIgnoreCase))">@p.ProvinceCode — @p.ProvinceName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="DistrictCodeSelect" class="form-label small fw-semibold">Quận / Huyện (Mst_District)</label>
+                    <select id="DistrictCodeSelect" class="form-select form-select-sm">
+                        <option value=""></option>
+                        @foreach (var item in districts)
+                        {
+                            <option value="@item.DistrictCode" data-desc="@item.DistrictName">@item.DistrictName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-primary btn-sm">Lọc danh sách</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header bg-white fw-semibold">Danh sách Quận/Huyện thuộc <span id="lblSelectedProvince" class="text-primary">@provinceCode</span></div>
+        <div class="table-responsive">
+            <table class="table table-sm table-striped table-bordered align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th style="width:140px">Mã Tỉnh/TP</th>
+                        <th style="width:140px">Mã Quận/Huyện</th>
+                        <th>Tên Quận/Huyện</th>
+                        <th class="text-center" style="width:110px">Trạng thái</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyDistrictRows">
+                    @if (districts.Count == 0)
+                    {
+                        <tr><td colspan="4" class="text-center text-muted py-3">Không có dữ liệu quận/huyện.</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var item in districts)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@item.ProvinceCode</td>
+                                <td class="font-monospace">@item.DistrictCode</td>
+                                <td>@item.DistrictName</td>
+                                <td class="text-center"><span class="badge @(item.FlagActive == "1" ? "bg-success" : "bg-secondary")">@(item.FlagActive == "1" ? "Active" : "Inactive")</span></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @section Scripts {
+    <script>
+        (function () {
+            var provSel = document.getElementById('ProvinceCodeSelect');
+            var distSel = document.getElementById('DistrictCodeSelect');
+            var tbody = document.getElementById('tbodyDistrictRows');
+            var lbl = document.getElementById('lblSelectedProvince');
+            if (!provSel) return;
+            provSel.addEventListener('change', function () {
+                var code = provSel.value || '';
+                if (lbl) lbl.textContent = code;
+                fetch('/api/v1/mst/districts?provinceCode=' + encodeURIComponent(code))
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        var items = data.items || [];
+                        distSel.textContent = '';
+                        var emptyOpt = document.createElement('option');
+                        emptyOpt.value = '';
+                        distSel.appendChild(emptyOpt);
+
+                        tbody.textContent = '';
+                        if (items.length === 0) {
+                            var trEmpty = document.createElement('tr');
+                            var tdEmpty = document.createElement('td');
+                            tdEmpty.colSpan = 4;
+                            tdEmpty.className = 'text-center text-muted py-3';
+                            tdEmpty.textContent = 'Không có dữ liệu quận/huyện.';
+                            trEmpty.appendChild(tdEmpty);
+                            tbody.appendChild(trEmpty);
+                            return;
+                        }
+                        items.forEach(function (it) {
+                            var opt = document.createElement('option');
+                            opt.value = it.districtCode;
+                            opt.textContent = it.districtName;
+                            distSel.appendChild(opt);
+
+                            var tr = document.createElement('tr');
+                            var tdP = document.createElement('td'); tdP.className = 'fw-semibold'; tdP.textContent = it.provinceCode;
+                            var tdD = document.createElement('td'); tdD.className = 'font-monospace'; tdD.textContent = it.districtCode;
+                            var tdN = document.createElement('td'); tdN.textContent = it.districtName;
+                            var tdS = document.createElement('td'); tdS.className = 'text-center';
+                            var sp = document.createElement('span');
+                            sp.className = 'badge ' + (it.flagActive === '1' ? 'bg-success' : 'bg-secondary');
+                            sp.textContent = it.flagActive === '1' ? 'Active' : 'Inactive';
+                            tdS.appendChild(sp);
+                            tr.appendChild(tdP); tr.appendChild(tdD); tr.appendChild(tdN); tr.appendChild(tdS);
+                            tbody.appendChild(tr);
+                        });
+                    });
+            });
+        })();
+    </script>
+    }
+}

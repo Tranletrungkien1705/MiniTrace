@@ -11,8 +11,9 @@ namespace MiniTrace.Controllers;
 /// - Index (Quản lý kho thành phẩm — danh sách, lọc 5 tiêu chí, duyệt, xóa, xuất CSV)
 /// - Create (Tạo phiếu nhập kho thành phẩm + Xuất mẫu CSV / Nhập CSV)
 /// - Update / Edit (Sửa phiếu nhập kho thành phẩm — không wipe cột chưa sửa + Xuất CSV)
+/// - ImportExcel (Nhập Excel / CSV chi tiết phiếu nhập kho thành phẩm)
 /// </summary>
-public class InvF_InventoryInFGController(IInventoryReportAndSerialService svc) : Controller
+public class InvF_InventoryInFGController(IInventoryReportAndSerialService svc, ISystemAndGeoService sysSvc) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(
@@ -161,6 +162,48 @@ public class InvF_InventoryInFGController(IInventoryReportAndSerialService svc) 
             ("ProductionDate", x => x.ProductionDate)
         ]);
         return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", "Template_InvF_InventoryInFG.csv");
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ImportExcel(string? ifinvinfgno = null, string? disabled = null, string? isEdit = null, bool partial = false)
+    {
+        ViewBag.Disabled = disabled ?? "";
+        ViewBag.IsEdit = isEdit ?? "";
+        ViewBag.ListPart = await svc.GetActivePartsAsync();
+        ViewBag.ListInventory = await svc.GetActiveInventoriesAsync();
+        ViewBag.IsPartial = partial;
+        if (!string.IsNullOrWhiteSpace(ifinvinfgno))
+        {
+            var vm = await svc.GetInvInFGAsync(ifinvinfgno);
+            if (vm != null)
+            {
+                var rows = vm.Details.Select((d, idx) => new InvInFGImportRowVm
+                {
+                    Idx = idx, PartCode = d.PartCode, PartName = d.PartName, Qty = d.Qty, ProductionDate = d.ProductionDate, IsValid = true
+                }).ToList();
+                ViewBag.IF_InvInFGNo = vm.Header.IF_InvInFGNo;
+                return partial ? PartialView("ImportExcel", rows) : View("ImportExcel", rows);
+            }
+        }
+        return partial ? PartialView("ImportExcel", new List<InvInFGImportRowVm>()) : View("ImportExcel", new List<InvInFGImportRowVm>());
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ImportExcel(IFormFile? file, string? rawCsv, string? disabled = null, string? isEdit = null)
+    {
+        Stream? stream = file != null && file.Length > 0 ? file.OpenReadStream() : null;
+        var (ok, msg, errCode, rows) = await sysSvc.ParseInvInFGImportAsync(stream, file?.FileName, rawCsv);
+        if (stream != null) await stream.DisposeAsync();
+        ViewBag.Disabled = disabled ?? "";
+        ViewBag.IsEdit = isEdit ?? "";
+        ViewBag.RawCsv = rawCsv ?? "";
+        ViewBag.ImportSuccess = ok;
+        ViewBag.ImportMessage = msg;
+        ViewBag.ImportErrorCode = errCode ?? "";
+        ViewBag.ListPart = await svc.GetActivePartsAsync();
+        ViewBag.ListInventory = await svc.GetActiveInventoriesAsync();
+        ViewBag.IsPartial = false;
+        return View("ImportExcel", rows);
     }
 
     private static InvInFGFormPayload? DeserializePayload(string? model)

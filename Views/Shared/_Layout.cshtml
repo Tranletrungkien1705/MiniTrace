@@ -60,6 +60,7 @@
             <a class="nav-link @(NavAct("InvF_InventoryInFG", "Index"))" href="/InvF_InventoryInFG/Index"><i class="bi bi-list-ul"></i> Quản lý phiếu nhập</a>
             <a class="nav-link @(NavAct("InvF_InventoryInFG", "Create"))" href="/InvF_InventoryInFG/Create"><i class="bi bi-plus-square"></i> Tạo phiếu nhập kho</a>
             <a class="nav-link @(NavAct("InvF_InventoryInFG", "Update"))" href="/InvF_InventoryInFG/Update"><i class="bi bi-pencil-square"></i> Sửa phiếu nhập kho</a>
+            <a class="nav-link @(NavAct("InvF_InventoryInFG", "ImportExcel"))" href="/InvF_InventoryInFG/ImportExcel"><i class="bi bi-file-earmark-excel"></i> Import Excel nhập kho</a>
             <a class="nav-link @(NavAct("InvF_InventoryOutFG", "Create"))" href="/InvF_InventoryOutFG/Create"><i class="bi bi-file-earmark-plus"></i> Tạo phiếu xuất kho</a>
             <a class="nav-link @(NavAct("InvF_InventoryOutFG", "Update"))" href="/InvF_InventoryOutFG/Update"><i class="bi bi-file-earmark-text"></i> Sửa phiếu xuất kho</a>
             <a class="nav-link @(NavAct("InvF_InventoryOutFG", "Approve"))" href="/InvF_InventoryOutFG/Approve"><i class="bi bi-check2-circle"></i> Duyệt phiếu xuất kho</a>
@@ -67,7 +68,10 @@
             <a class="nav-link @(NavAct("Mst_Part", "Index"))" href="/Mst_Part/Index"><i class="bi bi-grid-3x3-gap"></i> Quản lý sản phẩm</a>
             <a class="nav-link @(NavAct("Mst_Part", "Create"))" href="/Mst_Part/Create"><i class="bi bi-plus-circle"></i> Thêm mới sản phẩm</a>
             <a class="nav-link @(NavAct("Mst_Dealer", "Index"))" href="/Mst_Dealer/Index"><i class="bi bi-diagram-2"></i> Quản lý đơn vị</a>
-            <div class="nav-section">Hệ thống</div>
+            <a class="nav-link @(NavAct("Home", "LoadDistrict"))" href="/Home/LoadDistrict"><i class="bi bi-geo-alt"></i> Tỉnh/Thành &amp; Quận/Huyện</a>
+            <div class="nav-section">Phân quyền &amp; Hệ thống</div>
+            <a class="nav-link @(Nav("SysGroup"))" href="/SysGroup/Index"><i class="bi bi-shield-lock"></i> Nhóm người dùng</a>
+            <a class="nav-link @(NavAct("pi", "ShowPopupKhuyenmai"))" href="/pi/ShowPopupKhuyenmai"><i class="bi bi-megaphone"></i> Thông báo khuyến mãi</a>
             <a class="nav-link @(NavAct("Home", "About"))" href="/Home/About"><i class="bi bi-info-circle"></i> Giới thiệu (About)</a>
             <a class="nav-link @(Nav("Org"))" href="/Org"><i class="bi bi-building"></i> Nhà sản xuất</a>
         </div>

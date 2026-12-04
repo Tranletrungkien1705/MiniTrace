@@ -15,7 +15,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h5 fw-bold mb-0">
         Ghép Mã hộp - Mã thùng
-        <small class="text-muted fw-normal fs-6">(port 1:1 BoxNoCanNo.cshtml — Inv_InventoryBalanceSerial)</small>
+        <small class="text-muted fw-normal fs-6">(@(ViewData["ProvenanceLabel"] ?? "port 1:1 BoxNoCanNo.cshtml / port 1:1 MapBoxNoCanNo.cshtml — Inv_InventoryBalanceSerial"))</small>
     </h1>
     <span class="badge bg-warning text-dark">Kho: @invCode</span>
 </div>
@@ -160,7 +160,6 @@
     </div>
 </div>
 
-@section Scripts {
 <script>
     function toggleAllPicks(el) {
         document.querySelectorAll('.pick-chk:not(:disabled)').forEach(function (c) { c.checked = el.checked; });
@@ -186,4 +185,3 @@
         ].join('\n');
     }
 </script>
-}

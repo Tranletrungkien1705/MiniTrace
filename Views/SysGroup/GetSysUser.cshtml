@@ -1,0 +1,145 @@
+@model List<MiniTrace.Models.SysUser>
+@{
+    var isPartial = ViewBag.IsPartial as bool? ?? false;
+    if (isPartial) { Layout = null; }
+    ViewData["Title"] = "Gán người dùng vào nhóm";
+    var groupCode = ViewBag.GroupCode as string ?? "";
+    var groups = ViewBag.Groups as List<MiniTrace.Models.SysGroup> ?? [];
+    var assigned = ViewBag.ListUserInGroup as List<MiniTrace.Models.SysUserInGroup> ?? [];
+    var assignedSet = assigned.Select(x => x.UserCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <h1 class="h5 fw-bold mb-0">
+        Gán người dùng vào nhóm
+        <small class="text-muted fw-normal fs-6">(port 1:1 GetSysUser.cshtml — SysUser)</small>
+    </h1>
+    @if (!isPartial)
+    {
+        <div class="d-flex gap-2 align-items-center">
+            @if (groups.Count > 0)
+            {
+                <form method="get" action="@Url.Action("GetSysUser", "SysGroup")" class="d-flex gap-2 align-items-center">
+                    <select name="groupcode" class="form-select form-select-sm" style="width:200px">
+                        @foreach (var g in groups)
+                        {
+                            <option value="@g.Code" selected="@(string.Equals(g.Code, groupCode, StringComparison.OrdinalIgnoreCase))">@g.Code — @g.Description</option>
+                        }
+                    </select>
+                    <button type="submit" class="btn btn-primary btn-sm">Chọn nhóm</button>
+                </form>
+            }
+            <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("Index", "SysGroup", new { groupcode = groupCode })">Quay lại SysGroup</a>
+        </div>
+    }
+</div>
+
+<div id="sysUserMsg"></div>
+
+<div class="card">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-semibold">Danh sách người dùng (Nhóm: <span class="text-primary">@groupCode</span> · @(Model?.Count ?? 0) tài khoản Active)</span>
+        <div class="d-flex gap-2 align-items-center">
+            <input type="text" id="filterSysUserInput" class="form-control form-control-sm" style="width:220px" placeholder="Lọc mã / tên người dùng..." />
+            <button type="button" id="btnSaveUserInGroup" class="btn btn-success btn-sm" data-groupcode="@groupCode"><i class="bi bi-save me-1"></i>Cập nhật</button>
+        </div>
+    </div>
+    <form id="manageFormPopupOfSysUser" onsubmit="return false;">
+        @Html.AntiForgeryToken()
+        <input type="hidden" id="GroupCodePU_User" value="@groupCode" />
+        <div class="table-responsive" style="max-height:420px">
+            <table class="table table-sm table-striped table-bordered table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width:50px">
+                            <input type="checkbox" id="chkAllSysUsers" class="form-check-input" />
+                        </th>
+                        <th style="width:180px">Mã người dùng</th>
+                        <th>Tên người dùng</th>
+                        <th style="width:160px">Đơn vị</th>
+                        <th style="width:220px">Email</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodySysUserPopup">
+                    @if (Model == null || Model.Count == 0)
+                    {
+                        <tr><td colspan="5" class="text-center text-muted py-3">Không có người dùng hoạt động.</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var item in Model)
+                        {
+                            var isChecked = assignedSet.Contains(item.Code);
+                            <tr class="sysuser-row" data-code="@item.Code" data-name="@item.FullName">
+                                <td class="text-center">
+                                    <input type="checkbox" class="form-check-input chk-sysuser" value="@item.Code" checked="@isChecked" />
+                                </td>
+                                <td class="fw-semibold">@item.Code</td>
+                                <td>@item.FullName</td>
+                                <td>@item.DLCode</td>
+                                <td>@item.Email</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </form>
+</div>
+
+<script>
+    (function () {
+        var chkAll = document.getElementById('chkAllSysUsers');
+        var filterInput = document.getElementById('filterSysUserInput');
+        var saveBtn = document.getElementById('btnSaveUserInGroup');
+        if (chkAll) {
+            chkAll.addEventListener('change', function () {
+                document.querySelectorAll('.chk-sysuser').forEach(function (c) { c.checked = chkAll.checked; });
+            });
+        }
+        if (filterInput) {
+            filterInput.addEventListener('input', function () {
+                var q = (filterInput.value || '').trim().toLowerCase();
+                document.querySelectorAll('#tbodySysUserPopup .sysuser-row').forEach(function (tr) {
+                    var c = (tr.dataset.code || '').toLowerCase();
+                    var n = (tr.dataset.name || '').toLowerCase();
+                    tr.style.display = (!q || c.indexOf(q) >= 0 || n.indexOf(q) >= 0) ? '' : 'none';
+                });
+            });
+        }
+        if (saveBtn) {
+            saveBtn.addEventListener('click', function () {
+                var groupCode = (document.getElementById('GroupCodePU_User').value || '').trim();
+                var msgBox = document.getElementById('sysUserMsg');
+                if (!groupCode) {
+                    msgBox.textContent = 'Mã nhóm người dùng trống!';
+                    msgBox.className = 'alert alert-danger py-2';
+                    return;
+                }
+                var selected = [];
+                document.querySelectorAll('#tbodySysUserPopup .chk-sysuser:checked').forEach(function (c) {
+                    selected.push({ GroupCode: groupCode, UserCode: c.value });
+                });
+                var tokenEl = document.querySelector('#manageFormPopupOfSysUser input[name="__RequestVerificationToken"]');
+                var body = new URLSearchParams();
+                if (tokenEl) body.append('__RequestVerificationToken', tokenEl.value);
+                body.append('model', JSON.stringify({ Code: groupCode, lstSysUserInGroup: selected }));
+
+                fetch('@Url.Action("SaveUserInGroup", "SysGroup")', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                    body: body.toString()
+                })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    msgBox.className = data.success || data.Success ? 'alert alert-success py-2' : 'alert alert-danger py-2';
+                    msgBox.textContent = data.title || data.Title || data.detail || data.Detail || 'Hoàn tất';
+                })
+                .catch(function (err) {
+                    msgBox.className = 'alert alert-danger py-2';
+                    msgBox.textContent = 'Lỗi kết nối: ' + err.message;
+                });
+            });
+        }
+    })();
+</script>

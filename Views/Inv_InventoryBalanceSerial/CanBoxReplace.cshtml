@@ -12,7 +12,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h5 fw-bold mb-0">
         Chỉnh sửa thông tin — Thay thế mã thùng / mã hộp
-        <small class="text-muted fw-normal fs-6">(port 1:1 CanBoxReplace.cshtml — Inv_InventoryBalanceSerial)</small>
+        <small class="text-muted fw-normal fs-6">(@(ViewData["ProvenanceLabel"] ?? "port 1:1 CanBoxReplace.cshtml / port 1:1 MapCanBoxReplace.cshtml — Inv_InventoryBalanceSerial"))</small>
     </h1>
     <span class="badge bg-info text-dark">DTimeImport: @Model.DTimeImport</span>
 </div>
@@ -25,6 +25,7 @@
             <div class="col-md-4">
                 <div class="form-check form-switch mt-1 mb-2">
                     <input class="form-check-input" type="checkbox" id="isSenVoi" name="isSenVoi" value="true" checked="@Model.IsSenVoi" />
+                    <input type="hidden" name="isSenVoi" value="false" />
                     <label class="form-check-label small fw-semibold" for="isSenVoi">Chế độ Sen vòi (hiển thị cả Hộp hiện tại / Hộp thay thế)</label>
                 </div>
                 <label for="txtFile" class="form-label small fw-semibold">Hoặc chọn file .txt máy quét</label>
@@ -220,7 +221,6 @@
     </div>
 </div>
 
-@section Scripts {
 <script>
     function fillSampleReplace() {
         document.getElementById('rawText').value = [
@@ -231,4 +231,3 @@
         ].join('\n');
     }
 </script>
-}

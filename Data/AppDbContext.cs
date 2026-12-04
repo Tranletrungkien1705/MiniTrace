@@ -40,6 +40,15 @@ public class AppDbContext : DbContext
     public DbSet<MstPartMaterialType> MstPartMaterialTypes => Set<MstPartMaterialType>();
     public DbSet<MstBrand> MstBrands => Set<MstBrand>();
     public DbSet<MstPartWarrantyType> MstPartWarrantyTypes => Set<MstPartWarrantyType>();
+    // Bảng bổ sung Wave 6 Final — port 1:1 SysGroup, SysUser, SysModule, SysAccess, SysUserInGroup, Mst_Province, Mst_District, Mst_NotifyForSearch
+    public DbSet<SysGroup> SysGroups => Set<SysGroup>();
+    public DbSet<SysUser> SysUsers => Set<SysUser>();
+    public DbSet<SysModule> SysModules => Set<SysModule>();
+    public DbSet<SysAccess> SysAccesses => Set<SysAccess>();
+    public DbSet<SysUserInGroup> SysUserInGroups => Set<SysUserInGroup>();
+    public DbSet<MstProvince> MstProvinces => Set<MstProvince>();
+    public DbSet<MstDistrict> MstDistricts => Set<MstDistrict>();
+    public DbSet<MstNotifyForSearch> MstNotifyForSearches => Set<MstNotifyForSearch>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -94,6 +103,14 @@ public class AppDbContext : DbContext
         b.Entity<MstPartMaterialType>(e => { e.HasIndex(x => new { x.OrgId, x.PMType }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<MstBrand>(e => { e.HasIndex(x => new { x.OrgId, x.BrandCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<MstPartWarrantyType>(e => { e.HasIndex(x => new { x.OrgId, x.WarrantyType }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<SysGroup>(e => { e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<SysUser>(e => { e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<SysModule>(e => { e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<SysAccess>(e => { e.HasIndex(x => new { x.OrgId, x.GroupCode, x.ModuleCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<SysUserInGroup>(e => { e.HasIndex(x => new { x.OrgId, x.GroupCode, x.UserCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstProvince>(e => { e.HasIndex(x => new { x.OrgId, x.ProvinceCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstDistrict>(e => { e.HasIndex(x => new { x.OrgId, x.ProvinceCode, x.DistrictCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstNotifyForSearch>(e => { e.HasIndex(x => new { x.OrgId, x.NotiFSNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
     }
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }

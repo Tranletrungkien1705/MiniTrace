@@ -241,9 +241,9 @@ public static class Seeder
         if (!await db.MstDealers.AnyAsync())
         {
             db.MstDealers.AddRange(
-                new MstDealer { DLCode = "HUNGYEN", DLCodeParent = "", DLBUCode = "VGLA", DLBUPattern = "/HUNGYEN/", DLLevel = 1, InvCode = "HUNGYEN", DLName = "Đơn vị trung tâm Hưng Yên", PMType = "SV", FlagRoot = "1", SkycicSiteID = "VGLA-HY", FlagActive = "1", Remark = "Đơn vị gốc phân phối", CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
-                new MstDealer { DLCode = "THUYNGUYEN", DLCodeParent = "HUNGYEN", DLBUCode = "VGLA", DLBUPattern = "/HUNGYEN/THUYNGUYEN/", DLLevel = 2, InvCode = "THUYNGUYEN", DLName = "Nhà máy Thủy Nguyên", PMType = "SU", FlagRoot = "0", SkycicSiteID = "VGLA-TN", FlagActive = "1", Remark = "Nhà máy sản xuất Sứ Hải Phòng", CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
-                new MstDealer { DLCode = "TIENSON", DLCodeParent = "HUNGYEN", DLBUCode = "VGLA", DLBUPattern = "/HUNGYEN/TIENSON/", DLLevel = 2, InvCode = "TIENSON", DLName = "Nhà máy Tiên Sơn", PMType = "SU", FlagRoot = "0", SkycicSiteID = "VGLA-TS", FlagActive = "1", Remark = "Nhà máy sản xuất Sứ Bắc Ninh", CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
+                new MstDealer { DLCode = "HUNGYEN", DLCodeParent = null, DLBUCode = "VGLA", DLBUPattern = "VGLA%", DLLevel = 1, InvCode = "HUNGYEN", DLName = "Đơn vị trung tâm Hưng Yên", PMType = "SV", FlagRoot = "1", SkycicSiteID = "VGLA-HY", FlagActive = "1", Remark = "Đơn vị gốc phân phối", CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDealer { DLCode = "THUYNGUYEN", DLCodeParent = "HUNGYEN", DLBUCode = "VGLA.THUYNGUYEN", DLBUPattern = "VGLA.THUYNGUYEN%", DLLevel = 2, InvCode = "THUYNGUYEN", DLName = "Nhà máy Thủy Nguyên", PMType = "SU", FlagRoot = "0", SkycicSiteID = "VGLA-TN", FlagActive = "1", Remark = "Nhà máy sản xuất Sứ Hải Phòng", CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDealer { DLCode = "TIENSON", DLCodeParent = "HUNGYEN", DLBUCode = "VGLA.TIENSON", DLBUPattern = "VGLA.TIENSON%", DLLevel = 2, InvCode = "TIENSON", DLName = "Nhà máy Tiên Sơn", PMType = "SU", FlagRoot = "0", SkycicSiteID = "VGLA-TS", FlagActive = "1", Remark = "Nhà máy sản xuất Sứ Bắc Ninh", CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
             );
             await db.SaveChangesAsync();
         }
@@ -549,6 +549,136 @@ public static class Seeder
                 CreateDTimeSv = nowStr, CreateBySv = "minitrace", InvDTime = nowStr, InvBy = "minitrace",
                 LUDTime = nowStr, LUBy = "minitrace", LogLUDTime = nowStr, LogLUBy = "minitrace", CreateBy = "system", UpdateBy = "system"
             });
+        }
+
+        // Seed Wave 6 Final: SysGroup, SysUser, SysModule, SysAccess, SysUserInGroup, Mst_Province, Mst_District, Mst_NotifyForSearch
+        if (!await db.SysGroups.AnyAsync())
+        {
+            db.SysGroups.AddRange(
+                new SysGroup { Code = "ADMIN", DLCode = "HUNGYEN", Description = "Quản trị hệ thống InBrand", Enable = true, FlagActive = "1", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysGroup { Code = "KCS_SX", DLCode = "THUYNGUYEN", Description = "Tổ KCS sản xuất & đóng gói", Enable = true, FlagActive = "1", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysGroup { Code = "DL_VIEW", DLCode = "TIENSON", Description = "Nhóm xem báo cáo đại lý", Enable = false, FlagActive = "0", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.SysUsers.AnyAsync())
+        {
+            db.SysUsers.AddRange(
+                new SysUser { Code = "admin", UserType = "ADMIN", DLCode = "HUNGYEN", Email = "admin@viglacera.vn", FullName = "Quản trị viên hệ thống", PhoneNo = "02435536666", SysAdmin = true, Enable = true, Lockout = false, Language = "VI-VN", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysUser { Code = "kcs01", UserType = "USER", DLCode = "HUNGYEN", Email = "kcs01@viglacera.vn", FullName = "Nguyễn Văn An (KCS Hưng Yên)", PhoneNo = "0912000001", SysAdmin = false, Enable = true, Lockout = false, Language = "VI-VN", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysUser { Code = "kcs02", UserType = "USER", DLCode = "THUYNGUYEN", Email = "kcs02@viglacera.vn", FullName = "Trần Thị Bình (KCS Thủy Nguyên)", PhoneNo = "0912000002", SysAdmin = false, Enable = true, Lockout = false, Language = "VI-VN", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysUser { Code = "dlhn01", UserType = "USER", DLCode = "TIENSON", Email = "dlhn01@viglacera.vn", FullName = "Lê Văn Cường (Ngừng hoạt động)", PhoneNo = "0912000003", SysAdmin = false, Enable = false, Lockout = false, Language = "VI-VN", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.SysModules.AnyAsync())
+        {
+            db.SysModules.AddRange(
+                new SysModule { Code = "MNU_INV_BALANCE_SERIAL", Title = "Quản lý kho thông tin xác thực", Description = "Quét ghép Serial - Hộp - Thùng - Xuất kho", ModuleType = "MENU", ParentCode = "ROOT", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysModule { Code = "MNU_INV_IN_FG", Title = "Phiếu nhập kho thành phẩm", Description = "Quản lý nhập kho thành phẩm & Import Excel", ModuleType = "MENU", ParentCode = "ROOT", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysModule { Code = "MNU_INV_OUT_FG", Title = "Phiếu xuất kho thành phẩm", Description = "Quản lý xuất kho & duyệt phiếu", ModuleType = "MENU", ParentCode = "ROOT", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysModule { Code = "MNU_MST_PART", Title = "Danh mục sản phẩm", Description = "Quản lý Mst_Part", ModuleType = "MENU", ParentCode = "ROOT", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysModule { Code = "MNU_MST_DEALER", Title = "Danh mục đơn vị", Description = "Quản lý Mst_Dealer", ModuleType = "MENU", ParentCode = "ROOT", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysModule { Code = "MNU_SYS_GROUP", Title = "Quản lý nhóm người dùng", Description = "Phân quyền người dùng & module", ModuleType = "MENU", ParentCode = "ROOT", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysModule { Code = "BTN_QL_NHOM_NGUOI_DUNG_CHI_TIET", Title = "Chi tiết nhóm người dùng", Description = "Nút xem chi tiết nhóm", ModuleType = "BUTTON", ParentCode = "MNU_SYS_GROUP", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysModule { Code = "BTN_QL_NHOM_NGUOI_DUNG_SUA", Title = "Sửa nhóm người dùng", Description = "Nút sửa nhóm", ModuleType = "BUTTON", ParentCode = "MNU_SYS_GROUP", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysModule { Code = "BTN_PN_KHO_TP_IMPORT_EXCEL", Title = "Import Excel phiếu nhập kho TP", Description = "Nút nhập Excel chi tiết phiếu nhập", ModuleType = "BUTTON", ParentCode = "MNU_INV_IN_FG", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.SysAccesses.AnyAsync())
+        {
+            db.SysAccesses.AddRange(
+                new SysAccess { GroupCode = "ADMIN", ModuleCode = "MNU_INV_BALANCE_SERIAL", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysAccess { GroupCode = "ADMIN", ModuleCode = "MNU_INV_IN_FG", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysAccess { GroupCode = "ADMIN", ModuleCode = "MNU_INV_OUT_FG", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysAccess { GroupCode = "ADMIN", ModuleCode = "MNU_SYS_GROUP", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysAccess { GroupCode = "KCS_SX", ModuleCode = "MNU_INV_BALANCE_SERIAL", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.SysUserInGroups.AnyAsync())
+        {
+            db.SysUserInGroups.AddRange(
+                new SysUserInGroup { GroupCode = "ADMIN", UserCode = "admin", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysUserInGroup { GroupCode = "ADMIN", UserCode = "kcs01", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysUserInGroup { GroupCode = "KCS_SX", UserCode = "kcs01", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysUserInGroup { GroupCode = "KCS_SX", UserCode = "kcs02", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new SysUserInGroup { GroupCode = "DL_VIEW", UserCode = "dlhn01", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.MstProvinces.AnyAsync())
+        {
+            db.MstProvinces.AddRange(
+                new MstProvince { ProvinceCode = "HN", ProvinceName = "Hà Nội", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstProvince { ProvinceCode = "HCM", ProvinceName = "TP. Hồ Chí Minh", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstProvince { ProvinceCode = "HY", ProvinceName = "Hưng Yên", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstProvince { ProvinceCode = "HP", ProvinceName = "Hải Phòng", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstProvince { ProvinceCode = "BN", ProvinceName = "Bắc Ninh", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.MstDistricts.AnyAsync())
+        {
+            db.MstDistricts.AddRange(
+                new MstDistrict { ProvinceCode = "HN", DistrictCode = "CG", DistrictName = "Quận Cầu Giấy", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDistrict { ProvinceCode = "HN", DistrictCode = "DD", DistrictName = "Quận Đống Đa", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDistrict { ProvinceCode = "HN", DistrictCode = "TX", DistrictName = "Quận Thanh Xuân", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDistrict { ProvinceCode = "HCM", DistrictCode = "Q1", DistrictName = "Quận 1", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDistrict { ProvinceCode = "HCM", DistrictCode = "Q10", DistrictName = "Quận 10", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDistrict { ProvinceCode = "HY", DistrictCode = "MH", DistrictName = "Thị xã Mỹ Hào", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDistrict { ProvinceCode = "HY", DistrictCode = "VG", DistrictName = "Huyện Văn Giang", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDistrict { ProvinceCode = "HP", DistrictCode = "TN", DistrictName = "Huyện Thủy Nguyên", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
+                new MstDistrict { ProvinceCode = "BN", DistrictCode = "TS", DistrictName = "Thành phố Từ Sơn", FlagActive = "1", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.MstNotifyForSearches.AnyAsync())
+        {
+            db.MstNotifyForSearches.AddRange(
+                new MstNotifyForSearch
+                {
+                    NotiFSNo = "NOTI20260001",
+                    NetworkID = "VGLA",
+                    OrgID = "VIGLACERA",
+                    NotifyDesc = "đang triển khai chương trình kích hoạt bảo hành điện tử & quay số trúng thưởng Viglacera 2026. Quý khách vui lòng xác thực tem chính hãng để nhận ưu đãi.",
+                    EffDateStart = "2026-01-01",
+                    EffDateEnd = "2026-12-31",
+                    FlagActive = "1",
+                    Remark = "Khuyến mãi kích hoạt tem chính hãng",
+                    CreateDTimeUTC = nowStr,
+                    CreateBy = "system",
+                    LUDTimeUTC = nowStr,
+                    LUBy = "system",
+                    LogLUDTimeUTC = nowStr,
+                    LogLUBy = "system"
+                },
+                new MstNotifyForSearch
+                {
+                    NotiFSNo = "NOTI20260002",
+                    NetworkID = "VGLA",
+                    OrgID = "VIGLACERA",
+                    NotifyDesc = "Chương trình ưu đãi bảo hành mở rộng dòng sản phẩm Sen vòi & Sứ vệ sinh Nano.",
+                    EffDateStart = "2025-01-01",
+                    EffDateEnd = "2025-12-31",
+                    FlagActive = "0",
+                    Remark = "Chương trình đã hết hạn",
+                    CreateDTimeUTC = nowStr,
+                    CreateBy = "system",
+                    LUDTimeUTC = nowStr,
+                    LUBy = "system",
+                    LogLUDTimeUTC = nowStr,
+                    LogLUBy = "system"
+                }
+            );
         }
         await db.SaveChangesAsync();
     }

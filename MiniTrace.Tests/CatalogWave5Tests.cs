@@ -234,8 +234,11 @@ public class CatalogWave5Tests
     [Fact]
     public async Task MstDealer_CreateGuards_PartialUpdate_SearchPagination_DeleteGuards()
     {
-        var (_, catSvc, _, conn) = await NewSeededAsync(); using (conn)
+        var (db, catSvc, _, conn) = await NewSeededAsync(); using (conn)
         {
+            db.MstInventories.Add(new MstInventory { InvCode = "KHO-W501", InvName = "Kho test Wave 5", FlagActive = "1" });
+            await db.SaveChangesAsync();
+
             // Negative guards
             var (okEmpty, _, errEmpty, _) = await catSvc.CreateDealerAsync(new MstDealerSaveReq { DLCode = "", DLName = "X" }, "tester");
             Assert.False(okEmpty);
@@ -259,13 +262,13 @@ public class CatalogWave5Tests
             Assert.False(okBadParent);
             Assert.Equal("MstDealer_ParentNotFound", errBadParent);
 
-            // Positive Create (con của HUNGYEN => tự tính DLLevel=2, DLBUPattern=/HUNGYEN/DL-W501/)
+            // Positive Create (con của HUNGYEN => UpdBU tính DLLevel=2, DLBUCode=VGLA.DL-W501, DLBUPattern=VGLA.DL-W501%)
             var (okCr, _, _, created) = await catSvc.CreateDealerAsync(new MstDealerSaveReq
             {
                 DLCode = "DL-W501",
                 DLCodeParent = "HUNGYEN",
                 DLName = "Đơn vị phân phối Wave 5",
-                InvCode = "HUNGYEN",
+                InvCode = "KHO-W501",
                 PMType = "SV",
                 SkycicSiteID = "SITE-W501",
                 Remark = "Ghi chú gốc Wave 5",
@@ -274,7 +277,8 @@ public class CatalogWave5Tests
             Assert.True(okCr);
             Assert.NotNull(created);
             Assert.Equal(2, created!.DLLevel);
-            Assert.Equal("/HUNGYEN/DL-W501/", created.DLBUPattern);
+            Assert.Equal("VGLA.DL-W501", created.DLBUCode);
+            Assert.Equal("VGLA.DL-W501%", created.DLBUPattern);
             Assert.Equal("0", created.FlagRoot);
 
             // Partial Update: chỉ sửa DLName, không truyền Remark/InvCode/PMType/SkycicSiteID => KHÔNG wipe
@@ -285,7 +289,7 @@ public class CatalogWave5Tests
             Assert.True(okUpd);
             Assert.Equal("Đơn vị phân phối Wave 5 (Updated)", updated!.DLName);
             Assert.Equal("Ghi chú gốc Wave 5", updated.Remark);
-            Assert.Equal("HUNGYEN", updated.InvCode);
+            Assert.Equal("KHO-W501", updated.InvCode);
             Assert.Equal("SV", updated.PMType);
             Assert.Equal("SITE-W501", updated.SkycicSiteID);
             Assert.Equal("editor1", updated.UpdateBy);

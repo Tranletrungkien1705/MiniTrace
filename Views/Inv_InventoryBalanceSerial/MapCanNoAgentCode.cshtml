@@ -1,0 +1,6 @@
+@model List<MiniTrace.Models.OutInvRow>
+@{
+    ViewData["Title"] = "Xuất hàng (Thùng → Đại lý)";
+    ViewData["ProvenanceLabel"] = "port 1:1 MapCanNoAgentCode.cshtml — Inv_InventoryBalanceSerial";
+}
+@await Html.PartialAsync("CanNoAgentCode", Model)

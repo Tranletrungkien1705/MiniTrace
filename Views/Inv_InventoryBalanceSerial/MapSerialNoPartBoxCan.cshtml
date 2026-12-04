@@ -1,0 +1,6 @@
+@model List<MiniTrace.Models.SerialNoPartBoxCanRow>
+@{
+    ViewData["Title"] = "Ghép thông tin sản phẩm rời Sen vòi";
+    ViewData["ProvenanceLabel"] = "port 1:1 MapSerialNoPartBoxCan.cshtml — Inv_InventoryBalanceSerial";
+}
+@await Html.PartialAsync("SerialNoPartBoxCan", Model)

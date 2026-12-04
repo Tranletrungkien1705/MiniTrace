@@ -127,6 +127,17 @@ public static class InvConst
     public const string PrefixBox = "http://pms.viglacera.vn/BOX?QR=";
     public const string PrefixBoxNew = "http://pms.viglacera.vn/pi?qr=BOX1000";
     public const string PrefixCask = "THU|VGC";
+
+    /// <summary>Trạng thái tem khuyến mãi — port 1:1 Client_PrizeStampStatus (Const.Client.cs).</summary>
+    public static class ClientPrizeStampStatus
+    {
+        public const string Zero0 = "ZERO.0";
+        public const string Zero1 = "ZERO.1";
+        public const string NotIn = "NOTIN";
+        public const string Ok = "OK";
+        public const string Failed = "FAILED";
+        public const string Success = "SUCCESS";
+    }
 }
 
 /// <summary>Danh mục sản phẩm / vật tư — port 1:1 bảng Mst_Part.</summary>
@@ -1009,5 +1020,219 @@ public class MstDealerSaveReq
     public string? SkycicSiteID { get; set; }
     public string? Remark { get; set; }
     public string? FlagActive { get; set; }
+    public string? Actor { get; set; }
+}
+
+// ============================================================================
+// WAVE 6 FINAL — PORT 1:1 SysGroup, SysUser, SysModule, SysAccess, SysUserInGroup,
+// Mst_Province, Mst_District, Mst_NotifyForSearch (iNOS.InBrand)
+// ============================================================================
+
+/// <summary>Nhóm người dùng — port 1:1 bảng SysGroup (9 cột nguồn).</summary>
+[Table("SysGroup")]
+public class SysGroup : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";                // Mã nhóm người dùng (khóa nghiệp vụ)
+    public string DLCode { get; set; } = "";              // Mã đơn vị (FK Mst_Dealer)
+    public string Description { get; set; } = "";         // Mô tả nhóm người dùng
+    public bool Enable { get; set; } = true;              // Trạng thái hoạt động (true/false)
+    public string FlagActive { get; set; } = "1";         // Cờ hoạt động (1/0)
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Người dùng hệ thống — port 1:1 bảng SysUser (18 cột nguồn).</summary>
+[Table("SysUser")]
+public class SysUser : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";                // Mã người dùng (khóa nghiệp vụ)
+    public string UserType { get; set; } = "USER";        // Loại người dùng
+    public string? DLCode { get; set; }                   // Mã đơn vị (FK Mst_Dealer)
+    public string? Email { get; set; }                    // Email người dùng
+    public string? FullName { get; set; }                 // Họ và tên
+    public string? PhoneNo { get; set; }                  // Số điện thoại
+    public string? VerificationCode { get; set; }         // Mã xác thực
+    public string? Password { get; set; }                 // Mật khẩu (không trả ra API)
+    public bool SysAdmin { get; set; }                    // Cờ quản trị hệ thống
+    public bool Enable { get; set; } = true;              // Trạng thái kích hoạt
+    public bool Lockout { get; set; }                     // Cờ khóa tài khoản
+    public DateTime? LockoutDate { get; set; }            // Ngày khóa tài khoản
+    public string Language { get; set; } = "VI-VN";       // Ngôn ngữ giao diện
+    public string? Avatar { get; set; }                   // Ảnh đại diện
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Module / Menu-Button phân quyền — port 1:1 bảng SysModule (9 cột nguồn).</summary>
+[Table("SysModule")]
+public class SysModule : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";                // Mã module (khóa nghiệp vụ)
+    public string? Title { get; set; }                    // Tên / mô tả ngắn module
+    public string? Description { get; set; }              // Mô tả chi tiết module
+    public string? ModuleType { get; set; }               // Loại module (MENU / BUTTON)
+    public string? ParentCode { get; set; }               // Mã module cha
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Phân quyền module cho nhóm — port 1:1 bảng SysAccess (6 cột nguồn).</summary>
+[Table("SysAccess")]
+public class SysAccess : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string GroupCode { get; set; } = "";           // Mã nhóm người dùng
+    public string ModuleCode { get; set; } = "";          // Mã module được cấp quyền
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Thành viên thuộc nhóm người dùng — port 1:1 bảng SysUserInGroup (6 cột nguồn).</summary>
+[Table("SysUserInGroup")]
+public class SysUserInGroup : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string UserCode { get; set; } = "";            // Mã người dùng
+    public string GroupCode { get; set; } = "";           // Mã nhóm người dùng
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Danh mục Tỉnh / Thành phố — port 1:1 bảng Mst_Province (8 cột nguồn).</summary>
+[Table("Mst_Province")]
+public class MstProvince : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ProvinceCode { get; set; } = "";        // Mã tỉnh/thành phố
+    public string ProvinceName { get; set; } = "";        // Tên tỉnh/thành phố
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? Remark { get; set; }                   // Ghi chú
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Danh mục Quận / Huyện — port 1:1 bảng Mst_District (9 cột nguồn).</summary>
+[Table("Mst_District")]
+public class MstDistrict : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ProvinceCode { get; set; } = "";        // Mã tỉnh/thành phố
+    public string DistrictCode { get; set; } = "";        // Mã quận/huyện
+    public string DistrictName { get; set; } = "";        // Tên quận/huyện
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? Remark { get; set; }                   // Ghi chú
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người sửa
+}
+
+/// <summary>Thông báo khuyến mãi khi quét tem truy xuất — port 1:1 bảng Mst_NotifyForSearch (17 cột nguồn).</summary>
+[Table("Mst_NotifyForSearch")]
+public class MstNotifyForSearch : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string NotiFSNo { get; set; } = "";            // Mã thông báo khuyến mãi
+    public string? NetworkID { get; set; }                // Mã mạng hệ thống
+    [Column("NotifyOrgID")]
+    public string? OrgID { get; set; }                    // Mã tổ chức Viglacera (map cột NotifyOrgID tránh trùng OrgId của IOrgOwned)
+    public string? NotifyDesc { get; set; }               // Nội dung thông báo khuyến mãi
+    public string? EffDateStart { get; set; }             // Ngày bắt đầu hiệu lực
+    public string? EffDateEnd { get; set; }               // Ngày kết thúc hiệu lực
+    public string? ESNotifyID { get; set; }               // Mã định danh ElasticSearch
+    public string? CreateDTimeUTC { get; set; }           // Ngày tạo UTC
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? LUDTimeUTC { get; set; }               // Ngày cập nhật UTC
+    public string? LUBy { get; set; }                     // Người cập nhật
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? Remark { get; set; }                   // Ghi chú
+    public string? LogLUDTimeUTC { get; set; }            // Thời gian ghi log UTC
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? FunctionActionType { get; set; }       // Loại thao tác đồng bộ
+    public string? ELTSObjectId { get; set; }             // Mã đối tượng đồng bộ
+}
+
+/// <summary>DTO dòng chi tiết import Excel phiếu nhập kho (port 1:1 ImportExcel.cshtml).</summary>
+public class InvInFGImportRowVm
+{
+    public int Idx { get; set; }
+    public string PartCode { get; set; } = "";
+    public string PartName { get; set; } = "";
+    public double Qty { get; set; }
+    public string ProductionDate { get; set; } = "";
+    public bool IsValid { get; set; } = true;
+    public string ErrorMessage { get; set; } = "";
+}
+
+/// <summary>DTO tạo/cập nhật SysGroup (nullable cho partial PUT chống wipe).</summary>
+public class SysGroupSaveReq
+{
+    public string? Code { get; set; }
+    public string? DLCode { get; set; }
+    public string? Description { get; set; }
+    public bool? Enable { get; set; }
+    public string? FlagActive { get; set; }
+    public string? Actor { get; set; }
+}
+
+public class SysGroupUsersReq
+{
+    public string? Code { get; set; }
+    public List<string>? UserCodes { get; set; }
+    public List<SysUserInGroup>? LstSysUserInGroup { get; set; }
+    public string? Actor { get; set; }
+}
+
+public class SysGroupModulesReq
+{
+    public string? Code { get; set; }
+    public List<string>? ModuleCodes { get; set; }
+    public List<SysAccess>? LstSysAccess { get; set; }
+    public string? Actor { get; set; }
+}
+
+public class MstDistrictSaveReq
+{
+    public string? ProvinceCode { get; set; }
+    public string? DistrictCode { get; set; }
+    public string? DistrictName { get; set; }
+    public string? FlagActive { get; set; }
+    public string? Remark { get; set; }
+    public string? Actor { get; set; }
+}
+
+public class MstNotifyForSearchSaveReq
+{
+    public string? NotiFSNo { get; set; }
+    public string? NetworkID { get; set; }
+    public string? OrgID { get; set; }
+    public string? NotifyDesc { get; set; }
+    public string? EffDateStart { get; set; }
+    public string? EffDateEnd { get; set; }
+    public string? FlagActive { get; set; }
+    public string? Remark { get; set; }
     public string? Actor { get; set; }
 }

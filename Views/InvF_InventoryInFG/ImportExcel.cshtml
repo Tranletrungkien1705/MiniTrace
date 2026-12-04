@@ -1,0 +1,206 @@
+@model List<MiniTrace.Models.InvInFGImportRowVm>
+@{
+    var isPartial = ViewBag.IsPartial as bool? ?? false;
+    if (isPartial) { Layout = null; }
+    ViewData["Title"] = "Import Excel chi tiết phiếu nhập kho TP";
+    var disabled = ViewBag.Disabled as string ?? "";
+    var isDisabled = string.Equals(disabled, "disabled", StringComparison.OrdinalIgnoreCase);
+    var isEdit = ViewBag.IsEdit as string ?? "";
+    var rawCsv = ViewBag.RawCsv as string ?? "";
+    var importOk = ViewBag.ImportSuccess as bool?;
+    var importMsg = ViewBag.ImportMessage as string ?? "";
+    var invs = ViewBag.ListInventory as List<MiniTrace.Models.MstInventory> ?? [];
+    var rows = Model ?? [];
+    var validRows = rows.Where(x => x.IsValid).ToList();
+}
+
+@if (!isPartial)
+{
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <h1 class="h5 fw-bold mb-0">
+            Import Excel phiếu nhập kho thành phẩm
+            <small class="text-muted fw-normal fs-6">(port 1:1 ImportExcel.cshtml — InvF_InventoryInFGDtl)</small>
+        </h1>
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary btn-sm" href="@Url.Action("ExportTemplate", "InvF_InventoryInFG")"><i class="bi bi-download me-1"></i>Mẫu CSV</a>
+            <a class="btn btn-outline-primary btn-sm" href="@Url.Action("Create", "InvF_InventoryInFG")"><i class="bi bi-plus-circle me-1"></i>Tạo phiếu nhập</a>
+        </div>
+    </div>
+
+    @if (importOk.HasValue)
+    {
+        <div class="alert @(importOk.Value ? "alert-success" : "alert-danger") py-2">@importMsg</div>
+    }
+
+    <div class="card mb-3">
+        <div class="card-header bg-white fw-semibold"><i class="bi bi-file-earmark-excel me-1"></i>Tải file Excel (.xlsx) / CSV (3 cột: PartCode, Qty, ProductionDate)</div>
+        <div class="card-body">
+            <form method="post" action="@Url.Action("ImportExcel", "InvF_InventoryInFG")" enctype="multipart/form-data" class="row g-3">
+                @Html.AntiForgeryToken()
+                <div class="col-md-5">
+                    <label for="excelFile" class="form-label small fw-semibold">Chọn file (.xlsx, .csv, .txt)</label>
+                    <input type="file" id="excelFile" name="file" accept=".xlsx,.csv,.txt,.tsv" class="form-control form-control-sm" />
+                    <div class="mt-2 d-flex gap-2">
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-upload me-1"></i>Import &amp; Kiểm tra</button>
+                        <button type="button" id="btnFillSampleImport" class="btn btn-outline-secondary btn-sm">Điền mẫu hợp lệ</button>
+                    </div>
+                </div>
+                <div class="col-md-7">
+                    <label for="rawCsvInput" class="form-label small fw-semibold">Hoặc dán dữ liệu CSV trực tiếp</label>
+                    <textarea id="rawCsvInput" name="rawCsv" rows="4" class="form-control form-control-sm font-monospace" placeholder="PartCode,Qty,ProductionDate&#10;SV-VG111,10,2026-04-01&#10;SU-C108,5,2026-04-01">@rawCsv</textarea>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+else
+{
+    <!-- port 1:1 ImportExcel.cshtml — InvF_InventoryInFGDtl -->
+}
+
+<div id="importSaveMsg"></div>
+
+<div class="card">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-semibold">Lưới chi tiết sản phẩm import (@validRows.Count/@rows.Count dòng hợp lệ)</span>
+        @if (!isDisabled && rows.Count > 0)
+        {
+            <div class="d-flex gap-2 align-items-center">
+                <select id="importTargetInv" class="form-select form-select-sm" style="width:190px">
+                    @foreach (var inv in invs)
+                    {
+                        <option value="@inv.InvCode">@inv.InvCode — @inv.InvName</option>
+                    }
+                </select>
+                <button type="button" id="btnCreateDocFromImport" class="btn btn-success btn-sm"><i class="bi bi-save me-1"></i>Tạo phiếu nhập PENDING</button>
+            </div>
+        }
+    </div>
+    <form id="importGridForm" onsubmit="return false;">
+        @Html.AntiForgeryToken()
+        <div class="table-responsive">
+            <table class="table table-sm table-striped table-bordered align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width:50px">
+                            <input type="checkbox" id="chkAllImportRows" class="form-check-input" checked disabled="@isDisabled" />
+                        </th>
+                        <th style="width:150px">Mã sản phẩm</th>
+                        <th>Tên sản phẩm</th>
+                        <th class="text-end" style="width:160px">Số lượng</th>
+                        <th class="text-center" style="width:160px">Ngày sản xuất</th>
+                        <th>Trạng thái kiểm tra</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyImportExcel">
+                    @if (rows.Count == 0)
+                    {
+                        <tr><td colspan="6" class="text-center text-muted py-3">Chưa có dòng dữ liệu import.</td></tr>
+                    }
+                    else
+                    {
+                        var idx = 0;
+                        foreach (var item in rows)
+                        {
+                            var chk = item.IsValid && (!string.IsNullOrEmpty(isEdit) || true);
+                            <tr class="data-item trdata" data-idx="@idx" data-partcode="@item.PartCode" data-partname="@item.PartName" data-proddate="@item.ProductionDate">
+                                <td class="text-center">
+                                    <input type="checkbox" class="form-check-input chk-import-row" name="ckb" checked="@(item.IsValid && chk)" disabled="@(isDisabled || !item.IsValid)" />
+                                    <input type="hidden" name="ListInvF_InventoryInFGDtl[@idx].PartCode" value="@item.PartCode" />
+                                    <input type="hidden" name="ListInvF_InventoryInFGDtl[@idx].PartName" value="@item.PartName" />
+                                    <input type="hidden" name="ListInvF_InventoryInFGDtl[@idx].ProductionDate" value="@item.ProductionDate" />
+                                </td>
+                                <td class="fw-semibold">@item.PartCode</td>
+                                <td>@item.PartName</td>
+                                <td class="text-end">
+                                    <input type="number" min="1" step="1" class="form-control form-control-sm text-end QtyImportExcel" name="ListInvF_InventoryInFGDtl[@idx].Qty" value="@item.Qty" readonly="@isDisabled" />
+                                </td>
+                                <td class="text-center">@item.ProductionDate</td>
+                                <td>
+                                    @if (item.IsValid)
+                                    {
+                                        <span class="badge bg-success">Hợp lệ</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">@item.ErrorMessage</span>
+                                    }
+                                </td>
+                            </tr>
+                            idx++;
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </form>
+</div>
+
+<script>
+    (function () {
+        var btnFill = document.getElementById('btnFillSampleImport');
+        if (btnFill) {
+            btnFill.addEventListener('click', function () {
+                document.getElementById('rawCsvInput').value = [
+                    'PartCode,Qty,ProductionDate',
+                    'SV-VG111,10,2026-04-01',
+                    'SU-C108,5,2026-04-01'
+                ].join('\n');
+            });
+        }
+        var chkAll = document.getElementById('chkAllImportRows');
+        if (chkAll) {
+            chkAll.addEventListener('change', function () {
+                document.querySelectorAll('.chk-import-row:not(:disabled)').forEach(function (c) { c.checked = chkAll.checked; });
+            });
+        }
+        var btnSave = document.getElementById('btnCreateDocFromImport');
+        if (btnSave) {
+            btnSave.addEventListener('click', function () {
+                var details = [];
+                document.querySelectorAll('#tbodyImportExcel tr.trdata').forEach(function (tr) {
+                    var cb = tr.querySelector('.chk-import-row');
+                    if (!cb || !cb.checked) return;
+                    var qtyEl = tr.querySelector('.QtyImportExcel');
+                    details.push({
+                        PartCode: tr.dataset.partcode || '',
+                        PartName: tr.dataset.partname || '',
+                        Qty: Number(qtyEl ? qtyEl.value : 0),
+                        ProductionDate: tr.dataset.proddate || ''
+                    });
+                });
+                var msgBox = document.getElementById('importSaveMsg');
+                if (details.length === 0) {
+                    msgBox.className = 'alert alert-warning py-2';
+                    msgBox.textContent = 'Chưa chọn dòng hợp lệ nào!';
+                    return;
+                }
+                var invSelect = document.getElementById('importTargetInv');
+                var payload = {
+                    InvCode: invSelect ? invSelect.value : 'HUNGYEN',
+                    Remark: 'Nhập kho từ ImportExcel',
+                    Details: details
+                };
+                var tokenEl = document.querySelector('#importGridForm input[name="__RequestVerificationToken"]');
+                var body = new URLSearchParams();
+                if (tokenEl) body.append('__RequestVerificationToken', tokenEl.value);
+                body.append('model', JSON.stringify(payload));
+
+                fetch('@Url.Action("Create", "InvF_InventoryInFG")', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                    body: body.toString()
+                })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    msgBox.className = data.success || data.Success ? 'alert alert-success py-2' : 'alert alert-danger py-2';
+                    msgBox.textContent = (data.title || data.Title || '') + (data.docNo ? ' (' + data.docNo + ')' : '');
+                })
+                .catch(function (err) {
+                    msgBox.className = 'alert alert-danger py-2';
+                    msgBox.textContent = 'Lỗi kết nối: ' + err.message;
+                });
+            });
+        }
+    })();
+</script>

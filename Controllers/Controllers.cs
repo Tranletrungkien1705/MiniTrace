@@ -6,7 +6,7 @@ using MiniTrace.Services;
 
 namespace MiniTrace.Controllers;
 
-public class HomeController : Controller
+public class HomeController(ISystemAndGeoService sysSvc) : Controller
 {
     // SPA React (admin) ở "/". Trang tra cứu công khai /Trace (Razor) giữ nguyên cho người tiêu dùng.
     public IActionResult Index() => Redirect("/index.html");
@@ -14,6 +14,34 @@ public class HomeController : Controller
     // Port 1:1 Views/Home/About.cshtml
     [HttpGet]
     public IActionResult About() => View();
+
+    // Port 1:1 Views/Home/LoadDistrict.cshtml (Mst_District theo Mst_Province)
+    [HttpGet]
+    public async Task<IActionResult> LoadDistrict(string? provincecode = null, bool partial = false)
+    {
+        var provinces = await sysSvc.ListProvincesAsync(activeOnly: true);
+        var selectedProvince = !string.IsNullOrWhiteSpace(provincecode)
+            ? provincecode.Trim()
+            : (partial ? "" : (provinces.FirstOrDefault()?.ProvinceCode ?? ""));
+        var districts = string.IsNullOrWhiteSpace(selectedProvince)
+            ? []
+            : await sysSvc.ListDistrictsAsync(selectedProvince, activeOnly: true);
+        ViewBag.Provinces = provinces;
+        ViewBag.ProvinceCode = selectedProvince;
+        ViewBag.IsPartial = partial;
+        return partial ? PartialView("LoadDistrict", districts) : View("LoadDistrict", districts);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> LoadDistrict(string? provincecode = null)
+    {
+        var districts = string.IsNullOrWhiteSpace(provincecode)
+            ? []
+            : await sysSvc.ListDistrictsAsync(provincecode.Trim(), activeOnly: true);
+        ViewBag.ProvinceCode = provincecode?.Trim() ?? "";
+        ViewBag.IsPartial = true;
+        return PartialView("LoadDistrict", districts);
+    }
 }
 
 public class LegacyController(ITraceService svc) : Controller

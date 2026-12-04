@@ -14,7 +14,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h5 fw-bold mb-0">
         Xuất hàng Sứ (Thùng → Đại lý)
-        <small class="text-muted fw-normal fs-6">(port 1:1 CanNoAgentCode.cshtml — Inv_InventoryBalanceSerial)</small>
+        <small class="text-muted fw-normal fs-6">(@(ViewData["ProvenanceLabel"] ?? "port 1:1 CanNoAgentCode.cshtml / port 1:1 MapCanNoAgentCode.cshtml — Inv_InventoryBalanceSerial"))</small>
     </h1>
     <span class="badge bg-warning text-dark">Kho: @invCode</span>
 </div>
@@ -148,7 +148,6 @@
     </div>
 </div>
 
-@section Scripts {
 <script>
     function toggleAllPicks(el) {
         document.querySelectorAll('.pick-chk:not(:disabled)').forEach(function (c) { c.checked = el.checked; });
@@ -162,4 +161,3 @@
         document.getElementById('rawText').value = ['THU-2026-0002', 'DL-HN01'].join('\n');
     }
 </script>
-}

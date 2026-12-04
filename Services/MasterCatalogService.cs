@@ -181,6 +181,15 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
         if (rangeErr != null)
             return (false, rangeErr, "InvalidValue", null);
 
+        // Guard MstPartProvider.cs:22-56: QtyMinSt <= QtyEffSt <= QtyMaxSt
+        if (qtyEffSt > qtyMaxSt || qtyMinSt > qtyMaxSt || qtyMinSt > qtyEffSt)
+            return (false, $"Số lượng tồn kho không hợp lệ: yêu cầu QtyMinSt ({qtyMinSt}) <= QtyEffSt ({qtyEffSt}) <= QtyMaxSt ({qtyMaxSt})!", "Mst_Part_CheckDBQty_InvalidQty", null);
+
+        // FK active checks (MstPartManager.cs:315-375)
+        var fkErr = await ValidatePartForeignKeysAsync(req.PartType, req.PMType, req.BrandCode, req.PartUnitCodeStd, req.PartUnitCodeDefault, req.WarrantyType);
+        if (fkErr != null)
+            return (false, fkErr.Value.Message, fkErr.Value.ErrorCode, null);
+
         var flagBom = NormalizeFlag(req.FlagBOM, "1");
         var flagVirtual = NormalizeFlag(req.FlagVirtual, "1");
         var flagLot = NormalizeFlag(req.FlagInputLot, "0");
@@ -196,6 +205,11 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
         var partBarCode = string.IsNullOrWhiteSpace(req.PartBarCode) ? partCode : T(req.PartBarCode);
         if (string.IsNullOrWhiteSpace(partBarCode))
             return (false, "PartBarCode Invalid", "PartBarCode Invalid", null);
+
+        // Guard MstPartProvider.cs:95-134: kiểm trùng PartBarCode
+        var barUpper = U(partBarCode);
+        if (await db.MstParts.AnyAsync(x => x.PartBarCode.ToUpper() == barUpper))
+            return (false, $"Mã vạch sản phẩm '{partBarCode}' đã tồn tại ở sản phẩm khác!", "Mst_Part_CheckDBExistPartBarCode_InvalidExistPartBarCode", null);
 
         var nowStr = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         var who = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim();
@@ -268,6 +282,10 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
         if (rangeErr != null)
             return (false, rangeErr, "InvalidValue", null);
 
+        // Guard MstPartProvider.cs:22-56: QtyMinSt <= QtyEffSt <= QtyMaxSt
+        if (nextQtyEffSt > nextQtyMaxSt || nextQtyMinSt > nextQtyMaxSt || nextQtyMinSt > nextQtyEffSt)
+            return (false, $"Số lượng tồn kho không hợp lệ: yêu cầu QtyMinSt ({nextQtyMinSt}) <= QtyEffSt ({nextQtyEffSt}) <= QtyMaxSt ({nextQtyMaxSt})!", "Mst_Part_CheckDBQty_InvalidQty", null);
+
         var nextFlagLot = req.FlagInputLot != null ? NormalizeFlag(req.FlagInputLot, existing.FlagInputLot) : existing.FlagInputLot;
         var nextFlagSerial = req.FlagInputSerial != null ? NormalizeFlag(req.FlagInputSerial, existing.FlagInputSerial) : existing.FlagInputSerial;
         if (nextFlagLot == "1" && nextFlagSerial == "1")
@@ -279,6 +297,26 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
             return (false, "Tên sản phẩm (TV) không được trống!", "MstPart_PartNameFS_Required", null);
         if (req.PartBarCode != null && string.IsNullOrWhiteSpace(req.PartBarCode))
             return (false, "PartBarCode Invalid", "PartBarCode Invalid", null);
+
+        // Guard MstPartProvider.cs:95-134: kiểm trùng PartBarCode với bản ghi khác
+        if (req.PartBarCode != null)
+        {
+            var barUpper = U(req.PartBarCode);
+            if (await db.MstParts.AnyAsync(x => x.PartBarCode.ToUpper() == barUpper && x.PartCode.ToUpper() != codeUpper))
+                return (false, $"Mã vạch sản phẩm '{T(req.PartBarCode)}' đã tồn tại ở sản phẩm khác!", "Mst_Part_CheckDBExistPartBarCode_InvalidExistPartBarCode", null);
+        }
+
+        // FK active checks cho các khóa ngoại được truyền khi Update (MstPartManager.cs:656-743)
+        var fkErr = await ValidatePartForeignKeysAsync(
+            req.PartType,
+            req.PMType,
+            req.BrandCode,
+            req.PartUnitCodeStd,
+            req.PartUnitCodeDefault,
+            req.WarrantyType,
+            requireAll: false);
+        if (fkErr != null)
+            return (false, fkErr.Value.Message, fkErr.Value.ErrorCode, null);
 
         // Partial update: trường nào null thì giữ nguyên giá trị cũ (chống wipe cột)
         if (req.PartBarCode != null) existing.PartBarCode = T(req.PartBarCode);
@@ -363,6 +401,56 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
     {
         if (qtyMinSt < 0 || qtyEffSt < 0 || qtyMaxSt < 0 || upIn < 0 || upOut < 0 || qtyEffMonth < 0)
             return "InvalidValue: các giá trị số lượng/đơn giá/thời hạn sử dụng phải >= 0.";
+        return null;
+    }
+
+    private async Task<(string ErrorCode, string Message)?> ValidatePartForeignKeysAsync(
+        string? partType, string? pmType, string? brandCode,
+        string? unitStd, string? unitDefault, string? warrantyType,
+        bool requireAll = true)
+    {
+        if (requireAll || !string.IsNullOrWhiteSpace(partType))
+        {
+            var pt = U(partType);
+            var row = await db.MstPartTypes.AsNoTracking().FirstOrDefaultAsync(x => x.PartType.ToUpper() == pt);
+            if (row == null || row.FlagActive != InvConst.Flag.Active)
+                return ("Mst_PartType_FlagActiveNotMatch", $"Loại sản phẩm '{partType}' không tồn tại hoặc ngừng hoạt động!");
+        }
+        if (requireAll || !string.IsNullOrWhiteSpace(pmType))
+        {
+            var pm = U(pmType);
+            var row = await db.MstPartMaterialTypes.AsNoTracking().FirstOrDefaultAsync(x => x.PMType.ToUpper() == pm);
+            if (row == null || row.FlagActive != InvConst.Flag.Active)
+                return ("Mst_PartMaterialType_FlagActiveNotMatch", $"Nhóm vật liệu '{pmType}' không tồn tại hoặc ngừng hoạt động!");
+        }
+        if (requireAll || !string.IsNullOrWhiteSpace(brandCode))
+        {
+            var bc = U(brandCode);
+            var row = await db.MstBrands.AsNoTracking().FirstOrDefaultAsync(x => x.BrandCode.ToUpper() == bc);
+            if (row == null || row.FlagActive != InvConst.Flag.Active)
+                return ("Mst_Brand_FlagActiveNotMatch", $"Thương hiệu '{brandCode}' không tồn tại hoặc ngừng hoạt động!");
+        }
+        if (requireAll || !string.IsNullOrWhiteSpace(unitStd))
+        {
+            var u = U(unitStd);
+            var row = await db.MstPartUnits.AsNoTracking().FirstOrDefaultAsync(x => x.PartUnitCode.ToUpper() == u);
+            if (row == null || row.FlagActive != InvConst.Flag.Active)
+                return ("Mst_PartUnit_FlagActiveNotMatch", $"Đơn vị chuẩn '{unitStd}' không tồn tại hoặc ngừng hoạt động!");
+        }
+        if (requireAll || !string.IsNullOrWhiteSpace(unitDefault))
+        {
+            var u = U(unitDefault);
+            var row = await db.MstPartUnits.AsNoTracking().FirstOrDefaultAsync(x => x.PartUnitCode.ToUpper() == u);
+            if (row == null || row.FlagActive != InvConst.Flag.Active)
+                return ("Mst_PartUnit_FlagActiveNotMatch", $"Đơn vị thường dùng '{unitDefault}' không tồn tại hoặc ngừng hoạt động!");
+        }
+        if (!string.IsNullOrWhiteSpace(warrantyType))
+        {
+            var wt = U(warrantyType);
+            var row = await db.MstPartWarrantyTypes.AsNoTracking().FirstOrDefaultAsync(x => x.WarrantyType.ToUpper() == wt);
+            if (row == null || row.FlagActive != InvConst.Flag.Active)
+                return ("Mst_PartWarrantyType_FlagActiveNotMatch", $"Loại bảo hành '{warrantyType}' không tồn tại hoặc ngừng hoạt động!");
+        }
         return null;
     }
 
@@ -460,15 +548,41 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
             parent = await db.MstDealers.AsNoTracking().FirstOrDefaultAsync(x => x.DLCode.ToUpper() == pUpper);
             if (parent == null)
                 return (false, $"Mã đơn vị cha '{parentCode}' không có trong hệ thống!", "MstDealer_ParentNotFound", null);
+            if (parent.FlagActive != InvConst.Flag.Active)
+                return (false, $"Mã đơn vị cha '{parentCode}' đã ngừng hoạt động!", "MstDealer_ParentInactive", null);
         }
 
-        var level = req.DLLevel ?? (parent != null ? parent.DLLevel + 1 : 1);
-        var pattern = !string.IsNullOrWhiteSpace(req.DLBUPattern)
-            ? T(req.DLBUPattern)
-            : (parent != null ? $"{parent.DLBUPattern?.TrimEnd('/')}/{dlCode}/" : $"/{dlCode}/");
+        // FK active checks cho InvCode & PMType + guard 1 InvCode tối đa 1 DLCode (MstDealerProvider.cs:72-135)
+        var invCode = string.IsNullOrWhiteSpace(req.InvCode) ? null : T(req.InvCode);
+        if (!string.IsNullOrEmpty(invCode))
+        {
+            var invUpper = U(invCode);
+            var inv = await db.MstInventories.AsNoTracking().FirstOrDefaultAsync(x => x.InvCode.ToUpper() == invUpper);
+            if (inv == null || inv.FlagActive != InvConst.Flag.Active)
+                return (false, $"Kho '{invCode}' không tồn tại hoặc ngừng hoạt động!", "Mst_Inventory_FlagActiveNotMatch", null);
+
+            if (await db.MstDealers.AnyAsync(x => x.InvCode != null && x.InvCode.ToUpper() == invUpper))
+                return (false, $"Kho '{invCode}' đã được gán cho đơn vị khác (1 kho tối đa 1 đơn vị)!", "Mst_DealerType_CheckInvCode_OneInvCodeOneDLCode", null);
+        }
+        var pmType = string.IsNullOrWhiteSpace(req.PMType) ? null : T(req.PMType);
+        if (!string.IsNullOrEmpty(pmType))
+        {
+            var pmUpper = U(pmType);
+            var pm = await db.MstPartMaterialTypes.AsNoTracking().FirstOrDefaultAsync(x => x.PMType.ToUpper() == pmUpper);
+            if (pm == null || pm.FlagActive != InvConst.Flag.Active)
+                return (false, $"Nhóm vật liệu '{pmType}' không tồn tại hoặc ngừng hoạt động!", "Mst_PartMaterialType_FlagActiveNotMatch", null);
+        }
+
         var flagRoot = !string.IsNullOrWhiteSpace(req.FlagRoot)
             ? NormalizeFlag(req.FlagRoot, "0")
             : (string.IsNullOrEmpty(parentCode) ? "1" : "0");
+
+        // UpdBU() chuẩn từ MstDealerProvider.cs:30-71
+        var computedBuCode = flagRoot == "1"
+            ? "VGLA"
+            : (string.IsNullOrWhiteSpace(parent?.DLBUCode) ? dlCode : $"{parent.DLBUCode}.{dlCode}");
+        var computedPattern = $"{computedBuCode}%";
+        var computedLevel = flagRoot == "1" ? 1 : (parent != null ? parent.DLLevel + 1 : 1);
 
         var nowStr = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         var who = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim();
@@ -476,13 +590,13 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
         var entity = new MstDealer
         {
             DLCode = dlCode,
-            DLCodeParent = parentCode,
-            DLBUCode = string.IsNullOrWhiteSpace(req.DLBUCode) ? (parent?.DLBUCode ?? "VGLA") : T(req.DLBUCode),
-            DLBUPattern = pattern,
-            DLLevel = level,
-            InvCode = string.IsNullOrWhiteSpace(req.InvCode) ? null : T(req.InvCode),
+            DLCodeParent = flagRoot == "1" ? null : (string.IsNullOrEmpty(parentCode) ? null : parentCode),
+            DLBUCode = string.IsNullOrWhiteSpace(req.DLBUCode) ? computedBuCode : T(req.DLBUCode),
+            DLBUPattern = string.IsNullOrWhiteSpace(req.DLBUPattern) ? computedPattern : T(req.DLBUPattern),
+            DLLevel = req.DLLevel ?? computedLevel,
+            InvCode = invCode,
             DLName = T(req.DLName),
-            PMType = string.IsNullOrWhiteSpace(req.PMType) ? null : T(req.PMType),
+            PMType = pmType,
             FlagRoot = flagRoot,
             SkycicSiteID = string.IsNullOrWhiteSpace(req.SkycicSiteID) ? null : T(req.SkycicSiteID),
             Remark = req.Remark?.Trim(),
@@ -495,6 +609,7 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
 
         db.MstDealers.Add(entity);
         await db.SaveChangesAsync();
+        await RecomputeDealerHierarchyAsync();
         return (true, "Tạo đơn vị thành công!", null, entity);
     }
 
@@ -515,14 +630,72 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
         if (req.DLCodeParent != null && string.Equals(T(req.DLCodeParent), existing.DLCode, StringComparison.OrdinalIgnoreCase))
             return (false, "Mã đơn vị cha không được trùng với chính mã đơn vị!", "MstDealer_InvalidParent", null);
 
-        if (req.DLCodeParent != null) existing.DLCodeParent = T(req.DLCodeParent);
+        var parentChanged = false;
+        if (req.DLCodeParent != null)
+        {
+            var nextParent = T(req.DLCodeParent);
+            if (!string.IsNullOrEmpty(nextParent))
+            {
+                var pUpper = U(nextParent);
+                var parent = await db.MstDealers.AsNoTracking().FirstOrDefaultAsync(x => x.DLCode.ToUpper() == pUpper);
+                if (parent == null)
+                    return (false, $"Mã đơn vị cha '{nextParent}' không có trong hệ thống!", "MstDealer_ParentNotFound", null);
+                if (parent.FlagActive != InvConst.Flag.Active)
+                    return (false, $"Mã đơn vị cha '{nextParent}' đã ngừng hoạt động!", "MstDealer_ParentInactive", null);
+            }
+            if (!string.Equals(existing.DLCodeParent ?? "", nextParent, StringComparison.OrdinalIgnoreCase))
+            {
+                existing.DLCodeParent = string.IsNullOrEmpty(nextParent) ? null : nextParent;
+                parentChanged = true;
+            }
+        }
+
+        if (req.InvCode != null)
+        {
+            var nextInv = T(req.InvCode);
+            if (!string.IsNullOrEmpty(nextInv))
+            {
+                var invUpper = U(nextInv);
+                var inv = await db.MstInventories.AsNoTracking().FirstOrDefaultAsync(x => x.InvCode.ToUpper() == invUpper);
+                if (inv == null || inv.FlagActive != InvConst.Flag.Active)
+                    return (false, $"Kho '{nextInv}' không tồn tại hoặc ngừng hoạt động!", "Mst_Inventory_FlagActiveNotMatch", null);
+                if (await db.MstDealers.AnyAsync(x => x.InvCode != null && x.InvCode.ToUpper() == invUpper && x.DLCode.ToUpper() != codeUpper))
+                    return (false, $"Kho '{nextInv}' đã được gán cho đơn vị khác (1 kho tối đa 1 đơn vị)!", "Mst_DealerType_CheckInvCode_OneInvCodeOneDLCode", null);
+                existing.InvCode = nextInv;
+            }
+            else
+            {
+                existing.InvCode = null;
+            }
+        }
+
+        if (req.PMType != null)
+        {
+            var nextPm = T(req.PMType);
+            if (!string.IsNullOrEmpty(nextPm))
+            {
+                var pmUpper = U(nextPm);
+                var pm = await db.MstPartMaterialTypes.AsNoTracking().FirstOrDefaultAsync(x => x.PMType.ToUpper() == pmUpper);
+                if (pm == null || pm.FlagActive != InvConst.Flag.Active)
+                    return (false, $"Nhóm vật liệu '{nextPm}' không tồn tại hoặc ngừng hoạt động!", "Mst_PartMaterialType_FlagActiveNotMatch", null);
+                existing.PMType = nextPm;
+            }
+            else
+            {
+                existing.PMType = null;
+            }
+        }
+
         if (req.DLBUCode != null) existing.DLBUCode = T(req.DLBUCode);
         if (req.DLBUPattern != null) existing.DLBUPattern = T(req.DLBUPattern);
         if (req.DLLevel.HasValue) existing.DLLevel = req.DLLevel.Value;
-        if (req.InvCode != null) existing.InvCode = T(req.InvCode);
         if (req.DLName != null) existing.DLName = T(req.DLName);
-        if (req.PMType != null) existing.PMType = T(req.PMType);
-        if (req.FlagRoot != null) existing.FlagRoot = NormalizeFlag(req.FlagRoot, existing.FlagRoot);
+        if (req.FlagRoot != null)
+        {
+            var nextRoot = NormalizeFlag(req.FlagRoot, existing.FlagRoot);
+            if (nextRoot != existing.FlagRoot) parentChanged = true;
+            existing.FlagRoot = nextRoot;
+        }
         if (req.SkycicSiteID != null) existing.SkycicSiteID = T(req.SkycicSiteID);
         if (req.Remark != null) existing.Remark = req.Remark.Trim();
         if (req.FlagActive != null) existing.FlagActive = NormalizeFlag(req.FlagActive, existing.FlagActive);
@@ -534,7 +707,53 @@ public class MasterCatalogService(AppDbContext db) : IMasterCatalogService
         existing.UpdateBy = who;
 
         await db.SaveChangesAsync();
+        if (parentChanged)
+            await RecomputeDealerHierarchyAsync();
         return (true, "Cập nhật dữ liệu thành công!", null, existing);
+    }
+
+    /// <summary>Port 1:1 UpdBU() từ MstDealerProvider.cs:30-71: tính lại DLBUCode, DLBUPattern, DLLevel toàn cây đơn vị (tối đa 10 cấp).</summary>
+    private async Task RecomputeDealerHierarchyAsync()
+    {
+        var all = await db.MstDealers.ToListAsync();
+        if (all.Count == 0) return;
+
+        foreach (var root in all.Where(x => x.FlagRoot == InvConst.Flag.Active))
+        {
+            root.DLCodeParent = null;
+            root.DLBUCode = "VGLA";
+            root.DLBUPattern = "VGLA%";
+            root.DLLevel = 1;
+        }
+
+        var byCode = all.ToDictionary(x => x.DLCode.ToUpperInvariant(), x => x);
+        for (var depth = 0; depth < 10; depth++)
+        {
+            var changed = false;
+            foreach (var d in all.Where(x => x.FlagRoot != InvConst.Flag.Active))
+            {
+                MstDealer? parent = null;
+                if (!string.IsNullOrWhiteSpace(d.DLCodeParent))
+                    byCode.TryGetValue(d.DLCodeParent.Trim().ToUpperInvariant(), out parent);
+
+                var nextBu = parent != null && !string.IsNullOrWhiteSpace(parent.DLBUCode)
+                    ? $"{parent.DLBUCode}.{d.DLCode}"
+                    : d.DLCode;
+                var nextPat = $"{nextBu}%";
+                var nextLvl = parent != null ? parent.DLLevel + 1 : 1;
+
+                if (d.DLBUCode != nextBu || d.DLBUPattern != nextPat || Math.Abs(d.DLLevel - nextLvl) > 0.0001)
+                {
+                    d.DLBUCode = nextBu;
+                    d.DLBUPattern = nextPat;
+                    d.DLLevel = nextLvl;
+                    changed = true;
+                }
+            }
+            if (!changed) break;
+        }
+
+        await db.SaveChangesAsync();
     }
 
     public async Task<(bool Ok, string Message, string? ErrorCode)> DeleteDealerAsync(string? dlCode, string actor)
