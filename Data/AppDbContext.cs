@@ -13,6 +13,19 @@ public class AppDbContext : DbContext
     public DbSet<TraceUnit> Units => Set<TraceUnit>();
     public DbSet<TraceEvent> Events => Set<TraceEvent>();
 
+    // Bảng port 1:1 từ 2017.A.iNOS.InBrand
+    public DbSet<MstPart> MstParts => Set<MstPart>();
+    public DbSet<MstAgent> MstAgents => Set<MstAgent>();
+    public DbSet<InvErrMapInInventory> InvErrMaps => Set<InvErrMapInInventory>();
+    public DbSet<InvInventorySecret> InvSecrets => Set<InvInventorySecret>();
+    public DbSet<InvInventoryBalanceSerial> InvBalanceSerials => Set<InvInventoryBalanceSerial>();
+    public DbSet<InvFInventoryInFG> InvInFGs => Set<InvFInventoryInFG>();
+    public DbSet<InvFInventoryInFGDtl> InvInFGDtls => Set<InvFInventoryInFGDtl>();
+    public DbSet<InvFInventoryOutFG> InvOutFGs => Set<InvFInventoryOutFG>();
+    public DbSet<InvFInventoryOutFGDtl> InvOutFGDtls => Set<InvFInventoryOutFGDtl>();
+    public DbSet<InvInventoryBalanceMonthDtl> InvBalanceMonthDtls => Set<InvInventoryBalanceMonthDtl>();
+    public DbSet<InvCanBoxReplaceLog> InvCanBoxReplaceLogs => Set<InvCanBoxReplaceLog>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         if (Database.IsNpgsql()) b.HasDefaultSchema("minitrace");
@@ -30,6 +43,25 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.Unit).WithMany(x => x.Events).HasForeignKey(x => x.UnitId);
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
+
+        b.Entity<MstPart>(e => { e.HasIndex(x => new { x.OrgId, x.PartCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstAgent>(e => { e.HasIndex(x => new { x.OrgId, x.AgentCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvErrMapInInventory>(e => { e.HasIndex(x => new { x.OrgId, x.ErrMapCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvInventorySecret>(e => { e.HasIndex(x => new { x.OrgId, x.SerialNo_Actual }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvInventoryBalanceSerial>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.InvCode, x.PartCode, x.SerialNo }).IsUnique();
+            e.HasIndex(x => new { x.OrgId, x.SerialNo_Actual });
+            e.HasIndex(x => new { x.OrgId, x.CanNo });
+            e.HasIndex(x => new { x.OrgId, x.BoxNo });
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<InvFInventoryInFG>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvInFGNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvFInventoryInFGDtl>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvInFGNo, x.PartCode }); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvFInventoryOutFG>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvOutFGNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvFInventoryOutFGDtl>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvOutFGNo, x.PartCode }); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvInventoryBalanceMonthDtl>(e => { e.HasIndex(x => new { x.OrgId, x.InvBalMonth, x.InvCode, x.PartCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvCanBoxReplaceLog>(e => { e.HasQueryFilter(x => x.OrgId == _orgId); });
     }
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }

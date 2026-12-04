@@ -1,0 +1,234 @@
+@using System.Text.Json
+@model MiniTrace.Models.CanBoxReplaceCalcVm
+@{
+    ViewData["Title"] = "Chỉnh sửa thông tin — Thay thế mã thùng / mã hộp";
+    var rawText = ViewBag.RawText as string ?? "";
+    var recentLogs = ViewBag.RecentLogs as List<MiniTrace.Models.InvCanBoxReplaceLog> ?? [];
+    var vmJson = JsonSerializer.Serialize(Model);
+    var hasValid = Model.LstInvInventoryCanReplaces.Any(x => x.InputStatus == "1")
+                || Model.LstInvInventoryBoxReplaces.Any(x => x.InputStatus == "1");
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Chỉnh sửa thông tin — Thay thế mã thùng / mã hộp
+        <small class="text-muted fw-normal fs-6">(port 1:1 CanBoxReplace.cshtml — Inv_InventoryBalanceSerial)</small>
+    </h1>
+    <span class="badge bg-info text-dark">DTimeImport: @Model.DTimeImport</span>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-arrow-left-right me-1"></i>Import dữ liệu máy quét (Thùng hiện tại → Thùng thay thế; Sen vòi: Hộp hiện tại → Hộp thay thế)</div>
+    <div class="card-body">
+        <form method="post" action="@Url.Action("ImportCanBoxReplace", "Inv_InventoryBalanceSerial")" enctype="multipart/form-data" class="row g-3">
+            @Html.AntiForgeryToken()
+            <div class="col-md-4">
+                <div class="form-check form-switch mt-1 mb-2">
+                    <input class="form-check-input" type="checkbox" id="isSenVoi" name="isSenVoi" value="true" checked="@Model.IsSenVoi" />
+                    <label class="form-check-label small fw-semibold" for="isSenVoi">Chế độ Sen vòi (hiển thị cả Hộp hiện tại / Hộp thay thế)</label>
+                </div>
+                <label for="txtFile" class="form-label small fw-semibold">Hoặc chọn file .txt máy quét</label>
+                <input type="file" id="txtFile" name="txtFile" accept=".txt" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-8">
+                <label for="rawText" class="form-label small fw-semibold">Dữ liệu máy quét</label>
+                <textarea id="rawText" name="rawText" rows="5" class="form-control form-control-sm font-monospace"
+                          placeholder="THU-2026-0002&#10;THU-2026-0099&#10;http://pms.viglacera.vn/BOX?QR=B0003&#10;http://pms.viglacera.vn/BOX?QR=B0099">@rawText</textarea>
+                <div class="mt-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-upload me-1"></i>Import &amp; Kiểm tra</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="fillSampleReplace();">Điền mẫu thay thế</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<form method="post" action="@Url.Action("SaveCanBoxReplace", "Inv_InventoryBalanceSerial")">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="vmJson" value="@vmJson" />
+    <input type="hidden" name="isSenVoi" value="@Model.IsSenVoi.ToString().ToLowerInvariant()" />
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-white fw-semibold">Thông tin thùng hiện tại</div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead><tr><th class="text-center" style="width:60px">STT</th><th>Mã thùng</th><th>Mã lỗi</th></tr></thead>
+                        <tbody>
+                            @if (Model.LstInvInventoryCanCurrents.Count == 0)
+                            {
+                                <tr><td colspan="3" class="text-center text-muted py-3">Trống</td></tr>
+                            }
+                            else
+                            {
+                                var i = 0;
+                                foreach (var item in Model.LstInvInventoryCanCurrents)
+                                {
+                                    i++;
+                                    var style = item.InputStatus == "1" ? "" : "color:#dc2626;";
+                                    <tr style="@style" title="@item.ErrMapName">
+                                        <td class="text-end">@i</td>
+                                        <td class="fw-semibold">@item.CanNo</td>
+                                        <td>@item.ErrMapCode</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-white fw-semibold">Thông tin thùng thay thế</div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead><tr><th class="text-center" style="width:60px">STT</th><th>Mã thùng thay thế</th><th>Mã lỗi</th></tr></thead>
+                        <tbody>
+                            @if (Model.LstInvInventoryCanReplaces.Count == 0)
+                            {
+                                <tr><td colspan="3" class="text-center text-muted py-3">Trống</td></tr>
+                            }
+                            else
+                            {
+                                var i = 0;
+                                foreach (var item in Model.LstInvInventoryCanReplaces)
+                                {
+                                    i++;
+                                    var style = item.InputStatus == "1" ? "" : "color:#dc2626;";
+                                    <tr style="@style" title="@item.ErrMapName">
+                                        <td class="text-end">@i</td>
+                                        <td class="fw-semibold">@item.CanNo</td>
+                                        <td>@item.ErrMapCode</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.IsSenVoi)
+    {
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <div class="card h-100">
+                    <div class="card-header bg-white fw-semibold">Thông tin hộp hiện tại</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered mb-0">
+                            <thead><tr><th class="text-center" style="width:60px">STT</th><th>Mã hộp</th><th>Mã lỗi</th></tr></thead>
+                            <tbody>
+                                @if (Model.LstInvInventoryBoxCurrents.Count == 0)
+                                {
+                                    <tr><td colspan="3" class="text-center text-muted py-3">Trống</td></tr>
+                                }
+                                else
+                                {
+                                    var i = 0;
+                                    foreach (var item in Model.LstInvInventoryBoxCurrents)
+                                    {
+                                        i++;
+                                        var style = item.InputStatus == "1" ? "" : "color:#dc2626;";
+                                        <tr style="@style" title="@item.ErrMapName">
+                                            <td class="text-end">@i</td>
+                                            <td class="font-monospace small">@item.BoxNo</td>
+                                            <td>@item.ErrMapCode</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card h-100">
+                    <div class="card-header bg-white fw-semibold">Thông tin hộp thay thế</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered mb-0">
+                            <thead><tr><th class="text-center" style="width:60px">STT</th><th>Mã hộp thay thế</th><th>Mã lỗi</th></tr></thead>
+                            <tbody>
+                                @if (Model.LstInvInventoryBoxReplaces.Count == 0)
+                                {
+                                    <tr><td colspan="3" class="text-center text-muted py-3">Trống</td></tr>
+                                }
+                                else
+                                {
+                                    var i = 0;
+                                    foreach (var item in Model.LstInvInventoryBoxReplaces)
+                                    {
+                                        i++;
+                                        var style = item.InputStatus == "1" ? "" : "color:#dc2626;";
+                                        <tr style="@style" title="@item.ErrMapName">
+                                            <td class="text-end">@i</td>
+                                            <td class="font-monospace small">@item.BoxNo</td>
+                                            <td>@item.ErrMapCode</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="mb-3 d-flex align-items-center gap-3">
+        <button type="submit" class="btn btn-success btn-sm" @((Model.IsDataError || !hasValid) ? "disabled" : "")>
+            <i class="bi bi-save me-1"></i>Lưu thay thế
+        </button>
+        @if (Model.IsDataError)
+        {
+            <span class="text-danger small fw-semibold"><i class="bi bi-exclamation-circle me-1"></i>Có dòng lỗi (tô đỏ) — nút Lưu đã khóa đúng luật gốc.</span>
+        }
+    </div>
+</form>
+
+<div class="card">
+    <div class="card-header bg-white fw-semibold">Nhật ký thay thế gần nhất (Inv_CanBoxReplaceLog)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover table-bordered mb-0">
+            <thead>
+                <tr><th>Đợt Import</th><th>Loại</th><th>Mã hiện tại</th><th>Mã mới</th><th class="text-end">Số tem cập nhật</th><th>Người KCS</th><th>Thời điểm</th></tr>
+            </thead>
+            <tbody>
+                @if (recentLogs.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-3">Chưa có lịch sử thay thế.</td></tr>
+                }
+                else
+                {
+                    foreach (var l in recentLogs)
+                    {
+                        <tr>
+                            <td class="font-monospace small">@l.DTimeImport</td>
+                            <td><span class="badge @(l.ReplaceType == "CAN" ? "bg-primary" : "bg-secondary")">@l.ReplaceType</span></td>
+                            <td class="font-monospace small">@l.CodeCurr</td>
+                            <td class="font-monospace small fw-semibold">@l.CodeNew</td>
+                            <td class="text-end">@l.AffectedSerialCount</td>
+                            <td>@l.ReplacedBy</td>
+                            <td>@l.ReplacedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function fillSampleReplace() {
+        document.getElementById('rawText').value = [
+            'THU-2026-0002',
+            'THU-2026-0099',
+            'http://pms.viglacera.vn/BOX?QR=B0003',
+            'http://pms.viglacera.vn/BOX?QR=B0099'
+        ].join('\n');
+    }
+</script>
+}

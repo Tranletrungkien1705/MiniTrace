@@ -1,5 +1,6 @@
 @{
     string Nav(string c) => (ViewContext.RouteData.Values["controller"]?.ToString() == c) ? "active" : "";
+    string NavAct(string c, string a) => (ViewContext.RouteData.Values["controller"]?.ToString() == c && ViewContext.RouteData.Values["action"]?.ToString() == a) ? "active" : "";
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -39,6 +40,13 @@
             <a class="nav-link @(Nav("Unit"))" href="/Unit"><i class="bi bi-upc-scan"></i> Đơn vị truy xuất</a>
             <a class="nav-link @(Nav("Product"))" href="/Product"><i class="bi bi-box-seam"></i> Sản phẩm</a>
             <a class="nav-link" href="/Trace" target="_blank"><i class="bi bi-search"></i> Trang tra cứu (công khai)</a>
+            <div class="nav-section">Báo cáo tồn kho (iNOS)</div>
+            <a class="nav-link @(NavAct("Reports", "RptInvFInventoryInFGSum"))" href="/Reports/RptInvFInventoryInFGSum"><i class="bi bi-box-arrow-in-down"></i> Báo cáo nhập kho</a>
+            <a class="nav-link @(NavAct("Reports", "RptInvFInventoryOutFGSum"))" href="/Reports/RptInvFInventoryOutFGSum"><i class="bi bi-box-arrow-up"></i> Báo cáo xuất kho</a>
+            <a class="nav-link @(NavAct("Reports", "RptInvInventoryBalanceMonth"))" href="/Reports/RptInvInventoryBalanceMonth"><i class="bi bi-bar-chart-line"></i> Báo cáo X-N-T tháng</a>
+            <div class="nav-section">Serial / Thùng / Hộp</div>
+            <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "SerialNoPartBoxCan"))" href="/Inv_InventoryBalanceSerial/SerialNoPartBoxCan"><i class="bi bi-qr-code-scan"></i> Ghép SP rời Sen vòi</a>
+            <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "CanBoxReplace"))" href="/Inv_InventoryBalanceSerial/CanBoxReplace"><i class="bi bi-arrow-left-right"></i> Thay thế Thùng / Hộp</a>
             <div class="nav-section">Hệ thống</div>
             <a class="nav-link @(Nav("Org"))" href="/Org"><i class="bi bi-building"></i> Nhà sản xuất</a>
         </div>

@@ -1,0 +1,107 @@
+@model List<MiniTrace.Models.RptInvFInventoryInFGSumRow>
+@{
+    ViewData["Title"] = "Báo cáo nhập kho";
+    var listPart = ViewBag.ListPart as List<MiniTrace.Models.MstPart> ?? [];
+    var partcode = (ViewBag.PartCode as string ?? "").Trim();
+    var fromdate = ViewBag.FromDate as string ?? "";
+    var todate = ViewBag.ToDate as string ?? "";
+    var totalIn = Model.Sum(x => x.TotalQtyIn);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Báo cáo nhập kho
+        <small class="text-muted fw-normal fs-6">(port 1:1 RptInvFInventoryInFGSum.cshtml — InvF_InventoryInFG)</small>
+    </h1>
+    <a class="btn btn-outline-primary btn-sm"
+       href="@Url.Action("ExportRptInvFInventoryInFGSum", "Reports", new { partcode, fromdate, todate })">
+        <i class="bi bi-download me-1"></i>Xuất Excel (CSV)
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-search me-1"></i>Tìm kiếm</div>
+    <div class="card-body">
+        <form id="manageForm" method="get" action="@Url.Action("RptInvFInventoryInFGSum", "Reports")" class="row g-3 align-items-end" onsubmit="return checkInReportForm();">
+            <input type="hidden" name="init" value="search" />
+            <div class="col-md-3">
+                <label for="fromdate" class="form-label small fw-semibold">Ngày tạo từ <span class="text-danger">*</span></label>
+                <input type="date" id="fromdate" name="fromdate" class="form-control form-control-sm" value="@fromdate" required />
+            </div>
+            <div class="col-md-3">
+                <label for="todate" class="form-label small fw-semibold">Đến <span class="text-danger">*</span></label>
+                <input type="date" id="todate" name="todate" class="form-control form-control-sm" value="@todate" required />
+            </div>
+            <div class="col-md-4">
+                <label for="partcode" class="form-label small fw-semibold">Mã sản phẩm</label>
+                <select id="partcode" name="partcode" class="form-select form-select-sm">
+                    <option value="">-- Tất cả sản phẩm --</option>
+                    @foreach (var p in listPart)
+                    {
+                        <option value="@p.PartCode" selected="@(string.Equals(partcode, p.PartCode, StringComparison.OrdinalIgnoreCase))">@p.PartCode — @p.PartName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-search me-1"></i>Tìm kiếm</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Danh sách sản phẩm nhập kho</span>
+        <span class="badge bg-secondary">Tổng dòng: @Model.Count</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-striped table-hover table-bordered align-middle mb-0">
+            <thead>
+                <tr>
+                    <th class="text-center">Kho</th>
+                    <th class="text-center">Mã đơn vị</th>
+                    <th class="text-center">Mã sản phẩm</th>
+                    <th class="text-center">Tên sản phẩm</th>
+                    <th class="text-end">Số lượng nhập</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-4">Không có dữ liệu nhập kho phù hợp điều kiện lọc.</td></tr>
+                }
+                else
+                {
+                    foreach (var item in Model)
+                    {
+                        <tr>
+                            <td>@item.InvCode</td>
+                            <td>@item.DLCode</td>
+                            <td class="fw-semibold">@item.PartCode</td>
+                            <td>@item.PartName</td>
+                            <td class="text-end fw-semibold">@item.TotalQtyIn.ToString("N0")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+            <tfoot>
+                <tr class="table-light fw-bold">
+                    <td colspan="4" class="text-end">Tổng số lượng nhập</td>
+                    <td class="text-end">@totalIn.ToString("N0")</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function checkInReportForm() {
+        var f = document.getElementById('fromdate').value;
+        var t = document.getElementById('todate').value;
+        if (!f || !t) { alert('Chưa chọn đầy đủ ngày từ / ngày đến!'); return false; }
+        if (t < f) { alert('Điều kiện tìm kiếm ngày đến phải >= ngày từ!'); return false; }
+        return true;
+    }
+</script>
+}
