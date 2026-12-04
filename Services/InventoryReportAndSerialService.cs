@@ -10,9 +10,13 @@ public interface IInventoryReportAndSerialService
 {
     Task<List<MstPart>> GetActivePartsAsync();
     Task<List<MstAgent>> GetActiveAgentsAsync();
+    Task<List<MstInventory>> GetActiveInventoriesAsync();
     Task<List<RptInvFInventoryOutFGSumRow>> GetRptInvFInventoryOutFGSumAsync(string? partCode, string? agentCode, string? fromDate, string? toDate);
     Task<List<RptInvFInventoryInFGSumRow>> GetRptInvFInventoryInFGSumAsync(string? partCode, string? fromDate, string? toDate);
     Task<List<RptInventoryBalanceMonthRow>> GetRptInvInventoryBalanceMonthAsync(string? fmonth, string? tmonth);
+    Task<List<RptInvBalanceSerialRow>> GetRptInvBalanceSerialAsync(string? partCode, string? invCode = null);
+    Task AdjustInventoryBalanceAsync(string invCode, string partCode, double deltaQty, string actor);
+    void RecordInventoryTx(string invCode, string partCode, double qtyDelta, string functionName, string refType, string refCode, string remark, string actor, string? createDTimeSv = null);
 
     Task<(List<string> RawLines, List<SerialNoPartBoxCanRow> Rows)> ParseAndValidatePartBoxCanAsync(string? rawText, string? userBox);
     Task<(bool Ok, string Message, string? InDocNo, List<InvInventoryBalanceSerial> Saved)> SaveSerialNoPartBoxCanAsync(List<SerialNoPartBoxCanRow> rows, string userBox, string actor);
@@ -20,12 +24,25 @@ public interface IInventoryReportAndSerialService
     Task<CanBoxReplaceCalcVm> ParseAndValidateCanBoxReplaceAsync(string? rawText, bool isSenVoi);
     Task<(bool Ok, string Message, List<InvCanBoxReplaceLog> Logs)> SaveCanBoxReplaceAsync(CanBoxReplaceCalcVm vm, string actor);
 
+    // Wave 2 — 4 màn hình quét ghép/xuất/điều chuyển Inv_InventoryBalanceSerial
+    Task<(List<string> RawLines, List<BoxNoCanNoRow> Rows)> ParseAndValidateBoxNoCanNoAsync(string? rawText);
+    Task<(bool Ok, string Message, string? ErrorCode, List<InvInventoryBalanceSerial> Updated)> SaveBoxNoCanNoAsync(List<BoxNoCanNoRow> rows, string userCan, string userKcs, string actor);
+
+    Task<(List<string> RawLines, List<OutInvRow> Rows)> ParseAndValidateOutInvAsync(string? rawText, bool allowBox);
+    Task<(bool Ok, string Message, string? ErrorCode, string? OutDocNo, List<InvInventoryBalanceSerial> Updated)> SaveOutInvAsync(List<OutInvSerialDtlRow> details, string actor);
+
+    Task<(List<string> RawLines, List<OutInvRow> Rows)> ParseAndValidateOutInvMoveAsync(string? rawText);
+    Task<(bool Ok, string Message, string? ErrorCode, string? OutDocNo, string? InDocNo, List<InvInventoryBalanceSerial> Updated)> SaveOutInvMoveAsync(List<OutInvSerialDtlRow> details, string actor);
+
     string BuildCsv<T>(IEnumerable<T> items, (string Header, Func<T, object?> Getter)[] columns);
 }
 
 public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReportAndSerialService
 {
+    private static int _docSeq;
     private static string U(string? s) => (s ?? "").Trim().ToUpperInvariant();
+    private static string NextDocNo(string prefix)
+        => $"{prefix}{DateTime.Now:yyMMddHHmmssfff}{System.Threading.Interlocked.Increment(ref _docSeq) % 1000:000}";
 
     public Task<List<MstPart>> GetActivePartsAsync() =>
         db.MstParts.Where(p => p.FlagActive == InvConst.Flag.Active)
@@ -35,23 +52,151 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         db.MstAgents.Where(a => a.FlagActive == InvConst.Flag.Active)
             .OrderBy(a => a.AgentCode).ToListAsync();
 
+    public Task<List<MstInventory>> GetActiveInventoriesAsync() =>
+        db.MstInventories.Where(i => i.FlagActive == InvConst.Flag.Active)
+            .OrderBy(i => i.InvCode).ToListAsync();
+
+    public async Task AdjustInventoryBalanceAsync(string invCode, string partCode, double deltaQty, string actor)
+    {
+        var inv = string.IsNullOrWhiteSpace(invCode) ? InvConst.DefaultInvCode : invCode.Trim().ToUpperInvariant();
+        var part = (partCode ?? "").Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(part) || Math.Abs(deltaQty) < 0.0001) return;
+
+        var now = DateTime.Now;
+        var nowStr = now.ToString("yyyy-MM-dd HH:mm:ss");
+        var who = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim();
+
+        var bal = await db.InvBalances.FirstOrDefaultAsync(x =>
+            x.InvCode.ToUpper() == inv && x.PartCode.ToUpper() == part);
+
+        if (bal == null)
+        {
+            var qty = Math.Max(0, deltaQty);
+            db.InvBalances.Add(new InvInventoryBalance
+            {
+                InvCode = inv,
+                PartCode = part,
+                QtyTotalOK = qty,
+                QtyAvailOK = qty,
+                QtyPlanTotal = qty,
+                QtyPlanAvail = qty,
+                LogLUDTime = nowStr,
+                LogLUBy = who,
+                CreateBy = who,
+                UpdateBy = who,
+                CreateDTime = now,
+                UpdateDTime = now
+            });
+        }
+        else
+        {
+            bal.QtyTotalOK = Math.Max(0, bal.QtyTotalOK + deltaQty);
+            bal.QtyAvailOK = Math.Max(0, bal.QtyAvailOK + deltaQty);
+            bal.QtyPlanTotal = Math.Max(0, bal.QtyPlanTotal + deltaQty);
+            bal.QtyPlanAvail = Math.Max(0, bal.QtyPlanAvail + deltaQty);
+            bal.LogLUDTime = nowStr;
+            bal.LogLUBy = who;
+            bal.UpdateBy = who;
+            bal.UpdateDTime = now;
+        }
+    }
+
+    public void RecordInventoryTx(
+        string invCode, string partCode, double qtyDelta, string functionName,
+        string refType, string refCode, string remark, string actor, string? createDTimeSv = null)
+    {
+        if (Math.Abs(qtyDelta) < 0.0001) return;
+        var now = DateTime.Now;
+        var nowStr = string.IsNullOrWhiteSpace(createDTimeSv) ? now.ToString("yyyy-MM-dd HH:mm:ss") : createDTimeSv.Trim();
+        var who = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim();
+        db.InvTransactions.Add(new InvInventoryTransaction
+        {
+            AutoId = NextDocNo("TX"),
+            InvCode = string.IsNullOrWhiteSpace(invCode) ? InvConst.DefaultInvCode : invCode.Trim().ToUpperInvariant(),
+            PartCode = (partCode ?? "").Trim().ToUpperInvariant(),
+            QtyChTotalOK = qtyDelta,
+            QtyPlanChTotal = qtyDelta,
+            Remark = remark,
+            CreateDTimeSv = nowStr,
+            CreateBySv = who,
+            FunctionName = functionName,
+            RefType = refType,
+            RefCode00 = refCode,
+            LogLUDTime = nowStr,
+            LogLUBy = who,
+            CreateBy = who,
+            UpdateBy = who,
+            CreateDTime = now,
+            UpdateDTime = now
+        });
+    }
+
+    // =========================================================================
+    // WAVE 2 — MÀN 5: Báo cáo tồn kho hiện tại (RptInvBalanceSerial.cshtml)
+    // Nguồn canonical: ReportsController.cs:263-380 (Inv_InventoryBalance INNER JOIN Mst_Part)
+    // =========================================================================
+    public async Task<List<RptInvBalanceSerialRow>> GetRptInvBalanceSerialAsync(string? partCode, string? invCode = null)
+    {
+        var q = db.InvBalances.AsNoTracking().AsQueryable();
+        var partUpper = U(partCode);
+        var invUpper = U(invCode);
+        if (!string.IsNullOrEmpty(partUpper))
+            q = q.Where(x => x.PartCode.ToUpper() == partUpper);
+        if (!string.IsNullOrEmpty(invUpper))
+            q = q.Where(x => x.InvCode.ToUpper() == invUpper);
+
+        var balances = await q.OrderByDescending(x => x.CreateDTime).ThenBy(x => x.InvCode).ThenBy(x => x.PartCode).ToListAsync();
+        var parts = (await db.MstParts.AsNoTracking().ToListAsync())
+            .GroupBy(p => U(p.PartCode)).ToDictionary(g => g.Key, g => g.First());
+        var invs = (await db.MstInventories.AsNoTracking().ToListAsync())
+            .GroupBy(i => U(i.InvCode)).ToDictionary(g => g.Key, g => g.First());
+
+        var rows = new List<RptInvBalanceSerialRow>();
+        foreach (var b in balances)
+        {
+            // INNER JOIN Mst_Part theo canonical SearchInput
+            if (!parts.TryGetValue(U(b.PartCode), out var mp)) continue;
+            invs.TryGetValue(U(b.InvCode), out var mi);
+            rows.Add(new RptInvBalanceSerialRow
+            {
+                InvCode = b.InvCode,
+                InvName = mi?.InvName ?? b.InvCode,
+                PartCode = mp.PartCode,
+                PartName = mp.PartName,
+                PartType = mp.PartType,
+                QtyTotalOK = b.QtyTotalOK,
+                QtyBlockOK = b.QtyBlockOK,
+                QtyAvailOK = b.QtyAvailOK,
+                QtyTotalNG = b.QtyTotalNG,
+                QtyBlockNG = b.QtyBlockNG,
+                QtyAvailNG = b.QtyAvailNG,
+                QtyPlanTotal = b.QtyPlanTotal,
+                QtyPlanBlock = b.QtyPlanBlock,
+                QtyPlanAvail = b.QtyPlanAvail,
+                CreateDTime = b.CreateDTime,
+                UpdateDTime = b.UpdateDTime
+            });
+        }
+        return rows;
+    }
+
     // =========================================================================
     // MÀN 1: Báo cáo xuất kho (RptInvFInventoryOutFGSum.cshtml)
+    // Nguồn canonical: InvFInventoryOutFGProvider.cs:2092-2155 (INNER JOIN MstPart & MstAgent, exact match)
     // =========================================================================
     public async Task<List<RptInvFInventoryOutFGSumRow>> GetRptInvFInventoryOutFGSumAsync(
         string? partCode, string? agentCode, string? fromDate, string? toDate)
     {
         var fromCur = string.IsNullOrWhiteSpace(fromDate) ? "1900-01-01 00:00:00" : $"{fromDate.Trim()} 00:00:00";
         var toCur = string.IsNullOrWhiteSpace(toDate) ? "2100-01-01 23:59:59" : $"{toDate.Trim()} 23:59:59";
-        var partFilter = (partCode ?? "").Trim();
-        var agentFilter = (agentCode ?? "").Trim();
+        var partUpper = U(partCode);
+        var agentUpper = U(agentCode);
 
-        var outDocsQuery = db.InvOutFGs.AsNoTracking()
+        var outDocs = await db.InvOutFGs.AsNoTracking()
             .Where(o => o.IF_InvOutFGStatus == InvConst.DocStatus.Approve
                      && string.Compare(o.CreateDTimeSv, fromCur) >= 0
-                     && string.Compare(o.CreateDTimeSv, toCur) <= 0);
-
-        var outDocs = await outDocsQuery.ToListAsync();
+                     && string.Compare(o.CreateDTimeSv, toCur) <= 0)
+            .ToListAsync();
         if (outDocs.Count == 0) return [];
 
         var docMap = outDocs.ToDictionary(d => U(d.IF_InvOutFGNo), d => d);
@@ -59,17 +204,17 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
         var dtlQuery = db.InvOutFGDtls.AsNoTracking()
             .Where(d => docNos.Contains(d.IF_InvOutFGNo));
-        if (!string.IsNullOrEmpty(partFilter))
-            dtlQuery = dtlQuery.Where(d => EF.Functions.Like(d.PartCode, partFilter));
+        if (!string.IsNullOrEmpty(partUpper))
+            dtlQuery = dtlQuery.Where(d => d.PartCode.ToUpper() == partUpper);
         var dtls = await dtlQuery.ToListAsync();
         if (dtls.Count == 0) return [];
 
         var serialQuery = db.InvBalanceSerials.AsNoTracking()
             .Where(s => s.IF_InvOutFGNo != null && docNos.Contains(s.IF_InvOutFGNo));
-        if (!string.IsNullOrEmpty(partFilter))
-            serialQuery = serialQuery.Where(s => EF.Functions.Like(s.PartCode, partFilter));
-        if (!string.IsNullOrEmpty(agentFilter))
-            serialQuery = serialQuery.Where(s => s.AgentCode != null && EF.Functions.Like(s.AgentCode, agentFilter));
+        if (!string.IsNullOrEmpty(partUpper))
+            serialQuery = serialQuery.Where(s => s.PartCode.ToUpper() == partUpper);
+        if (!string.IsNullOrEmpty(agentUpper))
+            serialQuery = serialQuery.Where(s => s.AgentCode != null && s.AgentCode.ToUpper() == agentUpper);
         var serials = await serialQuery.ToListAsync();
 
         var parts = (await db.MstParts.AsNoTracking().ToListAsync())
@@ -79,48 +224,53 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
         var dtlKeys = dtls.Select(d => (Doc: U(d.IF_InvOutFGNo), Part: U(d.PartCode))).ToHashSet();
 
-        // Đúng truy vấn canonical: COUNT(SerialNo_Actual) nhóm theo (InvCode, DLCode, PartCode, AgentCode)
-        var rows = serials
+        // Đúng truy vấn canonical (InvFInventoryOutFGProvider.cs:2147-2150):
+        // INNER JOIN MstPart & MstAgent + COUNT(SerialNo_Actual) nhóm theo (InvCode, DLCode, PartCode, AgentCode)
+        var rows = new List<RptInvFInventoryOutFGSumRow>();
+        var grouped = serials
             .Where(s => !string.IsNullOrWhiteSpace(s.IF_InvOutFGNo)
                      && docMap.ContainsKey(U(s.IF_InvOutFGNo))
-                     && dtlKeys.Contains((U(s.IF_InvOutFGNo), U(s.PartCode))))
+                     && dtlKeys.Contains((U(s.IF_InvOutFGNo), U(s.PartCode)))
+                     && parts.ContainsKey(U(s.PartCode))
+                     && !string.IsNullOrWhiteSpace(s.AgentCode)
+                     && agents.ContainsKey(U(s.AgentCode)))
             .GroupBy(s =>
             {
                 var doc = docMap[U(s.IF_InvOutFGNo)];
                 return (InvCode: doc.InvCode, DLCode: doc.DLCode, PartCode: U(s.PartCode), AgentCode: U(s.AgentCode));
-            })
-            .Select(g =>
-            {
-                parts.TryGetValue(g.Key.PartCode, out var mp);
-                agents.TryGetValue(g.Key.AgentCode, out var ma);
-                return new RptInvFInventoryOutFGSumRow
-                {
-                    InvCode = g.Key.InvCode,
-                    DLCode = g.Key.DLCode,
-                    PartCode = mp?.PartCode ?? g.Key.PartCode,
-                    PartName = mp?.PartName ?? g.Key.PartCode,
-                    AgentCode = ma?.AgentCode ?? g.Key.AgentCode,
-                    AgentName = ma?.AgentName ?? g.Key.AgentCode,
-                    TotalQtyOut = g.Count(),
-                    CreateDTimeSvFrom = fromDate,
-                    CreateDTimeSvTo = toDate
-                };
-            })
-            .OrderBy(r => r.InvCode).ThenBy(r => r.PartCode).ThenBy(r => r.AgentCode)
-            .ToList();
+            });
 
-        return rows;
+        foreach (var g in grouped)
+        {
+            var mp = parts[g.Key.PartCode];
+            var ma = agents[g.Key.AgentCode];
+            rows.Add(new RptInvFInventoryOutFGSumRow
+            {
+                InvCode = g.Key.InvCode,
+                DLCode = g.Key.DLCode,
+                PartCode = mp.PartCode,
+                PartName = mp.PartName,
+                AgentCode = ma.AgentCode,
+                AgentName = ma.AgentName,
+                TotalQtyOut = g.Count(),
+                CreateDTimeSvFrom = fromDate,
+                CreateDTimeSvTo = toDate
+            });
+        }
+
+        return rows.OrderBy(r => r.InvCode).ThenBy(r => r.PartCode).ThenBy(r => r.AgentCode).ToList();
     }
 
     // =========================================================================
     // MÀN 3: Báo cáo nhập kho (RptInvFInventoryInFGSum.cshtml)
+    // Nguồn canonical: InvFInventoryInFGProvider.cs:774-775 (INNER JOIN MstPart, exact match)
     // =========================================================================
     public async Task<List<RptInvFInventoryInFGSumRow>> GetRptInvFInventoryInFGSumAsync(
         string? partCode, string? fromDate, string? toDate)
     {
         var fromCur = string.IsNullOrWhiteSpace(fromDate) ? "1900-01-01 00:00:00" : $"{fromDate.Trim()} 00:00:00";
         var toCur = string.IsNullOrWhiteSpace(toDate) ? "2100-01-01 23:59:59" : $"{toDate.Trim()} 23:59:59";
-        var partFilter = (partCode ?? "").Trim();
+        var partUpper = U(partCode);
 
         var inDocs = await db.InvInFGs.AsNoTracking()
             .Where(i => i.IF_InvInFGStatus == InvConst.DocStatus.Approve
@@ -134,15 +284,16 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
         var dtlQuery = db.InvInFGDtls.AsNoTracking()
             .Where(d => docNos.Contains(d.IF_InvInFGNo));
-        if (!string.IsNullOrEmpty(partFilter))
-            dtlQuery = dtlQuery.Where(d => EF.Functions.Like(d.PartCode, partFilter));
+        if (!string.IsNullOrEmpty(partUpper))
+            dtlQuery = dtlQuery.Where(d => d.PartCode.ToUpper() == partUpper);
         var dtls = await dtlQuery.ToListAsync();
 
         var parts = (await db.MstParts.AsNoTracking().ToListAsync())
             .GroupBy(p => U(p.PartCode)).ToDictionary(g => g.Key, g => g.First());
 
+        // INNER JOIN MstPart theo InvFInventoryInFGProvider.cs:774-775
         var rows = dtls
-            .Where(d => docMap.ContainsKey(U(d.IF_InvInFGNo)))
+            .Where(d => docMap.ContainsKey(U(d.IF_InvInFGNo)) && parts.ContainsKey(U(d.PartCode)))
             .GroupBy(d =>
             {
                 var doc = docMap[U(d.IF_InvInFGNo)];
@@ -150,13 +301,13 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             })
             .Select(g =>
             {
-                parts.TryGetValue(g.Key.PartCode, out var mp);
+                var mp = parts[g.Key.PartCode];
                 return new RptInvFInventoryInFGSumRow
                 {
                     InvCode = g.Key.InvCode,
                     DLCode = g.Key.DLCode,
-                    PartCode = mp?.PartCode ?? g.Key.PartCode,
-                    PartName = mp?.PartName ?? g.Key.PartCode,
+                    PartCode = mp.PartCode,
+                    PartName = mp.PartName,
                     TotalQtyIn = g.Sum(x => x.Qty),
                     CreateDTimeSvFrom = fromDate,
                     CreateDTimeSvTo = toDate
@@ -170,11 +321,13 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
     // =========================================================================
     // MÀN 2: Báo cáo xuất - nhập - tồn theo tháng (RptInvInventoryBalanceMonth.cshtml)
-    // Nguồn canonical: InvInventoryBalanceMonthProvider.cs:296-518
-    // - TotalQtyInvBegin: QtyInvEnd của tháng (fmonth - 1) trong Inv_InventoryBalanceMonthDtl (fallback QtyInvBegin của fmonth)
-    // - TotalQtyIn / TotalQtyOut: phát sinh từ Inv_InventoryBalanceMonthDtl + phiếu duyệt InvF_InventoryInFG/OutFG trong kỳ
+    // Nguồn canonical: InvInventoryBalanceMonthProvider.cs:359-518
+    // - TotalQtyInvBegin: CHỈ lấy QtyInvEnd của tháng (fmonth - 1) trong Inv_InventoryBalanceMonthDtl (không có -> 0.0)
+    // - TotalQtyIn:  SUM(QtyPlanChTotal) từ Inv_InventoryTransaction với QtyPlanChTotal > 0 trong [dtimeFrom..dtimeTo]
+    // - TotalQtyOut: ABS(SUM(QtyPlanChTotal)) từ Inv_InventoryTransaction với QtyPlanChTotal < 0 trong [dtimeFrom..dtimeTo]
     // - TotalQtyInvEnd = TotalQtyInvBegin + TotalQtyIn - TotalQtyOut (dòng 499)
-    // - Loại bỏ dòng cả 3 số liệu = 0 (dòng 515-517)
+    // - INNER JOIN Inv_InventoryBalance, Mst_Part, Mst_Inventory (dòng 500-513)
+    // - Loại bỏ dòng cả 3 số liệu Begin/In/Out đều = 0 (dòng 515-517)
     // =========================================================================
     public async Task<List<RptInventoryBalanceMonthRow>> GetRptInvInventoryBalanceMonthAsync(string? fmonth, string? tmonth)
     {
@@ -191,92 +344,61 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         var dtimeFrom = dtFrom.ToString("yyyy-MM-dd") + " 00:00:00";
         var dtimeTo = dtTo.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd") + " 23:59:59";
 
-        var allMonthDtls = await db.InvBalanceMonthDtls.AsNoTracking()
-            .Where(m => (string.Compare(m.InvBalMonth, fromMonthKey) >= 0 && string.Compare(m.InvBalMonth, toMonthKey) <= 0)
-                     || m.InvBalMonth == prevMonthKey)
-            .ToListAsync();
-
-        var inRangeMonth = allMonthDtls
-            .Where(m => string.Compare(m.InvBalMonth, fromMonthKey) >= 0 && string.Compare(m.InvBalMonth, toMonthKey) <= 0)
-            .ToList();
-        var prevRows = allMonthDtls
+        // #tbl_Inv_InventoryBalanceMonthDtl_TotalBegin: CHỈ lấy QtyInvEnd của tháng (fmonth - 1)
+        var prevRows = (await db.InvBalanceMonthDtls.AsNoTracking()
             .Where(m => m.InvBalMonth == prevMonthKey)
+            .ToListAsync())
             .GroupBy(m => (Inv: U(m.InvCode), Part: U(m.PartCode)))
             .ToDictionary(g => g.Key, g => g.Sum(x => x.QtyInvEnd));
 
-        // Phát sinh nhập/xuất LIVE từ phiếu đã duyệt trong khoảng [dtimeFrom..dtimeTo]
-        var liveInDocs = await db.InvInFGs.AsNoTracking()
-            .Where(d => d.IF_InvInFGStatus == InvConst.DocStatus.Approve
-                     && string.Compare(d.CreateDTimeSv, dtimeFrom) >= 0
-                     && string.Compare(d.CreateDTimeSv, dtimeTo) <= 0)
+        // #tbl_Inv_InventoryTransaction_PSIN & #tbl_InvF_InventoryOutFGDtl_PSOUT: phát sinh từ Inv_InventoryTransaction
+        var txs = await db.InvTransactions.AsNoTracking()
+            .Where(t => string.Compare(t.CreateDTimeSv, dtimeFrom) >= 0
+                     && string.Compare(t.CreateDTimeSv, dtimeTo) <= 0)
             .ToListAsync();
-        var liveInMap = liveInDocs.ToDictionary(d => U(d.IF_InvInFGNo), d => d);
-        var liveInNos = liveInDocs.Select(d => d.IF_InvInFGNo).ToList();
-        var liveInDtls = liveInNos.Count == 0
-            ? []
-            : await db.InvInFGDtls.AsNoTracking().Where(d => liveInNos.Contains(d.IF_InvInFGNo)).ToListAsync();
-        var liveInByKey = liveInDtls
-            .Where(d => liveInMap.ContainsKey(U(d.IF_InvInFGNo)))
-            .GroupBy(d => (Inv: U(liveInMap[U(d.IF_InvInFGNo)].InvCode), Part: U(d.PartCode)))
-            .ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
 
-        var liveOutDocs = await db.InvOutFGs.AsNoTracking()
-            .Where(d => d.IF_InvOutFGStatus == InvConst.DocStatus.Approve
-                     && string.Compare(d.CreateDTimeSv, dtimeFrom) >= 0
-                     && string.Compare(d.CreateDTimeSv, dtimeTo) <= 0)
-            .ToListAsync();
-        var liveOutMap = liveOutDocs.ToDictionary(d => U(d.IF_InvOutFGNo), d => d);
-        var liveOutNos = liveOutDocs.Select(d => d.IF_InvOutFGNo).ToList();
-        var liveOutDtls = liveOutNos.Count == 0
-            ? []
-            : await db.InvOutFGDtls.AsNoTracking().Where(d => liveOutNos.Contains(d.IF_InvOutFGNo)).ToListAsync();
-        var liveOutByKey = liveOutDtls
-            .Where(d => liveOutMap.ContainsKey(U(d.IF_InvOutFGNo)))
-            .GroupBy(d => (Inv: U(liveOutMap[U(d.IF_InvOutFGNo)].InvCode), Part: U(d.PartCode)))
-            .ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
+        var txInByKey = txs
+            .Where(t => t.QtyPlanChTotal > 0)
+            .GroupBy(t => (Inv: U(t.InvCode), Part: U(t.PartCode)))
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.QtyPlanChTotal));
 
-        var monthInByKey = inRangeMonth
-            .GroupBy(m => (Inv: U(m.InvCode), Part: U(m.PartCode)))
-            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.InvBalMonth).ToList());
+        var txOutByKey = txs
+            .Where(t => t.QtyPlanChTotal < 0)
+            .GroupBy(t => (Inv: U(t.InvCode), Part: U(t.PartCode)))
+            .ToDictionary(g => g.Key, g => Math.Abs(g.Sum(x => x.QtyPlanChTotal)));
 
-        var allKeys = new HashSet<(string Inv, string Part)>();
-        foreach (var k in prevRows.Keys) allKeys.Add(k);
-        foreach (var k in monthInByKey.Keys) allKeys.Add(k);
-        foreach (var k in liveInByKey.Keys) allKeys.Add(k);
-        foreach (var k in liveOutByKey.Keys) allKeys.Add(k);
-
+        // INNER JOIN Inv_InventoryBalance, Mst_Part, Mst_Inventory theo canonical dòng 500-513
+        var balances = await db.InvBalances.AsNoTracking().ToListAsync();
         var parts = (await db.MstParts.AsNoTracking().ToListAsync())
             .GroupBy(p => U(p.PartCode)).ToDictionary(g => g.Key, g => g.First());
+        var invs = (await db.MstInventories.AsNoTracking().ToListAsync())
+            .GroupBy(i => U(i.InvCode)).ToDictionary(g => g.Key, g => g.First());
 
         var rows = new List<RptInventoryBalanceMonthRow>();
-        foreach (var key in allKeys)
+        foreach (var bal in balances)
         {
-            monthInByKey.TryGetValue(key, out var mList);
-            var beginQty = prevRows.TryGetValue(key, out var prevEnd)
-                ? prevEnd
-                : (mList != null && mList.Count > 0 ? mList[0].QtyInvBegin : 0.0);
+            var invKey = U(bal.InvCode);
+            var partKey = U(bal.PartCode);
+            if (!parts.TryGetValue(partKey, out var mp)) continue;
+            if (!invs.ContainsKey(invKey)) continue;
 
-            var closedIn = mList?.Sum(x => x.QtyIn) ?? 0.0;
-            var closedOut = mList?.Sum(x => x.QtyOut) ?? 0.0;
-            var liveIn = liveInByKey.TryGetValue(key, out var li) ? li : 0.0;
-            var liveOut = liveOutByKey.TryGetValue(key, out var lo) ? lo : 0.0;
-
-            var inQty = closedIn + liveIn;
-            var outQty = Math.Abs(closedOut + liveOut);
+            var key = (Inv: invKey, Part: partKey);
+            var beginQty = prevRows.TryGetValue(key, out var prevEnd) ? prevEnd : 0.0;
+            var inQty = txInByKey.TryGetValue(key, out var ti) ? ti : 0.0;
+            var outQty = txOutByKey.TryGetValue(key, out var to) ? to : 0.0;
             var endQty = beginQty + inQty - outQty;
 
             // Điều kiện lọc canonical (InvInventoryBalanceMonthProvider.cs:515-517)
             if (Math.Abs(beginQty) < 0.0001 && Math.Abs(inQty) < 0.0001 && Math.Abs(outQty) < 0.0001)
                 continue;
 
-            parts.TryGetValue(key.Part, out var mp);
             rows.Add(new RptInventoryBalanceMonthRow
             {
-                InvCode = mList?.FirstOrDefault()?.InvCode ?? key.Inv,
-                PartCode = mp?.PartCode ?? key.Part,
-                PartName = mp?.PartName ?? key.Part,
-                PartType = mp?.PartType ?? "",
-                PartTypeName = mp?.PartTypeName ?? "",
+                InvCode = bal.InvCode,
+                PartCode = mp.PartCode,
+                PartName = mp.PartName,
+                PartType = mp.PartType,
+                PartTypeName = mp.PartTypeName,
                 TotalQtyInvBegin = beginQty,
                 TotalQtyIn = inQty,
                 TotalQtyOut = outQty,
@@ -322,11 +444,13 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
         var caskPrefixes = InvConst.PrefixCask.Split('|', StringSplitOptions.RemoveEmptyEntries);
         var rows = new List<SerialNoPartBoxCanRow>();
+        var seenParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenSerials = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenBoxes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenCans = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         string curPart = "";
+        bool curPartDup = false;
         string curSerial = "";
         var pendingForCan = new List<SerialNoPartBoxCanRow>();
         int idx = 0;
@@ -353,6 +477,8 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                     pendingForCan.Clear();
                 }
                 curPart = line.ToUpperInvariant();
+                // Kiểm tra trùng PartCode trong lô quét theo Controller.cs:7052-7073
+                curPartDup = !seenParts.Add(curPart);
             }
             else if (isSerial)
             {
@@ -387,7 +513,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                     InputStatus = "1",
                     Status = "1"
                 };
-                if (!seenSerials.Add(curSerial) || !seenBoxes.Add(line))
+                if (curPartDup || !seenSerials.Add(curSerial) || !seenBoxes.Add(line))
                     MarkErr(row, InvConst.ErrMapCode.TrungMa, ErrName);
 
                 rows.Add(row);
@@ -423,7 +549,8 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         foreach (var p in pendingForCan)
             MarkErr(p, InvConst.ErrMapCode.QuetThieu, ErrName);
 
-        // Kiểm tra CSDL (đúng thứ tự ưu tiên lỗi canonical: Sản phẩm -> Thùng -> Hộp -> Serial kho sinh số -> Serial đã tồn tại)
+        // Kiểm tra CSDL đúng thứ tự ưu tiên canonical (InvInvBalSerialMapSerialPartBoxCanProvider.cs:697-705):
+        // 1. THUDACO -> 2. BOXDACO -> 3. SERIDACO -> 4. SERIKHONGCO -> 5. SPKHONGCO
         var validParts = (await db.MstParts.AsNoTracking().Where(p => p.FlagActive == InvConst.Flag.Active).Select(p => p.PartCode).ToListAsync())
             .Select(U).ToHashSet();
         var secretSet = (await db.InvSecrets.AsNoTracking().Select(s => s.SerialNo_Actual).ToListAsync())
@@ -435,16 +562,16 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
         foreach (var r in rows.Where(x => x.InputStatus == "1"))
         {
-            if (!validParts.Contains(U(r.PartCode)))
-                MarkErr(r, InvConst.ErrMapCode.SpKhongCo, ErrName);
-            else if (existCanSet.Contains(U(r.CanNo)))
+            if (existCanSet.Contains(U(r.CanNo)))
                 MarkErr(r, InvConst.ErrMapCode.ThuDaCo, ErrName);
             else if (existBoxSet.Contains(U(r.BoxNo)))
                 MarkErr(r, InvConst.ErrMapCode.BoxDaCo, ErrName);
-            else if (!secretSet.Contains(U(r.SerialNo_Actual)))
-                MarkErr(r, InvConst.ErrMapCode.SeriKhongCo, ErrName);
             else if (existSerialSet.Contains(U(r.SerialNo_Actual)))
                 MarkErr(r, InvConst.ErrMapCode.SeriDaCo, ErrName);
+            else if (!secretSet.Contains(U(r.SerialNo_Actual)))
+                MarkErr(r, InvConst.ErrMapCode.SeriKhongCo, ErrName);
+            else if (!validParts.Contains(U(r.PartCode)))
+                MarkErr(r, InvConst.ErrMapCode.SpKhongCo, ErrName);
         }
 
         return (rawLines, rows);
@@ -483,28 +610,39 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         var now = DateTime.Now;
         var nowStr = now.ToString("yyyy-MM-dd HH:mm:ss");
         var today = now.ToString("yyyy-MM-dd");
-        var inDocNo = $"IN{now:yyMMddHHmmss}";
+        var inDocNo = NextDocNo("IN");
 
         var parts = (await db.MstParts.AsNoTracking().Where(p => p.FlagActive == InvConst.Flag.Active).ToListAsync())
             .GroupBy(p => U(p.PartCode)).ToDictionary(g => g.Key, g => g.First());
         var secrets = (await db.InvSecrets.AsNoTracking().ToListAsync())
             .GroupBy(s => U(s.SerialNo_Actual)).ToDictionary(g => g.Key, g => g.First());
-        var existingSerials = (await db.InvBalanceSerials.AsNoTracking().Select(x => x.SerialNo_Actual).ToListAsync())
-            .Select(U).ToHashSet();
+        var existingRows = await db.InvBalanceSerials.AsNoTracking()
+            .Select(x => new { x.SerialNo_Actual, x.BoxNo, x.CanNo }).ToListAsync();
+        var existingSerials = existingRows.Select(x => U(x.SerialNo_Actual)).ToHashSet();
+        var existingBoxes = existingRows.Where(x => !string.IsNullOrWhiteSpace(x.BoxNo)).Select(x => U(x.BoxNo)).ToHashSet();
+        var existingCans = existingRows.Where(x => !string.IsNullOrWhiteSpace(x.CanNo)).Select(x => U(x.CanNo)).ToHashSet();
 
         var saved = new List<InvInventoryBalanceSerial>();
         var who = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim();
+        var batchBoxes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var r in validRows)
         {
             var partKey = U(r.PartCode);
             var serialKey = U(r.SerialNo_Actual);
-            if (!parts.TryGetValue(partKey, out var mp))
-                return (false, $"Mã sản phẩm '{r.PartCode}' không tồn tại trong Mst_Part ({InvConst.ErrMapCode.SpKhongCo}).", null, []);
-            if (!secrets.TryGetValue(serialKey, out var sec))
-                return (false, $"Serial '{r.SerialNo_Actual}' không có trong kho sinh số ({InvConst.ErrMapCode.SeriKhongCo}).", null, []);
+            var boxKey = U(r.BoxNo);
+            var canKey = U(r.CanNo);
+            // Đúng thứ tự kiểm tra DB canonical: THUDACO -> BOXDACO -> SERIDACO -> SERIKHONGCO -> SPKHONGCO
+            if (existingCans.Contains(canKey))
+                return (false, $"Mã thùng '{r.CanNo}' đã tồn tại trong kho ({InvConst.ErrMapCode.ThuDaCo}).", null, []);
+            if (existingBoxes.Contains(boxKey) || !batchBoxes.Add(boxKey))
+                return (false, $"Mã hộp '{r.BoxNo}' đã tồn tại trong kho ({InvConst.ErrMapCode.BoxDaCo}).", null, []);
             if (existingSerials.Contains(serialKey))
                 return (false, $"Serial '{r.SerialNo_Actual}' đã tồn tại trong tồn kho ({InvConst.ErrMapCode.SeriDaCo}).", null, []);
+            if (!secrets.TryGetValue(serialKey, out var sec))
+                return (false, $"Serial '{r.SerialNo_Actual}' không có trong kho sinh số ({InvConst.ErrMapCode.SeriKhongCo}).", null, []);
+            if (!parts.TryGetValue(partKey, out var mp))
+                return (false, $"Mã sản phẩm '{r.PartCode}' không tồn tại trong Mst_Part ({InvConst.ErrMapCode.SpKhongCo}).", null, []);
 
             var invCode = string.IsNullOrWhiteSpace(r.InvCode) ? InvConst.DefaultInvCode : r.InvCode.Trim().ToUpperInvariant();
             var entity = new InvInventoryBalanceSerial
@@ -558,13 +696,13 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             saved.Add(entity);
         }
 
-        // Tạo phiếu nhập kho thành phẩm tương ứng để báo cáo RptInvFInventoryInFGSum cập nhật ngay
+        // Tạo phiếu nhập kho thành phẩm tương ứng (FormInType = AUTO theo InvInventoryBalanceSerialManager.cs:6252)
         var firstInv = saved[0].InvCode;
         var firstPm = saved[0].PMType;
         db.InvInFGs.Add(new InvFInventoryInFG
         {
             IF_InvInFGNo = inDocNo,
-            FormInType = InvConst.FormInType.Manual,
+            FormInType = InvConst.FormInType.Auto,
             InvInType = "FG",
             DLCode = InvConst.DefaultDlCode,
             InvCode = firstInv,
@@ -585,11 +723,12 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
         foreach (var grp in saved.GroupBy(x => x.PartCode))
         {
+            var cnt = grp.Count();
             db.InvInFGDtls.Add(new InvFInventoryInFGDtl
             {
                 IF_InvInFGNo = inDocNo,
                 PartCode = grp.Key,
-                Qty = grp.Count(),
+                Qty = cnt,
                 ProductionDate = today,
                 IF_InvInFGStatusDtl = InvConst.DocStatus.Approve,
                 LogLUDTime = nowStr,
@@ -597,6 +736,8 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                 CreateBy = who,
                 UpdateBy = who
             });
+            await AdjustInventoryBalanceAsync(firstInv, grp.Key, cnt, who);
+            RecordInventoryTx(firstInv, grp.Key, cnt, "InvInventoryBalanceSerial_CreateMultiMapSerialPartBoxCan", "INVF_INVENTORYINFG", inDocNo, $"Ghép Serial-SP-Hộp-Thùng ({cnt} tem)", who, nowStr);
         }
 
         await db.SaveChangesAsync();
@@ -634,9 +775,11 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         var existingCanSet = (await db.InvBalanceSerials.AsNoTracking()
             .Where(s => s.CanNo != null && s.CanNo != "")
             .Select(s => s.CanNo!).Distinct().ToListAsync()).Select(U).ToHashSet();
-        var existingBoxSet = (await db.InvBalanceSerials.AsNoTracking()
+        var boxRows = await db.InvBalanceSerials.AsNoTracking()
             .Where(s => s.BoxNo != null && s.BoxNo != "")
-            .Select(s => s.BoxNo!).Distinct().ToListAsync()).Select(U).ToHashSet();
+            .Select(s => new { BoxNo = s.BoxNo!, s.FlagSales }).ToListAsync();
+        var existingBoxSet = boxRows.Select(x => U(x.BoxNo)).ToHashSet();
+        var soldBoxSet = boxRows.Where(x => x.FlagSales == InvConst.Flag.Active).Select(x => U(x.BoxNo)).ToHashSet();
 
         bool isCanCur = true;
         bool isBoxCur = true;
@@ -703,17 +846,17 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             else if (isBox && isSenVoi)
             {
                 var dup = !seenBoxes.Add(line);
-                if (vm.LstInvInventoryCanCurrents.Count == 0)
+                // Nguồn canonical (Controller:5883-5950): chỉ cho phép quét Hộp khi !isCanCur (tức đã quét Thùng hiện tại, chưa quét Thùng thay thế)
+                if (vm.LstInvInventoryCanCurrents.Count == 0 || isCanCur)
                 {
-                    // Nguồn canonical (Controller:5816): chưa quét thùng đã quét hộp => QUETSAITHUTU
                     var errItem = new BoxReplaceItem
                     {
-                        Idx = idxBox++, BoxNo = line, BoxNo_Curr = line,
+                        Idx = idxBox++, BoxNo = line, BoxNo_Curr = isBoxCur ? line : lastBoxCurr,
                         InputStatus = "0", Status = "0",
                         ErrMapCode = InvConst.ErrMapCode.QuetSaiThuTu,
                         ErrMapName = ErrName(InvConst.ErrMapCode.QuetSaiThuTu)
                     };
-                    if (isBoxCur) { vm.LstInvInventoryBoxCurrents.Add(errItem); isBoxCur = false; }
+                    if (isBoxCur) { vm.LstInvInventoryBoxCurrents.Add(errItem); lastBoxCurr = line; isBoxCur = false; }
                     else { vm.LstInvInventoryBoxReplaces.Add(errItem); isBoxCur = true; }
                     vm.IsDataError = true;
                     continue;
@@ -732,6 +875,13 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                     {
                         item.InputStatus = "0"; item.Status = "0";
                         item.ErrMapCode = InvConst.ErrMapCode.BoxKhongCo; item.ErrMapName = ErrName(item.ErrMapCode);
+                        vm.IsDataError = true;
+                    }
+                    // Guard canonical (InvInventoryBoxCurrentProvider.cs:117-122,154,210): chặn hộp đã xuất bán (SERIDABAN)
+                    else if (soldBoxSet.Contains(U(line)))
+                    {
+                        item.InputStatus = "0"; item.Status = "0";
+                        item.ErrMapCode = InvConst.ErrMapCode.SeriDaBan; item.ErrMapName = ErrName(item.ErrMapCode);
                         vm.IsDataError = true;
                     }
                     vm.LstInvInventoryBoxCurrents.Add(item);
@@ -782,11 +932,21 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
     public async Task<(bool Ok, string Message, List<InvCanBoxReplaceLog> Logs)> SaveCanBoxReplaceAsync(CanBoxReplaceCalcVm vm, string actor)
     {
-        var canPairs = vm.LstInvInventoryCanReplaces
-            .Where(c => c.InputStatus == "1" && !string.IsNullOrWhiteSpace(c.CanNo_Curr) && !string.IsNullOrWhiteSpace(c.CanNo))
+        // Guard all-or-nothing canonical (InvInventoryBalanceSerialManager.cs:6952-6965,7104-7117):
+        // Bất kỳ dòng nào InputStatus="0" hoặc IsDataError=true => từ chối toàn bộ (InvalidInputStatus)
+        var hasInvalid = vm.IsDataError
+            || (vm.LstInvInventoryCanCurrents?.Any(x => x.InputStatus == "0") ?? false)
+            || (vm.LstInvInventoryCanReplaces?.Any(x => x.InputStatus == "0") ?? false)
+            || (vm.LstInvInventoryBoxCurrents?.Any(x => x.InputStatus == "0") ?? false)
+            || (vm.LstInvInventoryBoxReplaces?.Any(x => x.InputStatus == "0") ?? false);
+        if (hasInvalid)
+            return (false, "Dữ liệu quét có dòng lỗi (InputStatus = 0) — không được phép lưu (InvalidInputStatus).", []);
+
+        var canPairs = (vm.LstInvInventoryCanReplaces ?? [])
+            .Where(c => !string.IsNullOrWhiteSpace(c.CanNo_Curr) && !string.IsNullOrWhiteSpace(c.CanNo))
             .ToList();
-        var boxPairs = vm.LstInvInventoryBoxReplaces
-            .Where(b => b.InputStatus == "1" && !string.IsNullOrWhiteSpace(b.BoxNo_Curr) && !string.IsNullOrWhiteSpace(b.BoxNo))
+        var boxPairs = (vm.LstInvInventoryBoxReplaces ?? [])
+            .Where(b => !string.IsNullOrWhiteSpace(b.BoxNo_Curr) && !string.IsNullOrWhiteSpace(b.BoxNo))
             .ToList();
 
         if (canPairs.Count == 0 && boxPairs.Count == 0)
@@ -800,17 +960,17 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
         foreach (var pair in canPairs)
         {
-            var curr = pair.CanNo_Curr.Trim();
+            var currUpper = U(pair.CanNo_Curr);
             var next = pair.CanNo.Trim().ToUpperInvariant();
 
             var targets = await db.InvBalanceSerials
-                .Where(s => s.CanNo != null && EF.Functions.Like(s.CanNo, curr) && s.FlagCan == InvConst.Flag.Active)
+                .Where(s => s.CanNo != null && s.CanNo.ToUpper() == currUpper && s.FlagCan == InvConst.Flag.Active)
                 .ToListAsync();
             if (targets.Count == 0)
-                return (false, $"Mã thùng hiện tại '{curr}' không tồn tại hoặc chưa ghép thùng trong kho ({InvConst.ErrMapCode.ThuKhongCo}).", []);
+                return (false, $"Mã thùng hiện tại '{pair.CanNo_Curr}' không tồn tại hoặc chưa ghép thùng trong kho ({InvConst.ErrMapCode.ThuKhongCo}).", []);
 
             var dupTarget = await db.InvBalanceSerials
-                .AnyAsync(s => s.CanNo != null && EF.Functions.Like(s.CanNo, next));
+                .AnyAsync(s => s.CanNo != null && s.CanNo.ToUpper() == next);
             if (dupTarget)
                 return (false, $"Mã thùng thay thế '{next}' đã tồn tại trong kho ({InvConst.ErrMapCode.ThuDaCo}).", []);
 
@@ -831,7 +991,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             {
                 DTimeImport = dtimeImport,
                 ReplaceType = "CAN",
-                CodeCurr = curr.ToUpperInvariant(),
+                CodeCurr = currUpper,
                 CodeNew = next,
                 AffectedSerialCount = targets.Count,
                 InputStatus = "1",
@@ -844,17 +1004,20 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
 
         foreach (var pair in boxPairs)
         {
-            var curr = pair.BoxNo_Curr.Trim();
+            var currUpper = U(pair.BoxNo_Curr);
             var next = pair.BoxNo.Trim();
+            var nextUpper = U(next);
 
             var targets = await db.InvBalanceSerials
-                .Where(s => s.BoxNo != null && EF.Functions.Like(s.BoxNo, curr) && s.FlagBox == InvConst.Flag.Active)
+                .Where(s => s.BoxNo != null && s.BoxNo.ToUpper() == currUpper && s.FlagBox == InvConst.Flag.Active)
                 .ToListAsync();
             if (targets.Count == 0)
-                return (false, $"Mã hộp hiện tại '{curr}' không tồn tại hoặc chưa ghép hộp trong kho ({InvConst.ErrMapCode.BoxKhongCo}).", []);
+                return (false, $"Mã hộp hiện tại '{pair.BoxNo_Curr}' không tồn tại hoặc chưa ghép hộp trong kho ({InvConst.ErrMapCode.BoxKhongCo}).", []);
+            if (targets.Any(s => s.FlagSales == InvConst.Flag.Active))
+                return (false, $"Mã hộp hiện tại '{pair.BoxNo_Curr}' đã xuất bán ({InvConst.ErrMapCode.SeriDaBan}).", []);
 
             var dupTarget = await db.InvBalanceSerials
-                .AnyAsync(s => s.BoxNo != null && EF.Functions.Like(s.BoxNo, next));
+                .AnyAsync(s => s.BoxNo != null && s.BoxNo.ToUpper() == nextUpper);
             if (dupTarget)
                 return (false, $"Mã hộp thay thế '{next}' đã tồn tại trong kho ({InvConst.ErrMapCode.BoxDaCo}).", []);
 
@@ -875,7 +1038,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             {
                 DTimeImport = dtimeImport,
                 ReplaceType = "BOX",
-                CodeCurr = curr,
+                CodeCurr = pair.BoxNo_Curr.Trim(),
                 CodeNew = next,
                 AffectedSerialCount = targets.Count,
                 InputStatus = "1",
@@ -889,6 +1052,929 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         await db.SaveChangesAsync();
         var totalSerials = logs.Sum(x => x.AffectedSerialCount);
         return (true, $"Chỉnh sửa thông tin thành công! ({logs.Count} cặp thay thế, {totalSerials} tem cập nhật)", logs);
+    }
+
+    // =========================================================================
+    // WAVE 2 — MÀN 1: Ghép Mã hộp - Mã thùng (BoxNoCanNo.cshtml / MapBoxNoCanNo)
+    // Nguồn canonical: Inv_InventoryBalanceSerialController.cs:2387-3125
+    //                  InvInvBalSerialMapBoxCanProvider.cs:279-551
+    //                  InvInventoryBalanceSerialManager.cs:3439-3664
+    // Thứ tự quét: Hộp (BOX) -> ... -> Thùng (THU|VGC)
+    // =========================================================================
+    public async Task<(List<string> RawLines, List<BoxNoCanNoRow> Rows)> ParseAndValidateBoxNoCanNoAsync(string? rawText)
+    {
+        var rawLines = (rawText ?? "")
+            .Replace("\r\n", "\n")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim().ToUpperInvariant())
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToList();
+
+        if (rawLines.Count == 0) return (rawLines, []);
+
+        var errDict = (await db.InvErrMaps.AsNoTracking().ToListAsync())
+            .GroupBy(e => U(e.ErrMapCode)).ToDictionary(g => g.Key, g => g.First().ErrMapName);
+        string ErrName(string code) => errDict.TryGetValue(U(code), out var n) ? n : code;
+
+        var caskPrefixes = InvConst.PrefixCask.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        var boxPrefix = InvConst.PrefixBox.ToUpperInvariant();
+        var boxPrefixNew = InvConst.PrefixBoxNew.ToUpperInvariant();
+
+        var rows = new List<BoxNoCanNoRow>();
+        var seenBoxes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenCans = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pendingBoxes = new List<BoxNoCanNoRow>();
+        bool lastWasCan = false;
+        int idx = 0;
+
+        foreach (var line in rawLines)
+        {
+            var isBox = line.StartsWith(boxPrefix, StringComparison.OrdinalIgnoreCase)
+                     || line.StartsWith(boxPrefixNew, StringComparison.OrdinalIgnoreCase);
+            var isCan = !isBox && caskPrefixes.Any(p => line.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
+            if (isBox)
+            {
+                var dupBox = !seenBoxes.Add(line);
+                var row = new BoxNoCanNoRow
+                {
+                    Idx = idx++,
+                    InvCode = InvConst.DefaultInvCode,
+                    BoxNo = line,
+                    CanNo = "",
+                    InputStatus = dupBox ? "0" : "1",
+                    Status = dupBox ? "0" : "1",
+                    ErrMapCode = dupBox ? InvConst.ErrMapCode.TrungMa : "",
+                    ErrMapName = dupBox ? ErrName(InvConst.ErrMapCode.TrungMa) : ""
+                };
+                rows.Add(row);
+                pendingBoxes.Add(row);
+                lastWasCan = false;
+            }
+            else if (isCan)
+            {
+                var dupCan = !seenCans.Add(line);
+                if (pendingBoxes.Count == 0)
+                {
+                    // Chưa quét hộp hoặc quét 2 thùng liên tiếp -> QUETSAITHUTU
+                    rows.Add(new BoxNoCanNoRow
+                    {
+                        Idx = idx++,
+                        InvCode = InvConst.DefaultInvCode,
+                        BoxNo = "",
+                        CanNo = line,
+                        InputStatus = "0",
+                        Status = "0",
+                        ErrMapCode = InvConst.ErrMapCode.QuetSaiThuTu,
+                        ErrMapName = ErrName(InvConst.ErrMapCode.QuetSaiThuTu)
+                    });
+                }
+                else
+                {
+                    foreach (var p in pendingBoxes)
+                    {
+                        p.CanNo = line;
+                        if (dupCan && p.InputStatus == "1")
+                        {
+                            p.InputStatus = "0";
+                            p.Status = "0";
+                            p.ErrMapCode = InvConst.ErrMapCode.TrungMa;
+                            p.ErrMapName = ErrName(InvConst.ErrMapCode.TrungMa);
+                        }
+                    }
+                    pendingBoxes.Clear();
+                }
+                lastWasCan = true;
+            }
+            else
+            {
+                // Không phải BOX cũng không bắt đầu bằng THU|VGC -> THULOI hoặc QUETSAITHUTU (Controller:2924-3034)
+                var dupCan = !seenCans.Add(line);
+                if (pendingBoxes.Count == 0)
+                {
+                    var code = lastWasCan ? InvConst.ErrMapCode.QuetSaiThuTu : InvConst.ErrMapCode.ThuLoi;
+                    rows.Add(new BoxNoCanNoRow
+                    {
+                        Idx = idx++,
+                        InvCode = InvConst.DefaultInvCode,
+                        BoxNo = "",
+                        CanNo = line,
+                        InputStatus = "0",
+                        Status = "0",
+                        ErrMapCode = code,
+                        ErrMapName = ErrName(code)
+                    });
+                }
+                else
+                {
+                    var code = dupCan ? InvConst.ErrMapCode.TrungMa : InvConst.ErrMapCode.ThuLoi;
+                    foreach (var p in pendingBoxes)
+                    {
+                        p.CanNo = line;
+                        if (p.InputStatus == "1")
+                        {
+                            p.InputStatus = "0";
+                            p.Status = "0";
+                            p.ErrMapCode = code;
+                            p.ErrMapName = ErrName(code);
+                        }
+                    }
+                    pendingBoxes.Clear();
+                }
+                lastWasCan = true;
+            }
+        }
+
+        // Hộp quét cuối cùng chưa có mã thùng -> QUETTHIEU
+        foreach (var p in pendingBoxes)
+        {
+            p.InputStatus = "0";
+            p.Status = "0";
+            if (string.IsNullOrEmpty(p.ErrMapCode))
+            {
+                p.ErrMapCode = InvConst.ErrMapCode.QuetThieu;
+                p.ErrMapName = ErrName(InvConst.ErrMapCode.QuetThieu);
+            }
+        }
+
+        // Kiểm tra DB theo đúng thứ tự ưu tiên InvInvBalSerialMapBoxCanProvider.cs:484-490
+        // 1. THUDACO (CanNo đã tồn tại) -> 2. BOXKHONGCO (BoxNo không có) -> 3. SERIDABAN (FlagSales == 1)
+        var allSerials = await db.InvBalanceSerials.AsNoTracking().ToListAsync();
+        var existCanSet = allSerials.Where(s => !string.IsNullOrWhiteSpace(s.CanNo)).Select(s => U(s.CanNo)).ToHashSet();
+        var byBox = allSerials
+            .Where(s => !string.IsNullOrWhiteSpace(s.BoxNo))
+            .GroupBy(s => U(s.BoxNo))
+            .ToDictionary(g => g.Key, g => g.First());
+
+        foreach (var r in rows.Where(x => x.InputStatus == "1"))
+        {
+            byBox.TryGetValue(U(r.BoxNo), out var ser);
+            if (existCanSet.Contains(U(r.CanNo)))
+            {
+                r.InputStatus = "0"; r.Status = "0";
+                r.ErrMapCode = InvConst.ErrMapCode.ThuDaCo;
+                r.ErrMapName = ErrName(r.ErrMapCode);
+            }
+            else if (ser == null)
+            {
+                r.InputStatus = "0"; r.Status = "0";
+                r.ErrMapCode = InvConst.ErrMapCode.BoxKhongCo;
+                r.ErrMapName = ErrName(r.ErrMapCode);
+            }
+            else if (ser.FlagSales == InvConst.Flag.Active)
+            {
+                r.InputStatus = "0"; r.Status = "0";
+                r.ErrMapCode = InvConst.ErrMapCode.SeriDaBan;
+                r.ErrMapName = ErrName(r.ErrMapCode);
+            }
+            else
+            {
+                r.SerialNo_Actual = ser.SerialNo_Actual;
+                r.PartCode = ser.PartCode;
+                r.InvCode = ser.InvCode;
+            }
+        }
+
+        return (rawLines, rows);
+    }
+
+    public async Task<(bool Ok, string Message, string? ErrorCode, List<InvInventoryBalanceSerial> Updated)> SaveBoxNoCanNoAsync(
+        List<BoxNoCanNoRow> rows, string userCan, string userKcs, string actor)
+    {
+        var uCan = (userCan ?? "").Trim();
+        var uKcs = (userKcs ?? "").Trim();
+        if (string.IsNullOrEmpty(uCan))
+            return (false, "Người đóng thùng (UserCan) không được trống!", "Inv_InventoryBalanceSerial_MapCan_InventoryBalanceSerialTblInput_InvalidUserCan", []);
+        if (string.IsNullOrEmpty(uKcs))
+            return (false, "KCS (UserKCS) không được trống!", "Inv_InventoryBalanceSerial_MapCan_InventoryBalanceSerialTblInput_InvalidUserKCS", []);
+
+        var validRows = (rows ?? []).Where(r => !string.IsNullOrWhiteSpace(r.BoxNo) || !string.IsNullOrWhiteSpace(r.SerialNo_Actual)).ToList();
+        if (validRows.Count == 0)
+            return (false, "Chưa chọn dữ liệu!", "EMPTY_SELECTION", []);
+
+        // Guard Check_OneBoxExitOtherCan: 1 BoxNo không thể gán cho 2 CanNo khác nhau
+        var boxToCan = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in validRows)
+        {
+            var can = (r.CanNo ?? "").Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(can))
+                return (false, "Mã thùng (CanNo) không được trống!", "Inv_InventoryBalanceSerial_MapCan_InventoryBalanceSerialTblInput_InvalidCanNo", []);
+            var box = (r.BoxNo ?? "").Trim();
+            if (!string.IsNullOrEmpty(box))
+            {
+                if (boxToCan.TryGetValue(box, out var prevCan) && !string.Equals(prevCan, can, StringComparison.OrdinalIgnoreCase))
+                    return (false, $"Mã hộp '{box}' không thể thuộc đồng thời 2 thùng '{prevCan}' và '{can}' ({InvConst.ErrMapCode.TrungMa}).", InvConst.ErrMapCode.TrungMa, []);
+                boxToCan[box] = can;
+            }
+        }
+
+        var now = DateTime.Now;
+        var nowStr = now.ToString("yyyy-MM-dd HH:mm:ss");
+        var who = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim();
+
+        // Kiểm tra CanNo chưa tồn tại sẵn trong DB
+        var targetCans = validRows.Select(r => U(r.CanNo)).Distinct().ToList();
+        var existingCans = (await db.InvBalanceSerials.AsNoTracking()
+            .Where(s => s.CanNo != null && s.CanNo != "")
+            .Select(s => s.CanNo!).Distinct().ToListAsync()).Select(U).ToHashSet();
+        foreach (var c in targetCans)
+        {
+            if (existingCans.Contains(c))
+                return (false, $"Mã thùng '{c}' đã tồn tại trong kho ({InvConst.ErrMapCode.ThuDaCo}).", InvConst.ErrMapCode.ThuDaCo, []);
+        }
+
+        var updated = new List<InvInventoryBalanceSerial>();
+        var seenSerials = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var r in validRows)
+        {
+            InvInventoryBalanceSerial? entity = null;
+            if (!string.IsNullOrWhiteSpace(r.SerialNo_Actual))
+            {
+                var serUpper = U(r.SerialNo_Actual);
+                entity = await db.InvBalanceSerials.FirstOrDefaultAsync(x => x.SerialNo_Actual.ToUpper() == serUpper);
+            }
+            if (entity == null && !string.IsNullOrWhiteSpace(r.BoxNo))
+            {
+                var boxUpper = U(r.BoxNo);
+                entity = await db.InvBalanceSerials.FirstOrDefaultAsync(x => x.BoxNo != null && x.BoxNo.ToUpper() == boxUpper);
+            }
+
+            if (entity == null)
+                return (false, $"Mã hộp '{r.BoxNo}' / Serial '{r.SerialNo_Actual}' không tồn tại trong tồn kho ({InvConst.ErrMapCode.BoxKhongCo}).", InvConst.ErrMapCode.BoxKhongCo, []);
+            if (!seenSerials.Add(entity.SerialNo_Actual))
+                continue;
+            if (entity.FlagSales == InvConst.Flag.Active)
+                return (false, $"Serial '{entity.SerialNo_Actual}' đã xuất bán ({InvConst.ErrMapCode.SeriDaBan}).", InvConst.ErrMapCode.SeriDaBan, []);
+            if (entity.FlagCan == InvConst.Flag.Active && !string.IsNullOrWhiteSpace(entity.CanNo))
+                return (false, $"Hộp '{entity.BoxNo}' (Serial '{entity.SerialNo_Actual}') đã được ghép thùng '{entity.CanNo}' ({InvConst.ErrMapCode.SeriDaMap}).", InvConst.ErrMapCode.SeriDaMap, []);
+
+            entity.CanNo = r.CanNo.Trim().ToUpperInvariant();
+            entity.UserCan = uCan;
+            entity.UserKCS = uKcs;
+            entity.CanDTime = nowStr;
+            entity.CanBy = who;
+            entity.FlagCan = InvConst.Flag.Active;
+            entity.LUDTime = nowStr;
+            entity.LUBy = who;
+            entity.LogLUDTime = nowStr;
+            entity.LogLUBy = who;
+            entity.UpdateBy = who;
+            entity.UpdateDTime = now;
+            updated.Add(entity);
+
+            if (!string.IsNullOrWhiteSpace(entity.BoxNo))
+            {
+                var boxUpper = U(entity.BoxNo);
+                var boxExist = await db.InvBoxes.AnyAsync(b => b.BoxNo.ToUpper() == boxUpper);
+                if (!boxExist)
+                {
+                    db.InvBoxes.Add(new InvInventoryBox
+                    {
+                        BoxNo = entity.BoxNo,
+                        SecretNo = entity.SecretNo,
+                        Remark = $"Tự ghi nhận khi ghép thùng {entity.CanNo}",
+                        LogLUDTime = nowStr,
+                        LogLUBy = who,
+                        CreateBy = who,
+                        UpdateBy = who
+                    });
+                }
+            }
+        }
+
+        await db.SaveChangesAsync();
+        return (true, $"Map Mã hộp - Mã thùng thành công! ({updated.Count} hộp/tem đã ghép thùng)", null, updated);
+    }
+
+    // =========================================================================
+    // WAVE 2 — MÀN 2 & 3: Xuất hàng Sứ (CanNoAgentCode.cshtml) & Sen vòi (CanNoAgentCodeSV.cshtml)
+    // Nguồn canonical: Inv_InventoryBalanceSerialController.cs:3806-4315 (Sứ) & 4843-5602 (Sen vòi)
+    //                  InvInvBalSerialOutInvProvider.cs:1141-1625 (có ngoại lệ Inv_InventoryCanDlc)
+    //                  InvInventoryBalanceSerialManager.cs:4014-4211
+    // Thứ tự quét: Thùng (và Hộp nếu allowBox=true) -> ... -> Mã đại lý (AgentCode)
+    // =========================================================================
+    public async Task<(List<string> RawLines, List<OutInvRow> Rows)> ParseAndValidateOutInvAsync(string? rawText, bool allowBox)
+    {
+        var rawLines = (rawText ?? "")
+            .Replace("\r\n", "\n")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim().ToUpperInvariant())
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToList();
+
+        if (rawLines.Count == 0) return (rawLines, []);
+
+        var errDict = (await db.InvErrMaps.AsNoTracking().ToListAsync())
+            .GroupBy(e => U(e.ErrMapCode)).ToDictionary(g => g.Key, g => g.First().ErrMapName);
+        string ErrName(string code) => errDict.TryGetValue(U(code), out var n) ? n : code;
+
+        var caskPrefixes = InvConst.PrefixCask.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        var boxPrefix = InvConst.PrefixBox.ToUpperInvariant();
+        var boxPrefixNew = InvConst.PrefixBoxNew.ToUpperInvariant();
+
+        var rows = new List<OutInvRow>();
+        var seenCans = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenBoxes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenAgents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pendingItems = new List<OutInvRow>();
+        int idx = 0;
+
+        foreach (var line in rawLines)
+        {
+            var isCan = caskPrefixes.Any(p => line.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+            var isBox = !isCan && allowBox && (line.StartsWith(boxPrefix, StringComparison.OrdinalIgnoreCase)
+                                            || line.StartsWith(boxPrefixNew, StringComparison.OrdinalIgnoreCase));
+
+            if (isCan)
+            {
+                var dup = !seenCans.Add(line);
+                var row = new OutInvRow
+                {
+                    Idx = idx++,
+                    CanNo = line,
+                    BoxNo = "",
+                    AgentCode = "",
+                    InvCode = InvConst.DefaultInvCode,
+                    InputStatus = dup ? "0" : "1",
+                    Status = dup ? "0" : "1",
+                    ErrMapCode = dup ? InvConst.ErrMapCode.TrungMa : "",
+                    ErrMapName = dup ? ErrName(InvConst.ErrMapCode.TrungMa) : ""
+                };
+                rows.Add(row);
+                pendingItems.Add(row);
+            }
+            else if (isBox)
+            {
+                var dup = !seenBoxes.Add(line);
+                var row = new OutInvRow
+                {
+                    Idx = idx++,
+                    CanNo = "",
+                    BoxNo = line,
+                    AgentCode = "",
+                    InvCode = InvConst.DefaultInvCode,
+                    InputStatus = dup ? "0" : "1",
+                    Status = dup ? "0" : "1",
+                    ErrMapCode = dup ? InvConst.ErrMapCode.TrungMa : "",
+                    ErrMapName = dup ? ErrName(InvConst.ErrMapCode.TrungMa) : ""
+                };
+                rows.Add(row);
+                pendingItems.Add(row);
+            }
+            else
+            {
+                // Mã đại lý (AgentCode)
+                var dupAgent = !seenAgents.Add(line);
+                if (pendingItems.Count == 0)
+                {
+                    // Chưa quét thùng/hộp hoặc quét 2 đại lý liên tiếp -> QUETSAITHUTU
+                    rows.Add(new OutInvRow
+                    {
+                        Idx = idx++,
+                        CanNo = "",
+                        BoxNo = "",
+                        AgentCode = line,
+                        InvCode = InvConst.DefaultInvCode,
+                        InputStatus = "0",
+                        Status = "0",
+                        ErrMapCode = InvConst.ErrMapCode.QuetSaiThuTu,
+                        ErrMapName = ErrName(InvConst.ErrMapCode.QuetSaiThuTu)
+                    });
+                }
+                else
+                {
+                    foreach (var p in pendingItems)
+                    {
+                        p.AgentCode = line;
+                        if (dupAgent && p.InputStatus == "1")
+                        {
+                            p.InputStatus = "0";
+                            p.Status = "0";
+                            p.ErrMapCode = InvConst.ErrMapCode.TrungMa;
+                            p.ErrMapName = ErrName(InvConst.ErrMapCode.TrungMa);
+                        }
+                    }
+                    pendingItems.Clear();
+                }
+            }
+        }
+
+        // Thùng/hộp cuối lô chưa quét mã đại lý -> QUETTHIEU
+        foreach (var p in pendingItems)
+        {
+            p.InputStatus = "0";
+            p.Status = "0";
+            if (string.IsNullOrEmpty(p.ErrMapCode))
+            {
+                p.ErrMapCode = InvConst.ErrMapCode.QuetThieu;
+                p.ErrMapName = ErrName(InvConst.ErrMapCode.QuetThieu);
+            }
+        }
+
+        // Kiểm tra DB theo đúng thứ tự ưu tiên InvInvBalSerialOutInvProvider.cs:1436-1620
+        var validAgents = (await db.MstAgents.AsNoTracking().ToListAsync())
+            .GroupBy(a => U(a.AgentCode)).ToDictionary(g => g.Key, g => g.First());
+        var canDlcSet = (await db.InvCanDlcs.AsNoTracking().Select(c => c.CanNo).ToListAsync())
+            .Select(U).ToHashSet();
+        var allSerials = await db.InvBalanceSerials.AsNoTracking().ToListAsync();
+
+        var byCan = allSerials
+            .Where(s => !string.IsNullOrWhiteSpace(s.CanNo))
+            .GroupBy(s => U(s.CanNo))
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var byBox = allSerials
+            .Where(s => !string.IsNullOrWhiteSpace(s.BoxNo))
+            .GroupBy(s => U(s.BoxNo))
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var r in rows.Where(x => x.InputStatus == "1"))
+        {
+            var agentExists = validAgents.TryGetValue(U(r.AgentCode), out var ma);
+            if (!string.IsNullOrWhiteSpace(r.BoxNo))
+            {
+                // Hộp lẻ Sen vòi: BOXKHONGCO -> SERIDABAN -> DLKHONGCO
+                byBox.TryGetValue(U(r.BoxNo), out var listSer);
+                if (listSer == null || listSer.Count == 0)
+                {
+                    MarkOutErr(r, InvConst.ErrMapCode.BoxKhongCo, ErrName);
+                }
+                else if (listSer.Any(s => s.FlagSales == InvConst.Flag.Active))
+                {
+                    MarkOutErr(r, InvConst.ErrMapCode.SeriDaBan, ErrName);
+                }
+                else if (!agentExists)
+                {
+                    MarkOutErr(r, InvConst.ErrMapCode.DlKhongCo, ErrName);
+                }
+                else
+                {
+                    r.AgentCode = ma!.AgentCode;
+                    r.InvCode = listSer[0].InvCode;
+                    r.LstInvInvBalSerialOutInvDtls = listSer.Select((s, i) => new OutInvSerialDtlRow
+                    {
+                        Idx = i,
+                        InvCode = s.InvCode,
+                        OriginalInvCode = s.OriginalInvCode ?? s.InvCode,
+                        BoxNo = s.BoxNo ?? "",
+                        CanNo = s.CanNo ?? "",
+                        SerialNo_Actual = s.SerialNo_Actual,
+                        AgentCode = ma.AgentCode
+                    }).ToList();
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(r.CanNo))
+            {
+                // Thùng: THUKHONGCO -> DLKHONGCO -> SERIDABAN (có ngoại lệ Inv_InventoryCanDlc)
+                var canKey = U(r.CanNo);
+                byCan.TryGetValue(canKey, out var listSer);
+                var isCanDlc = canDlcSet.Contains(canKey);
+
+                if (listSer == null || listSer.Count == 0)
+                {
+                    MarkOutErr(r, InvConst.ErrMapCode.ThuKhongCo, ErrName);
+                }
+                else if (!agentExists)
+                {
+                    MarkOutErr(r, InvConst.ErrMapCode.DlKhongCo, ErrName);
+                }
+                else if (!isCanDlc && listSer.Any(s => s.FlagSales == InvConst.Flag.Active))
+                {
+                    MarkOutErr(r, InvConst.ErrMapCode.SeriDaBan, ErrName);
+                }
+                else
+                {
+                    List<InvInventoryBalanceSerial> eligible;
+                    if (isCanDlc)
+                    {
+                        var latestOrigInv = listSer.OrderByDescending(s => s.CreateDTime).First().OriginalInvCode;
+                        eligible = listSer.Where(s => s.FlagSales != InvConst.Flag.Active
+                            || (!string.IsNullOrWhiteSpace(latestOrigInv) && string.Equals(s.OriginalInvCode, latestOrigInv, StringComparison.OrdinalIgnoreCase))).ToList();
+                    }
+                    else
+                    {
+                        eligible = listSer;
+                    }
+
+                    r.AgentCode = ma!.AgentCode;
+                    r.InvCode = eligible[0].InvCode;
+                    r.LstInvInvBalSerialOutInvDtls = eligible.Select((s, i) => new OutInvSerialDtlRow
+                    {
+                        Idx = i,
+                        InvCode = s.InvCode,
+                        OriginalInvCode = s.OriginalInvCode ?? s.InvCode,
+                        BoxNo = s.BoxNo ?? "",
+                        CanNo = s.CanNo ?? "",
+                        SerialNo_Actual = s.SerialNo_Actual,
+                        AgentCode = ma.AgentCode
+                    }).ToList();
+                }
+            }
+        }
+
+        return (rawLines, rows);
+    }
+
+    private static void MarkOutErr(OutInvRow row, string code, Func<string, string> errName)
+    {
+        row.InputStatus = "0";
+        row.Status = "0";
+        row.ErrMapCode = code;
+        row.ErrMapName = errName(code);
+    }
+
+    public async Task<(bool Ok, string Message, string? ErrorCode, string? OutDocNo, List<InvInventoryBalanceSerial> Updated)> SaveOutInvAsync(
+        List<OutInvSerialDtlRow> details, string actor)
+    {
+        var items = (details ?? []).Where(d => !string.IsNullOrWhiteSpace(d.SerialNo_Actual)).ToList();
+        if (items.Count == 0)
+            return (false, "Chưa chọn dữ liệu!", "InvInventoryBalanceSerial_OutInv_InvalidInventoryBalanceSerial", null, []);
+
+        var validAgents = (await db.MstAgents.AsNoTracking().ToListAsync())
+            .GroupBy(a => U(a.AgentCode)).ToDictionary(g => g.Key, g => g.First());
+        var canDlcSet = (await db.InvCanDlcs.AsNoTracking().Select(c => c.CanNo).ToListAsync())
+            .Select(U).ToHashSet();
+
+        var now = DateTime.Now;
+        var nowStr = now.ToString("yyyy-MM-dd HH:mm:ss");
+        var outDocNo = NextDocNo("OUT");
+        var who = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim();
+
+        var updated = new List<InvInventoryBalanceSerial>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var d in items)
+        {
+            var serKey = d.SerialNo_Actual.Trim();
+            var serUpper = U(serKey);
+            if (!seen.Add(serKey)) continue;
+
+            if (string.IsNullOrWhiteSpace(d.AgentCode) || !validAgents.TryGetValue(U(d.AgentCode), out var agent))
+                return (false, $"Mã đại lý '{d.AgentCode}' không hợp lệ ({InvConst.ErrMapCode.DlKhongCo}).", "InvInventoryBalanceSerial_OutInv_InvalidAgentCode", null, []);
+
+            var entity = await db.InvBalanceSerials.FirstOrDefaultAsync(x => x.SerialNo_Actual.ToUpper() == serUpper);
+            if (entity == null)
+                return (false, $"Serial '{serKey}' không có trong tồn kho ({InvConst.ErrMapCode.SeriKoCoKhoXT}).", InvConst.ErrMapCode.SeriKoCoKhoXT, null, []);
+            if (entity.BlockStatus != "0" || entity.FlagUI != InvConst.Flag.Active)
+                return (false, $"Serial '{serKey}' đang bị khóa (BlockStatus={entity.BlockStatus}, FlagUI={entity.FlagUI}).", "SERIAL_BLOCKED", null, []);
+
+            var isCanDlc = !string.IsNullOrWhiteSpace(entity.CanNo) && canDlcSet.Contains(U(entity.CanNo));
+            if (!isCanDlc && entity.FlagSales == InvConst.Flag.Active)
+                return (false, $"Serial '{serKey}' đã xuất bán ({InvConst.ErrMapCode.SeriDaBan}).", InvConst.ErrMapCode.SeriDaBan, null, []);
+
+            entity.FormOutType = InvConst.FormOutType.MaVach;
+            entity.IF_InvOutFGNo = outDocNo;
+            entity.AgentCode = agent.AgentCode;
+            entity.FlagSales = InvConst.Flag.Active;
+            entity.OutDTime = nowStr;
+            entity.OutBy = who;
+            entity.LUDTime = nowStr;
+            entity.LUBy = who;
+            entity.LogLUDTime = nowStr;
+            entity.LogLUBy = who;
+            entity.UpdateBy = who;
+            entity.UpdateDTime = now;
+            updated.Add(entity);
+        }
+
+        var first = updated[0];
+        db.InvOutFGs.Add(new InvFInventoryOutFG
+        {
+            IF_InvOutFGNo = outDocNo,
+            FormOutType = InvConst.FormOutType.MaVach,
+            InvOutType = "FG",
+            InvCode = first.InvCode,
+            DLCode = string.IsNullOrWhiteSpace(first.DLCode) ? InvConst.DefaultDlCode : first.DLCode,
+            PMType = string.IsNullOrWhiteSpace(first.PMType) ? InvConst.DefaultPmType : first.PMType,
+            CreateDTimeSv = nowStr,
+            CreateBySv = who,
+            ApprDTime = nowStr,
+            ApprBy = who,
+            LUDTime = nowStr,
+            LUBy = who,
+            IF_InvOutFGStatus = InvConst.DocStatus.Approve,
+            Remark = $"Xuất hàng đại lý {first.AgentCode} ({updated.Count} tem)",
+            LogLUDTime = nowStr,
+            LogLUBy = who,
+            CreateBy = who,
+            UpdateBy = who
+        });
+
+        foreach (var grp in updated.GroupBy(x => (x.InvCode, x.PartCode)))
+        {
+            var cnt = grp.Count();
+            db.InvOutFGDtls.Add(new InvFInventoryOutFGDtl
+            {
+                IF_InvOutFGNo = outDocNo,
+                PartCode = grp.Key.PartCode,
+                Qty = cnt,
+                IF_InvOutFGStatusDtl = InvConst.DocStatus.Approve,
+                LogLUDTime = nowStr,
+                LogLUBy = who,
+                CreateBy = who,
+                UpdateBy = who
+            });
+            await AdjustInventoryBalanceAsync(grp.Key.InvCode, grp.Key.PartCode, -cnt, who);
+            RecordInventoryTx(grp.Key.InvCode, grp.Key.PartCode, -cnt, "InvInventoryBalanceSerial_OutInv", "INVF_INVENTORYOUTFG", outDocNo, $"Xuất hàng đại lý {first.AgentCode} ({cnt} tem)", who, nowStr);
+        }
+
+        await db.SaveChangesAsync();
+        return (true, $"Xuất hàng thành công! (Phiếu {outDocNo}, {updated.Count} tem)", null, outDocNo, updated);
+    }
+
+    // =========================================================================
+    // WAVE 2 — MÀN 4: Xuất kho điều chuyển (CanNoAgentCodeDC.cshtml / MapCanNoAgentCodeDC)
+    // Nguồn canonical: Inv_InventoryBalanceSerialController.cs:4320-4835
+    //                  InvInvBalSerialOutInvProvider.cs:1627-2037 (InvInvBalSerialOutInvMove)
+    //                  InvInventoryBalanceSerialManager.cs:1271-1335, 4213-4568
+    // Thứ tự quét: Thùng (THU|VGC) -> ... -> Mã kho điều chuyển đến (phải là HUNGYEN)
+    // =========================================================================
+    public async Task<(List<string> RawLines, List<OutInvRow> Rows)> ParseAndValidateOutInvMoveAsync(string? rawText)
+    {
+        var rawLines = (rawText ?? "")
+            .Replace("\r\n", "\n")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim().ToUpperInvariant())
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToList();
+
+        if (rawLines.Count == 0) return (rawLines, []);
+
+        var errDict = (await db.InvErrMaps.AsNoTracking().ToListAsync())
+            .GroupBy(e => U(e.ErrMapCode)).ToDictionary(g => g.Key, g => g.First().ErrMapName);
+        string ErrName(string code) => errDict.TryGetValue(U(code), out var n) ? n : code;
+
+        var caskPrefixes = InvConst.PrefixCask.Split('|', StringSplitOptions.RemoveEmptyEntries);
+
+        var rows = new List<OutInvRow>();
+        var seenCans = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenInvs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pendingCans = new List<OutInvRow>();
+        int idx = 0;
+
+        foreach (var line in rawLines)
+        {
+            var isCan = caskPrefixes.Any(p => line.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+            if (isCan)
+            {
+                var dup = !seenCans.Add(line);
+                var row = new OutInvRow
+                {
+                    Idx = idx++,
+                    CanNo = line,
+                    BoxNo = "",
+                    InvCode = "",
+                    AgentCode = "",
+                    InputStatus = dup ? "0" : "1",
+                    Status = dup ? "0" : "1",
+                    ErrMapCode = dup ? InvConst.ErrMapCode.TrungMa : "",
+                    ErrMapName = dup ? ErrName(InvConst.ErrMapCode.TrungMa) : ""
+                };
+                rows.Add(row);
+                pendingCans.Add(row);
+            }
+            else
+            {
+                // Mã kho điều chuyển đến (InvCode)
+                var dupInv = !seenInvs.Add(line);
+                if (pendingCans.Count == 0)
+                {
+                    rows.Add(new OutInvRow
+                    {
+                        Idx = idx++,
+                        CanNo = "",
+                        InvCode = line,
+                        AgentCode = line,
+                        InputStatus = "0",
+                        Status = "0",
+                        ErrMapCode = InvConst.ErrMapCode.QuetSaiThuTu,
+                        ErrMapName = ErrName(InvConst.ErrMapCode.QuetSaiThuTu)
+                    });
+                }
+                else
+                {
+                    foreach (var p in pendingCans)
+                    {
+                        p.InvCode = line;
+                        if (dupInv && p.InputStatus == "1")
+                        {
+                            p.InputStatus = "0";
+                            p.Status = "0";
+                            p.ErrMapCode = InvConst.ErrMapCode.TrungMa;
+                            p.ErrMapName = ErrName(InvConst.ErrMapCode.TrungMa);
+                        }
+                    }
+                    pendingCans.Clear();
+                }
+            }
+        }
+
+        foreach (var p in pendingCans)
+        {
+            p.InputStatus = "0";
+            p.Status = "0";
+            if (string.IsNullOrEmpty(p.ErrMapCode))
+            {
+                p.ErrMapCode = InvConst.ErrMapCode.QuetThieu;
+                p.ErrMapName = ErrName(InvConst.ErrMapCode.QuetThieu);
+            }
+        }
+
+        // Kiểm tra DB theo đúng InvInvBalSerialOutInvMove (Provider:1817 & 1923-1928):
+        // 1. THUKHONGCO -> 2. KHODCKHONGHOPLE (mi_InvCode <> 'HUNGYEN' hoặc null) -> 3. SERIDABAN
+        var validInvs = (await db.MstInventories.AsNoTracking().Select(i => i.InvCode).ToListAsync())
+            .Select(U).ToHashSet();
+        var allSerials = await db.InvBalanceSerials.AsNoTracking().ToListAsync();
+        var byCan = allSerials
+            .Where(s => !string.IsNullOrWhiteSpace(s.CanNo))
+            .GroupBy(s => U(s.CanNo))
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var r in rows.Where(x => x.InputStatus == "1"))
+        {
+            var canKey = U(r.CanNo);
+            var destInv = U(r.InvCode);
+            byCan.TryGetValue(canKey, out var listSer);
+
+            if (listSer == null || listSer.Count == 0)
+            {
+                MarkOutErr(r, InvConst.ErrMapCode.ThuKhongCo, ErrName);
+            }
+            else if (!validInvs.Contains(destInv) || !string.Equals(destInv, InvConst.InvCodeDC, StringComparison.OrdinalIgnoreCase))
+            {
+                MarkOutErr(r, InvConst.ErrMapCode.InvalidKhoDC, ErrName);
+            }
+            else if (listSer.Any(s => s.FlagSales == InvConst.Flag.Active))
+            {
+                MarkOutErr(r, InvConst.ErrMapCode.SeriDaBan, ErrName);
+            }
+            else
+            {
+                r.OriginalInvCode = listSer[0].InvCode;
+                r.LstInvInvBalSerialOutInvDtls = listSer.Select((s, i) => new OutInvSerialDtlRow
+                {
+                    Idx = i,
+                    InvCode = destInv,
+                    OriginalInvCode = s.InvCode,
+                    BoxNo = s.BoxNo ?? "",
+                    CanNo = s.CanNo ?? "",
+                    SerialNo_Actual = s.SerialNo_Actual,
+                    AgentCode = ""
+                }).ToList();
+            }
+        }
+
+        return (rawLines, rows);
+    }
+
+    public async Task<(bool Ok, string Message, string? ErrorCode, string? OutDocNo, string? InDocNo, List<InvInventoryBalanceSerial> Updated)> SaveOutInvMoveAsync(
+        List<OutInvSerialDtlRow> details, string actor)
+    {
+        var items = (details ?? []).Where(d => !string.IsNullOrWhiteSpace(d.SerialNo_Actual)).ToList();
+        if (items.Count == 0)
+            return (false, "Chưa chọn dữ liệu!", "InvInventoryBalanceSerial_OutInvMove_InvalidInventoryBalanceSerial", null, null, []);
+
+        var validInvs = (await db.MstInventories.AsNoTracking().Select(i => i.InvCode).ToListAsync())
+            .Select(U).ToHashSet();
+
+        var now = DateTime.Now;
+        var nowStr = now.ToString("yyyy-MM-dd HH:mm:ss");
+        var today = now.ToString("yyyy-MM-dd");
+        var outDocNo = NextDocNo("OUTDC");
+        var inDocNo = NextDocNo("INDC");
+        var who = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim();
+
+        var updated = new List<(InvInventoryBalanceSerial Entity, string SourceInv, string DestInv)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var d in items)
+        {
+            var serKey = d.SerialNo_Actual.Trim();
+            var serUpper = U(serKey);
+            if (!seen.Add(serKey)) continue;
+
+            var destInv = U(d.InvCode);
+            // Guard canonical (Manager:4457): kho điều chuyển đến bắt buộc là HUNGYEN
+            if (string.IsNullOrEmpty(destInv) || !validInvs.Contains(destInv) || !string.Equals(destInv, InvConst.InvCodeDC, StringComparison.OrdinalIgnoreCase))
+                return (false, $"Kho điều chuyển đến '{d.InvCode}' không hợp lệ — bắt buộc là {InvConst.InvCodeDC} ({InvConst.ErrMapCode.InvalidKhoDC}).", "InvInventoryBalanceSerial_InInvMove_InvalidInvCode", null, null, []);
+
+            var entity = await db.InvBalanceSerials.FirstOrDefaultAsync(x => x.SerialNo_Actual.ToUpper() == serUpper);
+            if (entity == null)
+                return (false, $"Serial '{serKey}' không có trong tồn kho ({InvConst.ErrMapCode.SeriKoCoKhoXT}).", InvConst.ErrMapCode.SeriKoCoKhoXT, null, null, []);
+            if (entity.BlockStatus != "0" || entity.FlagUI != InvConst.Flag.Active)
+                return (false, $"Serial '{serKey}' đang bị khóa.", "SERIAL_BLOCKED", null, null, []);
+            if (entity.FlagSales == InvConst.Flag.Active)
+                return (false, $"Serial '{serKey}' đã xuất bán ({InvConst.ErrMapCode.SeriDaBan}).", InvConst.ErrMapCode.SeriDaBan, null, null, []);
+
+            // Guard canonical (Manager:4290): không cho xuất điều chuyển serial đang ở sẵn kho đích HUNGYEN
+            if (string.Equals(U(entity.InvCode), InvConst.InvCodeDC, StringComparison.OrdinalIgnoreCase))
+                return (false, $"Serial '{serKey}' đang ở sẵn kho {InvConst.InvCodeDC}, không được phép xuất điều chuyển (InvCodeOfSerialNotAllowExport).", "InvInventoryBalanceSerial_OutInvMove_InvalidSerialNo", null, null, []);
+
+            var sourceInv = entity.InvCode;
+            entity.OriginalInvCode = sourceInv;
+            entity.InvCode = destInv;
+            entity.FormOutType = InvConst.FormOutType.KhongMaVach;
+            entity.IF_InvOutFGNo = outDocNo;
+            entity.FormInType = InvConst.FormInType.Auto;
+            entity.IF_InvInFGNo = inDocNo;
+            entity.FlagSales = InvConst.Flag.No; // Điều chuyển nội bộ, chưa bán đại lý
+            entity.OutDTime = nowStr;
+            entity.OutBy = who;
+            entity.InvDTime = nowStr;
+            entity.InvBy = who;
+            entity.LUDTime = nowStr;
+            entity.LUBy = who;
+            entity.LogLUDTime = nowStr;
+            entity.LogLUBy = who;
+            entity.UpdateBy = who;
+            entity.UpdateDTime = now;
+
+            updated.Add((entity, sourceInv, destInv));
+        }
+
+        // Phase 1: Phiếu xuất điều chuyển tại kho nguồn (OutInvMove)
+        var firstSrc = updated[0].SourceInv;
+        var firstDest = updated[0].DestInv;
+        var firstEntity = updated[0].Entity;
+        db.InvOutFGs.Add(new InvFInventoryOutFG
+        {
+            IF_InvOutFGNo = outDocNo,
+            FormOutType = InvConst.FormOutType.MaVach,
+            InvOutType = "MOVE",
+            InvCode = firstSrc,
+            DLCode = string.IsNullOrWhiteSpace(firstEntity.DLCode) ? InvConst.DefaultDlCode : firstEntity.DLCode,
+            PMType = string.IsNullOrWhiteSpace(firstEntity.PMType) ? InvConst.DefaultPmType : firstEntity.PMType,
+            CreateDTimeSv = nowStr,
+            CreateBySv = who,
+            ApprDTime = nowStr,
+            ApprBy = who,
+            LUDTime = nowStr,
+            LUBy = who,
+            IF_InvOutFGStatus = InvConst.DocStatus.Approve,
+            Remark = $"Xuất kho điều chuyển {firstSrc} → {firstDest} ({updated.Count} tem)",
+            LogLUDTime = nowStr,
+            LogLUBy = who,
+            CreateBy = who,
+            UpdateBy = who
+        });
+
+        // Phase 2: Phiếu nhập điều chuyển tại kho đích HUNGYEN (InInvMove)
+        db.InvInFGs.Add(new InvFInventoryInFG
+        {
+            IF_InvInFGNo = inDocNo,
+            FormInType = InvConst.FormInType.Auto,
+            InvInType = "MOVE",
+            DLCode = string.IsNullOrWhiteSpace(firstEntity.DLCode) ? InvConst.DefaultDlCode : firstEntity.DLCode,
+            InvCode = firstDest,
+            PMType = string.IsNullOrWhiteSpace(firstEntity.PMType) ? InvConst.DefaultPmType : firstEntity.PMType,
+            CreateDTimeSv = nowStr,
+            CreateBySv = who,
+            ApprDTime = nowStr,
+            ApprBy = who,
+            LUDTime = nowStr,
+            LUBy = who,
+            IF_InvInFGStatus = InvConst.DocStatus.Approve,
+            Remark = $"Nhập kho điều chuyển từ {firstSrc} → {firstDest} ({updated.Count} tem)",
+            LogLUDTime = nowStr,
+            LogLUBy = who,
+            CreateBy = who,
+            UpdateBy = who
+        });
+
+        foreach (var grp in updated.GroupBy(x => (x.SourceInv, x.DestInv, x.Entity.PartCode)))
+        {
+            var cnt = grp.Count();
+            db.InvOutFGDtls.Add(new InvFInventoryOutFGDtl
+            {
+                IF_InvOutFGNo = outDocNo,
+                PartCode = grp.Key.PartCode,
+                Qty = cnt,
+                IF_InvOutFGStatusDtl = InvConst.DocStatus.Approve,
+                LogLUDTime = nowStr,
+                LogLUBy = who,
+                CreateBy = who,
+                UpdateBy = who
+            });
+            db.InvInFGDtls.Add(new InvFInventoryInFGDtl
+            {
+                IF_InvInFGNo = inDocNo,
+                PartCode = grp.Key.PartCode,
+                Qty = cnt,
+                ProductionDate = today,
+                IF_InvInFGStatusDtl = InvConst.DocStatus.Approve,
+                LogLUDTime = nowStr,
+                LogLUBy = who,
+                CreateBy = who,
+                UpdateBy = who
+            });
+            await AdjustInventoryBalanceAsync(grp.Key.SourceInv, grp.Key.PartCode, -cnt, who);
+            await AdjustInventoryBalanceAsync(grp.Key.DestInv, grp.Key.PartCode, cnt, who);
+            RecordInventoryTx(grp.Key.SourceInv, grp.Key.PartCode, -cnt, "InvInventoryBalanceSerial_OutInvMove", "INVF_INVENTORYOUTFG", outDocNo, $"Xuất kho điều chuyển {grp.Key.SourceInv} → {grp.Key.DestInv} ({cnt} tem)", who, nowStr);
+            RecordInventoryTx(grp.Key.DestInv, grp.Key.PartCode, cnt, "InvInventoryBalanceSerial_InInvMove", "INVF_INVENTORYINFG", inDocNo, $"Nhập kho điều chuyển từ {grp.Key.SourceInv} → {grp.Key.DestInv} ({cnt} tem)", who, nowStr);
+        }
+
+        await db.SaveChangesAsync();
+        return (true, $"Xuất kho điều chuyển thành công! (Xuất {outDocNo} → Nhập {inDocNo}, {updated.Count} tem về kho {firstDest})", null, outDocNo, inDocNo, updated.Select(x => x.Entity).ToList());
     }
 
     public string BuildCsv<T>(IEnumerable<T> items, (string Header, Func<T, object?> Getter)[] columns)

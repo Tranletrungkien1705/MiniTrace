@@ -162,9 +162,25 @@ public static class Seeder
                 (InvConst.ErrMapCode.BoxKhongCo, "Mã hộp không tồn tại trong kho"),
                 (InvConst.ErrMapCode.InvalidKhoDC, "Kho điều chuyển không hợp lệ"),
                 (InvConst.ErrMapCode.QuetThieu, "Quét thiếu thông tin serial/hộp/thùng"),
+                (InvConst.ErrMapCode.ThuLoi, "Mã thùng không đúng định dạng (THU/VGC)"),
             };
             foreach (var (code, name) in errs)
                 db.InvErrMaps.Add(new InvErrMapInInventory { ErrMapCode = code, ErrMapName = name, Remark = "Seed từ Const.Biz.cs", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
+        else if (!await db.InvErrMaps.AnyAsync(e => e.ErrMapCode == InvConst.ErrMapCode.ThuLoi))
+        {
+            db.InvErrMaps.Add(new InvErrMapInInventory { ErrMapCode = InvConst.ErrMapCode.ThuLoi, ErrMapName = "Mã thùng không đúng định dạng (THU/VGC)", Remark = "Seed bổ sung Wave 2", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.MstInventories.AnyAsync())
+        {
+            db.MstInventories.AddRange(
+                new MstInventory { InvCode = "HUNGYEN", InvCodeParent = "VGLA", InvBUCode = "VGLA", InvBUPattern = "/VGLA/HUNGYEN/", InvLevel = 1, InvLevelType = "ROOT", InvType = "FG", InvName = "Kho trung tâm Hưng Yên", InvAddress = "KCN Phố Nối, Hưng Yên", InvContactName = "Thủ kho Hưng Yên", InvContactPhone = "02213888111", FlagActive = "1", Remark = "Kho đích điều chuyển chuẩn (InvCodeDC)", CreateBy = "system", LogLUBy = "system" },
+                new MstInventory { InvCode = "THUYNGUYEN", InvCodeParent = "HUNGYEN", InvBUCode = "VGLA", InvBUPattern = "/VGLA/HUNGYEN/THUYNGUYEN/", InvLevel = 2, InvLevelType = "FACTORY", InvType = "FG", InvName = "Kho nhà máy Thủy Nguyên", InvAddress = "Thủy Nguyên, Hải Phòng", InvContactName = "Thủ kho Thủy Nguyên", InvContactPhone = "02253777222", FlagActive = "1", Remark = "Kho nhà máy sản xuất Sứ/Sen vòi", CreateBy = "system", LogLUBy = "system" },
+                new MstInventory { InvCode = "TIENSON", InvCodeParent = "HUNGYEN", InvBUCode = "VGLA", InvBUPattern = "/VGLA/HUNGYEN/TIENSON/", InvLevel = 2, InvLevelType = "FACTORY", InvType = "FG", InvName = "Kho nhà máy Tiên Sơn", InvAddress = "KCN Tiên Sơn, Bắc Ninh", InvContactName = "Thủ kho Tiên Sơn", InvContactPhone = "02223666333", FlagActive = "1", Remark = "Kho nhà máy sản xuất Sứ", CreateBy = "system", LogLUBy = "system" }
+            );
             await db.SaveChangesAsync();
         }
 
@@ -296,19 +312,188 @@ public static class Seeder
             );
             await db.SaveChangesAsync();
         }
+
+        // Seed bổ sung Wave 2: hộp rời chưa đóng thùng (BoxNoCanNo) & thùng ở kho nhà máy THUYNGUYEN (CanNoAgentCodeDC)
+        if (!await db.InvBoxes.AnyAsync())
+        {
+            for (var i = 1; i <= 10; i++)
+            {
+                db.InvBoxes.Add(new InvInventoryBox
+                {
+                    BoxNo = $"{InvConst.PrefixBox}B{i:0000}",
+                    SecretNo = $"BSEC{20260000 + i}",
+                    Remark = "Kho sinh mã hộp Sen vòi mẫu",
+                    LogLUDTime = nowStr,
+                    LogLUBy = "system",
+                    CreateBy = "system"
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        // Serial đã ghép hộp chưa ghép thùng (FlagBox=1, FlagCan=0) để test BoxNoCanNo
+        var sBox5 = $"{InvConst.PrefixSerial}VGC20260005";
+        if (!await db.InvBalanceSerials.AnyAsync(x => x.SerialNo_Actual == sBox5))
+        {
+            db.InvBalanceSerials.AddRange(
+                new InvInventoryBalanceSerial
+                {
+                    InvCode = InvConst.DefaultInvCode, OriginalInvCode = InvConst.DefaultInvCode, DLCode = InvConst.DefaultDlCode,
+                    PartCode = "SV-VG111", PMType = "SV", SerialNo = sBox5, SerialNo_Actual = sBox5,
+                    SecretNo = "SEC20260005", BoxNo = $"{InvConst.PrefixBox}B0005", CanNo = "", AgentCode = "",
+                    UserBox = "kcs01", ProductionDate = today, PackageDate = today,
+                    FlagMap = "0", FlagUI = "1", FlagBox = "1", FlagCan = "0", FlagSales = "0",
+                    FormInType = InvConst.FormInType.Manual,
+                    CreateDTimeSv = nowStr, InvDTime = nowStr, BoxDTime = nowStr,
+                    CreateBySv = "minitrace", InvBy = "minitrace", BoxBy = "minitrace",
+                    LUDTime = nowStr, LUBy = "minitrace", LogLUDTime = nowStr, LogLUBy = "minitrace", CreateBy = "system"
+                },
+                new InvInventoryBalanceSerial
+                {
+                    InvCode = InvConst.DefaultInvCode, OriginalInvCode = InvConst.DefaultInvCode, DLCode = InvConst.DefaultDlCode,
+                    PartCode = "SV-VG514", PMType = "SV", SerialNo = $"{InvConst.PrefixSerial}VGC20260006", SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260006",
+                    SecretNo = "SEC20260006", BoxNo = $"{InvConst.PrefixBox}B0006", CanNo = "", AgentCode = "",
+                    UserBox = "kcs01", ProductionDate = today, PackageDate = today,
+                    FlagMap = "0", FlagUI = "1", FlagBox = "1", FlagCan = "0", FlagSales = "0",
+                    FormInType = InvConst.FormInType.Manual,
+                    CreateDTimeSv = nowStr, InvDTime = nowStr, BoxDTime = nowStr,
+                    CreateBySv = "minitrace", InvBy = "minitrace", BoxBy = "minitrace",
+                    LUDTime = nowStr, LUBy = "minitrace", LogLUDTime = nowStr, LogLUBy = "minitrace", CreateBy = "system"
+                }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // Serial tồn ở kho nhà máy THUYNGUYEN sẵn sàng xuất kho điều chuyển về HUNGYEN (CanNoAgentCodeDC)
+        var sDc7 = $"{InvConst.PrefixSerial}VGC20260007";
+        if (!await db.InvBalanceSerials.AnyAsync(x => x.SerialNo_Actual == sDc7))
+        {
+            db.InvBalanceSerials.AddRange(
+                new InvInventoryBalanceSerial
+                {
+                    InvCode = "THUYNGUYEN", OriginalInvCode = "THUYNGUYEN", DLCode = InvConst.DefaultDlCode,
+                    PartCode = "SU-C108", PMType = "SU", SerialNo = sDc7, SerialNo_Actual = sDc7,
+                    SecretNo = "SEC20260007", BoxNo = "", CanNo = "THU-TN-0001", AgentCode = "",
+                    UserCan = "kcs03", UserKCS = "kcs03", ProductionDate = today, PackageDate = today,
+                    FlagMap = "0", FlagUI = "1", FlagBox = "0", FlagCan = "1", FlagSales = "0",
+                    FormInType = InvConst.FormInType.Auto,
+                    CreateDTimeSv = nowStr, InvDTime = nowStr, CanDTime = nowStr,
+                    CreateBySv = "minitrace", InvBy = "minitrace", CanBy = "minitrace",
+                    LUDTime = nowStr, LUBy = "minitrace", LogLUDTime = nowStr, LogLUBy = "minitrace", CreateBy = "system"
+                },
+                new InvInventoryBalanceSerial
+                {
+                    InvCode = "THUYNGUYEN", OriginalInvCode = "THUYNGUYEN", DLCode = InvConst.DefaultDlCode,
+                    PartCode = "SU-C108", PMType = "SU", SerialNo = $"{InvConst.PrefixSerial}VGC20260008", SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260008",
+                    SecretNo = "SEC20260008", BoxNo = "", CanNo = "THU-TN-0001", AgentCode = "",
+                    UserCan = "kcs03", UserKCS = "kcs03", ProductionDate = today, PackageDate = today,
+                    FlagMap = "0", FlagUI = "1", FlagBox = "0", FlagCan = "1", FlagSales = "0",
+                    FormInType = InvConst.FormInType.Auto,
+                    CreateDTimeSv = nowStr, InvDTime = nowStr, CanDTime = nowStr,
+                    CreateBySv = "minitrace", InvBy = "minitrace", CanBy = "minitrace",
+                    LUDTime = nowStr, LUBy = "minitrace", LogLUDTime = nowStr, LogLUBy = "minitrace", CreateBy = "system"
+                }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // Bảng tồn kho hiện tại Inv_InventoryBalance (nguồn báo cáo RptInvBalanceSerial.cshtml)
+        if (!await db.InvBalances.AnyAsync())
+        {
+            db.InvBalances.AddRange(
+                new InvInventoryBalance { InvCode = "HUNGYEN", PartCode = "SV-VG111", QtyTotalOK = 2, QtyAvailOK = 2, QtyPlanTotal = 2, QtyPlanAvail = 2, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new InvInventoryBalance { InvCode = "HUNGYEN", PartCode = "SV-VG514", QtyTotalOK = 2, QtyAvailOK = 2, QtyPlanTotal = 2, QtyPlanAvail = 2, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new InvInventoryBalance { InvCode = "THUYNGUYEN", PartCode = "SU-C108", QtyTotalOK = 2, QtyAvailOK = 2, QtyPlanTotal = 2, QtyPlanAvail = 2, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new InvInventoryBalance { InvCode = "HUNGYEN", PartCode = "SU-C108", QtyTotalOK = 50, QtyAvailOK = 50, QtyPlanTotal = 50, QtyPlanAvail = 50, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // Sổ cái phát sinh Inv_InventoryTransaction (nguồn chuẩn tính TotalQtyIn / TotalQtyOut của RptInvInventoryBalanceMonth)
+        if (!await db.InvTransactions.AnyAsync())
+        {
+            db.InvTransactions.AddRange(
+                new InvInventoryTransaction { AutoId = "TX20260001", InvCode = InvConst.DefaultInvCode, PartCode = "SV-VG111", QtyChTotalOK = 40, QtyPlanChTotal = 40, CreateDTimeSv = nowStr, CreateBySv = "minitrace", FunctionName = "InvFInventoryInFG_Approve", RefType = "INVF_INVENTORYINFG", RefCode00 = "IN20260001", Remark = "Nhập kho thành phẩm trong kỳ", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system" },
+                new InvInventoryTransaction { AutoId = "TX20260002", InvCode = InvConst.DefaultInvCode, PartCode = "SV-VG111", QtyChTotalOK = -25, QtyPlanChTotal = -25, CreateDTimeSv = nowStr, CreateBySv = "minitrace", FunctionName = "InvFInventoryOutFG_Approve", RefType = "INVF_INVENTORYOUTFG", RefCode00 = "OUT20260001", Remark = "Xuất kho đại lý trong kỳ", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system" },
+                new InvInventoryTransaction { AutoId = "TX20260003", InvCode = InvConst.DefaultInvCode, PartCode = "SV-VG514", QtyChTotalOK = 35, QtyPlanChTotal = 35, CreateDTimeSv = nowStr, CreateBySv = "minitrace", FunctionName = "InvFInventoryInFG_Approve", RefType = "INVF_INVENTORYINFG", RefCode00 = "IN20260001", Remark = "Nhập kho thành phẩm trong kỳ", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system" },
+                new InvInventoryTransaction { AutoId = "TX20260004", InvCode = InvConst.DefaultInvCode, PartCode = "SV-VG514", QtyChTotalOK = -15, QtyPlanChTotal = -15, CreateDTimeSv = nowStr, CreateBySv = "minitrace", FunctionName = "InvFInventoryOutFG_Approve", RefType = "INVF_INVENTORYOUTFG", RefCode00 = "OUT20260001", Remark = "Xuất kho đại lý trong kỳ", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system" },
+                new InvInventoryTransaction { AutoId = "TX20260005", InvCode = InvConst.DefaultInvCode, PartCode = "SU-C108", QtyChTotalOK = 15, QtyPlanChTotal = 15, CreateDTimeSv = nowStr, CreateBySv = "minitrace", FunctionName = "InvFInventoryInFG_Approve", RefType = "INVF_INVENTORYINFG", RefCode00 = "IN20260001", Remark = "Nhập kho thành phẩm trong kỳ", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system" },
+                new InvInventoryTransaction { AutoId = "TX20260006", InvCode = InvConst.DefaultInvCode, PartCode = "SU-C108", QtyChTotalOK = -10, QtyPlanChTotal = -10, CreateDTimeSv = nowStr, CreateBySv = "minitrace", FunctionName = "InvFInventoryOutFG_Approve", RefType = "INVF_INVENTORYOUTFG", RefCode00 = "OUT20260001", Remark = "Xuất kho đại lý trong kỳ", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
     }
 
     private static async Task MigratePostgresAsync(AppDbContext db)
     {
         if (!db.Database.IsNpgsql()) return;
         var def = TenantContext.DefaultOrgId;
-        var tables = new[] { "Products", "Units", "Events" };
         var sql = new List<string>
         {
+            "CREATE SCHEMA IF NOT EXISTS minitrace",
             "CREATE TABLE IF NOT EXISTS minitrace.\"Orgs\" (\"Id\" uuid PRIMARY KEY, \"Name\" text NOT NULL DEFAULT '', \"ApiKey\" text NOT NULL DEFAULT '', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_Orgs_ApiKey\" ON minitrace.\"Orgs\" (\"ApiKey\")",
         };
-        foreach (var t in tables) sql.Add($"ALTER TABLE minitrace.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
+
+        // Tự động tạo bảng & bổ sung cột còn thiếu cho toàn bộ entity EF Core (gồm cả 16 bảng iNOS.InBrand)
+        foreach (var et in db.Model.GetEntityTypes())
+        {
+            var tableName = et.GetTableName();
+            if (string.IsNullOrWhiteSpace(tableName) || string.Equals(tableName, "Orgs", StringComparison.OrdinalIgnoreCase)) continue;
+            var schema = et.GetSchema() ?? "minitrace";
+            var storeId = StoreObjectIdentifier.Table(tableName, et.GetSchema());
+            var props = et.GetProperties().ToList();
+
+            var colDefs = new List<string>();
+            foreach (var p in props)
+            {
+                var colName = p.GetColumnName(storeId) ?? p.Name;
+                var pgType = MapPostgresType(p.ClrType);
+                if (p.IsPrimaryKey() && p.ClrType == typeof(int))
+                    colDefs.Add($"\"{colName}\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY");
+                else if (p.IsPrimaryKey())
+                    colDefs.Add($"\"{colName}\" {pgType} NOT NULL PRIMARY KEY");
+                else
+                {
+                    var notNull = !p.IsNullable ? $" NOT NULL DEFAULT {DefaultPostgresLiteral(p.ClrType, def)}" : "";
+                    colDefs.Add($"\"{colName}\" {pgType}{notNull}");
+                }
+            }
+            sql.Add($"CREATE TABLE IF NOT EXISTS {schema}.\"{tableName}\" ({string.Join(", ", colDefs)})");
+
+            foreach (var p in props)
+            {
+                if (p.IsPrimaryKey()) continue;
+                var colName = p.GetColumnName(storeId) ?? p.Name;
+                var pgType = MapPostgresType(p.ClrType);
+                var notNull = !p.IsNullable ? $" NOT NULL DEFAULT {DefaultPostgresLiteral(p.ClrType, def)}" : "";
+                sql.Add($"ALTER TABLE {schema}.\"{tableName}\" ADD COLUMN IF NOT EXISTS \"{colName}\" {pgType}{notNull}");
+            }
+        }
+
         foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }
+    }
+
+    private static string MapPostgresType(Type clrType)
+    {
+        var t = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        if (t == typeof(int) || t.IsEnum) return "integer";
+        if (t == typeof(long)) return "bigint";
+        if (t == typeof(bool)) return "boolean";
+        if (t == typeof(double) || t == typeof(float) || t == typeof(decimal)) return "double precision";
+        if (t == typeof(Guid)) return "uuid";
+        if (t == typeof(DateTime)) return "timestamp";
+        return "text";
+    }
+
+    private static string DefaultPostgresLiteral(Type clrType, Guid defaultOrgId)
+    {
+        var t = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        if (t == typeof(int) || t == typeof(long) || t.IsEnum) return "0";
+        if (t == typeof(bool)) return "false";
+        if (t == typeof(double) || t == typeof(float) || t == typeof(decimal)) return "0.0";
+        if (t == typeof(Guid)) return $"'{defaultOrgId}'";
+        if (t == typeof(DateTime)) return "now()";
+        return "''";
     }
 }

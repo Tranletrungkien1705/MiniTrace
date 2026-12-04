@@ -128,4 +128,34 @@ public class ReportsController(IInventoryReportAndSerialService svc) : Controlle
         ]);
         return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"RptInvFInventoryInFGSum_{DateTime.Now:yyyyMMddHHmmss}.csv");
     }
+
+    // 4. Báo cáo tồn kho hiện tại (RptInvBalanceSerial.cshtml — port 1:1 ReportsController.cs:263-380)
+    [HttpGet]
+    public async Task<IActionResult> RptInvBalanceSerial(
+        string? partcode = "", string? invcode = "", string? init = "search")
+    {
+        ViewBag.ListPart = await svc.GetActivePartsAsync();
+        ViewBag.ListInventory = await svc.GetActiveInventoriesAsync();
+        ViewBag.PartCode = partcode ?? "";
+        ViewBag.InvCode = invcode ?? "";
+
+        var list = string.Equals(init, "init", StringComparison.OrdinalIgnoreCase)
+            ? new List<RptInvBalanceSerialRow>()
+            : await svc.GetRptInvBalanceSerialAsync(partcode, invcode);
+
+        return View(list);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ExportRptInvBalanceSerial(string? partcode = "", string? invcode = "")
+    {
+        var list = await svc.GetRptInvBalanceSerialAsync(partcode, invcode);
+        var csv = svc.BuildCsv(list, [
+            ("Mã kho", x => x.InvCode),
+            ("Mã sản phẩm", x => x.PartCode),
+            ("Tên sản phẩm", x => x.PartName),
+            ("Số lượng tồn", x => x.QtyPlanTotal),
+        ]);
+        return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"RptInvBalanceSerial_{DateTime.Now:yyyyMMddHHmmss}.csv");
+    }
 }

@@ -18,7 +18,7 @@
 </div>
 
 <div class="card mb-3">
-    <div class="card-header bg-white fw-semibold"><i class="bi bi-arrow-left-right me-1"></i>Import dữ liệu máy quét (Thùng hiện tại → Thùng thay thế; Sen vòi: Hộp hiện tại → Hộp thay thế)</div>
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-arrow-left-right me-1"></i>Import dữ liệu máy quét (Thứ tự chuẩn Sen vòi: Thùng hiện tại → Hộp hiện tại → Hộp thay thế → Thùng thay thế)</div>
     <div class="card-body">
         <form method="post" action="@Url.Action("ImportCanBoxReplace", "Inv_InventoryBalanceSerial")" enctype="multipart/form-data" class="row g-3">
             @Html.AntiForgeryToken()
@@ -33,7 +33,7 @@
             <div class="col-md-8">
                 <label for="rawText" class="form-label small fw-semibold">Dữ liệu máy quét</label>
                 <textarea id="rawText" name="rawText" rows="5" class="form-control form-control-sm font-monospace"
-                          placeholder="THU-2026-0002&#10;THU-2026-0099&#10;http://pms.viglacera.vn/BOX?QR=B0003&#10;http://pms.viglacera.vn/BOX?QR=B0099">@rawText</textarea>
+                          placeholder="THU-2026-0002&#10;http://pms.viglacera.vn/BOX?QR=B0003&#10;http://pms.viglacera.vn/BOX?QR=B0099&#10;THU-2026-0099">@rawText</textarea>
                 <div class="mt-2 d-flex gap-2">
                     <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-upload me-1"></i>Import &amp; Kiểm tra</button>
                     <button type="button" class="btn btn-outline-secondary btn-sm" onclick="fillSampleReplace();">Điền mẫu thay thế</button>
@@ -225,9 +225,9 @@
     function fillSampleReplace() {
         document.getElementById('rawText').value = [
             'THU-2026-0002',
-            'THU-2026-0099',
             'http://pms.viglacera.vn/BOX?QR=B0003',
-            'http://pms.viglacera.vn/BOX?QR=B0099'
+            'http://pms.viglacera.vn/BOX?QR=B0099',
+            'THU-2026-0099'
         ].join('\n');
     }
 </script>

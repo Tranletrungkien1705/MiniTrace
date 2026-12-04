@@ -126,4 +126,227 @@ public class Inv_InventoryBalanceSerialController(IInventoryReportAndSerialServi
         TempData[ok ? "Success" : "Error"] = msg;
         return RedirectToAction(nameof(CanBoxReplace), new { isSenVoi = vm.IsSenVoi });
     }
+
+    // =========================================================================
+    // WAVE 2 — 4 MÀN HÌNH QUÉT GHÉP HỘP-THÙNG & XUẤT KHO SỨ / SEN VÒI / ĐIỀU CHUYỂN
+    // =========================================================================
+
+    // W2-1. Ghép Mã hộp - Mã thùng (BoxNoCanNo.cshtml / MapBoxNoCanNo)
+    [HttpGet]
+    public async Task<IActionResult> BoxNoCanNo()
+    {
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.UserCan = "";
+        ViewBag.UserKCS = "";
+        ViewBag.RawText = "";
+        ViewBag.ListDuLieuMayQuet = new List<string>();
+        ViewBag.PendingBoxes = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagBox == InvConst.Flag.Active && x.FlagCan == InvConst.Flag.No && x.FlagSales == InvConst.Flag.No)
+            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+        return View(new List<BoxNoCanNoRow>());
+    }
+
+    [HttpGet]
+    public Task<IActionResult> MapBoxNoCanNo() => BoxNoCanNo();
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ImportBoxNoCanNo(string? rawText, string? userCan, string? userKcs, IFormFile? txtFile)
+    {
+        if (txtFile != null && txtFile.Length > 0)
+        {
+            using var reader = new StreamReader(txtFile.OpenReadStream());
+            rawText = await reader.ReadToEndAsync();
+        }
+        var (rawLines, rows) = await svc.ParseAndValidateBoxNoCanNoAsync(rawText);
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.UserCan = userCan ?? "";
+        ViewBag.UserKCS = userKcs ?? "";
+        ViewBag.RawText = rawText ?? "";
+        ViewBag.ListDuLieuMayQuet = rawLines;
+        ViewBag.PendingBoxes = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagBox == InvConst.Flag.Active && x.FlagCan == InvConst.Flag.No && x.FlagSales == InvConst.Flag.No)
+            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+        return View("BoxNoCanNo", rows);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveBoxNoCanNo(string? userCan, string? userKcs, string? rowsJson, int[]? pick)
+    {
+        var allRows = string.IsNullOrWhiteSpace(rowsJson)
+            ? new List<BoxNoCanNoRow>()
+            : (JsonSerializer.Deserialize<List<BoxNoCanNoRow>>(rowsJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? []);
+
+        var pickSet = (pick ?? []).ToHashSet();
+        var selected = pickSet.Count > 0
+            ? allRows.Where(r => pickSet.Contains(r.Idx) && r.InputStatus == "1").ToList()
+            : allRows.Where(r => r.InputStatus == "1").ToList();
+
+        var (ok, msg, _, _) = await svc.SaveBoxNoCanNoAsync(selected, userCan ?? "", userKcs ?? "", "minitrace");
+        TempData[ok ? "Success" : "Error"] = msg;
+        return RedirectToAction(nameof(BoxNoCanNo));
+    }
+
+    // W2-2. Xuất hàng Sứ — Thùng -> Đại lý (CanNoAgentCode.cshtml / MapCanNoAgentCode)
+    [HttpGet]
+    public async Task<IActionResult> CanNoAgentCode()
+    {
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.RawText = "";
+        ViewBag.ListDuLieuMayQuet = new List<string>();
+        ViewBag.ListAgent = await svc.GetActiveAgentsAsync();
+        ViewBag.ReadyCans = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagCan == InvConst.Flag.Active && x.FlagSales == InvConst.Flag.No && x.CanNo != null && x.CanNo != "")
+            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+        return View(new List<OutInvRow>());
+    }
+
+    [HttpGet]
+    public Task<IActionResult> MapCanNoAgentCode() => CanNoAgentCode();
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ImportCanNoAgentCode(string? rawText, IFormFile? txtFile)
+    {
+        if (txtFile != null && txtFile.Length > 0)
+        {
+            using var reader = new StreamReader(txtFile.OpenReadStream());
+            rawText = await reader.ReadToEndAsync();
+        }
+        var (rawLines, rows) = await svc.ParseAndValidateOutInvAsync(rawText, allowBox: false);
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.RawText = rawText ?? "";
+        ViewBag.ListDuLieuMayQuet = rawLines;
+        ViewBag.ListAgent = await svc.GetActiveAgentsAsync();
+        ViewBag.ReadyCans = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagCan == InvConst.Flag.Active && x.FlagSales == InvConst.Flag.No && x.CanNo != null && x.CanNo != "")
+            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+        return View("CanNoAgentCode", rows);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveCanNoAgentCode(string? rowsJson, int[]? pick)
+    {
+        var allRows = string.IsNullOrWhiteSpace(rowsJson)
+            ? new List<OutInvRow>()
+            : (JsonSerializer.Deserialize<List<OutInvRow>>(rowsJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? []);
+
+        var pickSet = (pick ?? []).ToHashSet();
+        var selectedRows = pickSet.Count > 0
+            ? allRows.Where(r => pickSet.Contains(r.Idx) && r.InputStatus == "1").ToList()
+            : allRows.Where(r => r.InputStatus == "1").ToList();
+        var details = selectedRows.SelectMany(r => r.LstInvInvBalSerialOutInvDtls).ToList();
+
+        var (ok, msg, _, _, _) = await svc.SaveOutInvAsync(details, "minitrace");
+        TempData[ok ? "Success" : "Error"] = msg;
+        return RedirectToAction(nameof(CanNoAgentCode));
+    }
+
+    // W2-3. Xuất hàng Sen vòi — Thùng/Hộp -> Đại lý (CanNoAgentCodeSV.cshtml / MapCanNoAgentCodeSV)
+    [HttpGet]
+    public async Task<IActionResult> CanNoAgentCodeSV()
+    {
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.RawText = "";
+        ViewBag.ListDuLieuMayQuet = new List<string>();
+        ViewBag.ListAgent = await svc.GetActiveAgentsAsync();
+        ViewBag.ReadySerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagSales == InvConst.Flag.No && ((x.CanNo != null && x.CanNo != "") || (x.BoxNo != null && x.BoxNo != "")))
+            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+        return View(new List<OutInvRow>());
+    }
+
+    [HttpGet]
+    public Task<IActionResult> MapCanNoAgentCodeSV() => CanNoAgentCodeSV();
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ImportCanNoAgentCodeSV(string? rawText, IFormFile? txtFile)
+    {
+        if (txtFile != null && txtFile.Length > 0)
+        {
+            using var reader = new StreamReader(txtFile.OpenReadStream());
+            rawText = await reader.ReadToEndAsync();
+        }
+        var (rawLines, rows) = await svc.ParseAndValidateOutInvAsync(rawText, allowBox: true);
+        ViewBag.InvCode = InvConst.DefaultInvCode;
+        ViewBag.RawText = rawText ?? "";
+        ViewBag.ListDuLieuMayQuet = rawLines;
+        ViewBag.ListAgent = await svc.GetActiveAgentsAsync();
+        ViewBag.ReadySerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagSales == InvConst.Flag.No && ((x.CanNo != null && x.CanNo != "") || (x.BoxNo != null && x.BoxNo != "")))
+            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+        return View("CanNoAgentCodeSV", rows);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveCanNoAgentCodeSV(string? rowsJson, int[]? pick)
+    {
+        var allRows = string.IsNullOrWhiteSpace(rowsJson)
+            ? new List<OutInvRow>()
+            : (JsonSerializer.Deserialize<List<OutInvRow>>(rowsJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? []);
+
+        var pickSet = (pick ?? []).ToHashSet();
+        var selectedRows = pickSet.Count > 0
+            ? allRows.Where(r => pickSet.Contains(r.Idx) && r.InputStatus == "1").ToList()
+            : allRows.Where(r => r.InputStatus == "1").ToList();
+        var details = selectedRows.SelectMany(r => r.LstInvInvBalSerialOutInvDtls).ToList();
+
+        var (ok, msg, _, _, _) = await svc.SaveOutInvAsync(details, "minitrace");
+        TempData[ok ? "Success" : "Error"] = msg;
+        return RedirectToAction(nameof(CanNoAgentCodeSV));
+    }
+
+    // W2-4. Xuất kho điều chuyển — Thùng -> Kho HUNGYEN (CanNoAgentCodeDC.cshtml / MapCanNoAgentCodeDC)
+    [HttpGet]
+    public async Task<IActionResult> CanNoAgentCodeDC()
+    {
+        ViewBag.OriginalInvCode = "THUYNGUYEN";
+        ViewBag.DestInvCode = InvConst.InvCodeDC;
+        ViewBag.RawText = "";
+        ViewBag.ListDuLieuMayQuet = new List<string>();
+        ViewBag.ListInventory = await svc.GetActiveInventoriesAsync();
+        ViewBag.ReadyMoveSerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagSales == InvConst.Flag.No && x.FlagCan == InvConst.Flag.Active && x.InvCode != InvConst.InvCodeDC)
+            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+        return View(new List<OutInvRow>());
+    }
+
+    [HttpGet]
+    public Task<IActionResult> MapCanNoAgentCodeDC() => CanNoAgentCodeDC();
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ImportCanNoAgentCodeDC(string? rawText, IFormFile? txtFile)
+    {
+        if (txtFile != null && txtFile.Length > 0)
+        {
+            using var reader = new StreamReader(txtFile.OpenReadStream());
+            rawText = await reader.ReadToEndAsync();
+        }
+        var (rawLines, rows) = await svc.ParseAndValidateOutInvMoveAsync(rawText);
+        ViewBag.OriginalInvCode = rows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.OriginalInvCode))?.OriginalInvCode ?? "THUYNGUYEN";
+        ViewBag.DestInvCode = InvConst.InvCodeDC;
+        ViewBag.RawText = rawText ?? "";
+        ViewBag.ListDuLieuMayQuet = rawLines;
+        ViewBag.ListInventory = await svc.GetActiveInventoriesAsync();
+        ViewBag.ReadyMoveSerials = await db.InvBalanceSerials.AsNoTracking()
+            .Where(x => x.FlagSales == InvConst.Flag.No && x.FlagCan == InvConst.Flag.Active && x.InvCode != InvConst.InvCodeDC)
+            .OrderByDescending(x => x.Id).Take(20).ToListAsync();
+        return View("CanNoAgentCodeDC", rows);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveCanNoAgentCodeDC(string? rowsJson, int[]? pick)
+    {
+        var allRows = string.IsNullOrWhiteSpace(rowsJson)
+            ? new List<OutInvRow>()
+            : (JsonSerializer.Deserialize<List<OutInvRow>>(rowsJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? []);
+
+        var pickSet = (pick ?? []).ToHashSet();
+        var selectedRows = pickSet.Count > 0
+            ? allRows.Where(r => pickSet.Contains(r.Idx) && r.InputStatus == "1").ToList()
+            : allRows.Where(r => r.InputStatus == "1").ToList();
+        var details = selectedRows.SelectMany(r => r.LstInvInvBalSerialOutInvDtls).ToList();
+
+        var (ok, msg, _, _, _, _) = await svc.SaveOutInvMoveAsync(details, "minitrace");
+        TempData[ok ? "Success" : "Error"] = msg;
+        return RedirectToAction(nameof(CanNoAgentCodeDC));
+    }
 }

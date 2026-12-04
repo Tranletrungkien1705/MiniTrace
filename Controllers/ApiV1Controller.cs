@@ -175,13 +175,14 @@ public class ApiV1Controller(
     {
         if (string.IsNullOrWhiteSpace(r.PartCode) || r.Qty <= 0)
             return BadRequest(new { error = "Cần PartCode và Qty > 0." });
-        var part = await db.MstParts.FirstOrDefaultAsync(p => EF.Functions.Like(p.PartCode, r.PartCode.Trim()));
+        var partUpper = r.PartCode.Trim().ToUpperInvariant();
+        var part = await db.MstParts.FirstOrDefaultAsync(p => p.PartCode.ToUpper() == partUpper);
         if (part == null) return NotFound(new { error = $"Không tìm thấy mã sản phẩm '{r.PartCode}' ({InvConst.ErrMapCode.SpKhongCo})." });
 
         var now = DateTime.Now;
         var nowStr = string.IsNullOrWhiteSpace(r.CreateDTimeSv) ? now.ToString("yyyy-MM-dd HH:mm:ss") : r.CreateDTimeSv.Trim();
         var docNo = string.IsNullOrWhiteSpace(r.IF_InvInFGNo) ? $"IN{now:yyMMddHHmmssfff}" : r.IF_InvInFGNo.Trim().ToUpperInvariant();
-        if (await db.InvInFGs.AnyAsync(x => EF.Functions.Like(x.IF_InvInFGNo, docNo)))
+        if (await db.InvInFGs.AnyAsync(x => x.IF_InvInFGNo.ToUpper() == docNo))
             return Conflict(new { error = $"Số phiếu nhập '{docNo}' đã tồn tại." });
 
         var invCode = string.IsNullOrWhiteSpace(r.InvCode) ? InvConst.DefaultInvCode : r.InvCode.Trim().ToUpperInvariant();
@@ -209,13 +210,19 @@ public class ApiV1Controller(
         };
         db.InvInFGs.Add(hdr);
         db.InvInFGDtls.Add(dtl);
+        if (status == InvConst.DocStatus.Approve)
+        {
+            await invSvc.AdjustInventoryBalanceAsync(invCode, part.PartCode, r.Qty, actor);
+            invSvc.RecordInventoryTx(invCode, part.PartCode, r.Qty, "InvFInventoryInFG_Approve", "INVF_INVENTORYINFG", docNo, r.Remark ?? "Phiếu nhập kho thành phẩm", actor, nowStr);
+        }
         await db.SaveChangesAsync();
 
         return Ok(new
         {
             hdr.Id, hdr.IF_InvInFGNo, hdr.FormInType, hdr.InvInType, hdr.DLCode, hdr.InvCode, hdr.PMType,
-            hdr.CreateDTimeSv, hdr.CreateBySv, hdr.ApprDTime, hdr.ApprBy, hdr.IF_InvInFGStatus, hdr.Remark,
-            detail = new { dtl.Id, dtl.IF_InvInFGNo, dtl.PartCode, dtl.Qty, dtl.ProductionDate, dtl.IF_InvInFGStatusDtl }
+            hdr.CreateDTimeSv, hdr.CreateBySv, hdr.ApprDTime, hdr.ApprBy, hdr.LUDTime, hdr.LUBy,
+            hdr.IF_InvInFGStatus, hdr.Remark, hdr.LogLUDTime, hdr.LogLUBy, hdr.CreateBy, hdr.UpdateBy,
+            detail = new { dtl.Id, dtl.IF_InvInFGNo, dtl.PartCode, dtl.Qty, dtl.ProductionDate, dtl.IF_InvInFGStatusDtl, dtl.LogLUDTime, dtl.LogLUBy, dtl.CreateBy, dtl.UpdateBy }
         });
     }
 
@@ -226,15 +233,17 @@ public class ApiV1Controller(
         if (string.IsNullOrWhiteSpace(r.PartCode) || string.IsNullOrWhiteSpace(r.AgentCode) || r.SerialNos == null || r.SerialNos.Count == 0)
             return BadRequest(new { error = "Cần PartCode, AgentCode và danh sách SerialNos." });
 
-        var part = await db.MstParts.FirstOrDefaultAsync(p => EF.Functions.Like(p.PartCode, r.PartCode.Trim()));
+        var partUpper = r.PartCode.Trim().ToUpperInvariant();
+        var agentUpper = r.AgentCode.Trim().ToUpperInvariant();
+        var part = await db.MstParts.FirstOrDefaultAsync(p => p.PartCode.ToUpper() == partUpper);
         if (part == null) return NotFound(new { error = $"Không tìm thấy mã sản phẩm '{r.PartCode}' ({InvConst.ErrMapCode.SpKhongCo})." });
-        var agent = await db.MstAgents.FirstOrDefaultAsync(a => EF.Functions.Like(a.AgentCode, r.AgentCode.Trim()));
+        var agent = await db.MstAgents.FirstOrDefaultAsync(a => a.AgentCode.ToUpper() == agentUpper);
         if (agent == null) return NotFound(new { error = $"Không tìm thấy đại lý '{r.AgentCode}' ({InvConst.ErrMapCode.DlKhongCo})." });
 
         var now = DateTime.Now;
         var nowStr = string.IsNullOrWhiteSpace(r.CreateDTimeSv) ? now.ToString("yyyy-MM-dd HH:mm:ss") : r.CreateDTimeSv.Trim();
         var docNo = string.IsNullOrWhiteSpace(r.IF_InvOutFGNo) ? $"OUT{now:yyMMddHHmmssfff}" : r.IF_InvOutFGNo.Trim().ToUpperInvariant();
-        if (await db.InvOutFGs.AnyAsync(x => EF.Functions.Like(x.IF_InvOutFGNo, docNo)))
+        if (await db.InvOutFGs.AnyAsync(x => x.IF_InvOutFGNo.ToUpper() == docNo))
             return Conflict(new { error = $"Số phiếu xuất '{docNo}' đã tồn tại." });
 
         var invCode = string.IsNullOrWhiteSpace(r.InvCode) ? InvConst.DefaultInvCode : r.InvCode.Trim().ToUpperInvariant();
@@ -247,7 +256,8 @@ public class ApiV1Controller(
         foreach (var rawSer in r.SerialNos.Where(x => !string.IsNullOrWhiteSpace(x)))
         {
             var ser = rawSer.Trim();
-            var s = await db.InvBalanceSerials.FirstOrDefaultAsync(x => EF.Functions.Like(x.SerialNo_Actual, ser));
+            var serUpper = ser.ToUpperInvariant();
+            var s = await db.InvBalanceSerials.FirstOrDefaultAsync(x => x.SerialNo_Actual.ToUpper() == serUpper);
             if (s == null) return NotFound(new { error = $"Serial '{ser}' không có trong tồn kho ({InvConst.ErrMapCode.SeriKoCoKhoXT})." });
             if (s.FlagSales == InvConst.Flag.Active) return BadRequest(new { error = $"Serial '{ser}' đã xuất bán ({InvConst.ErrMapCode.SeriDaBan})." });
             s.AgentCode = agent.AgentCode;
@@ -283,13 +293,19 @@ public class ApiV1Controller(
         };
         db.InvOutFGs.Add(hdr);
         db.InvOutFGDtls.Add(dtl);
+        if (status == InvConst.DocStatus.Approve)
+        {
+            await invSvc.AdjustInventoryBalanceAsync(invCode, part.PartCode, -updatedSerials.Count, actor);
+            invSvc.RecordInventoryTx(invCode, part.PartCode, -updatedSerials.Count, "InvFInventoryOutFG_Approve", "INVF_INVENTORYOUTFG", docNo, r.Remark ?? "Phiếu xuất kho đại lý", actor, nowStr);
+        }
         await db.SaveChangesAsync();
 
         return Ok(new
         {
             hdr.Id, hdr.IF_InvOutFGNo, hdr.FormOutType, hdr.InvOutType, hdr.InvCode, hdr.DLCode, hdr.PMType,
-            hdr.CreateDTimeSv, hdr.CreateBySv, hdr.ApprDTime, hdr.ApprBy, hdr.IF_InvOutFGStatus, hdr.Remark,
-            detail = new { dtl.Id, dtl.IF_InvOutFGNo, dtl.PartCode, dtl.Qty, dtl.IF_InvOutFGStatusDtl },
+            hdr.CreateDTimeSv, hdr.CreateBySv, hdr.ApprDTime, hdr.ApprBy, hdr.LUDTime, hdr.LUBy,
+            hdr.IF_InvOutFGStatus, hdr.Remark, hdr.LogLUDTime, hdr.LogLUBy, hdr.CreateBy, hdr.UpdateBy,
+            detail = new { dtl.Id, dtl.IF_InvOutFGNo, dtl.PartCode, dtl.Qty, dtl.IF_InvOutFGStatusDtl, dtl.LogLUDTime, dtl.LogLUBy, dtl.CreateBy, dtl.UpdateBy },
             serialCount = updatedSerials.Count
         });
     }
@@ -309,7 +325,7 @@ public class ApiV1Controller(
         var actor = string.IsNullOrWhiteSpace(r.LUBy) ? "api" : r.LUBy.Trim();
 
         var exist = await db.InvBalanceMonthDtls.FirstOrDefaultAsync(x =>
-            x.InvBalMonth == monthKey && EF.Functions.Like(x.InvCode, invCode) && EF.Functions.Like(x.PartCode, partCode));
+            x.InvBalMonth == monthKey && x.InvCode.ToUpper() == invCode && x.PartCode.ToUpper() == partCode);
 
         if (exist == null)
         {
@@ -351,12 +367,12 @@ public class ApiV1Controller(
         [FromQuery] string? canNo, [FromQuery] string? agentCode, [FromQuery] string? invCode)
     {
         var q = db.InvBalanceSerials.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(partCode)) q = q.Where(x => EF.Functions.Like(x.PartCode, partCode.Trim()));
+        if (!string.IsNullOrWhiteSpace(partCode)) { var u = partCode.Trim().ToUpperInvariant(); q = q.Where(x => x.PartCode.ToUpper() == u); }
         if (!string.IsNullOrWhiteSpace(serialNo)) q = q.Where(x => EF.Functions.Like(x.SerialNo_Actual, $"%{serialNo.Trim()}%"));
         if (!string.IsNullOrWhiteSpace(boxNo)) q = q.Where(x => x.BoxNo != null && EF.Functions.Like(x.BoxNo, $"%{boxNo.Trim()}%"));
         if (!string.IsNullOrWhiteSpace(canNo)) q = q.Where(x => x.CanNo != null && EF.Functions.Like(x.CanNo, $"%{canNo.Trim()}%"));
-        if (!string.IsNullOrWhiteSpace(agentCode)) q = q.Where(x => x.AgentCode != null && EF.Functions.Like(x.AgentCode, agentCode.Trim()));
-        if (!string.IsNullOrWhiteSpace(invCode)) q = q.Where(x => EF.Functions.Like(x.InvCode, invCode.Trim()));
+        if (!string.IsNullOrWhiteSpace(agentCode)) { var u = agentCode.Trim().ToUpperInvariant(); q = q.Where(x => x.AgentCode != null && x.AgentCode.ToUpper() == u); }
+        if (!string.IsNullOrWhiteSpace(invCode)) { var u = invCode.Trim().ToUpperInvariant(); q = q.Where(x => x.InvCode.ToUpper() == u); }
 
         var list = await q.OrderByDescending(x => x.Id).Take(200).ToListAsync();
         return Ok(list.Select(ToSerialDto));
@@ -395,7 +411,10 @@ public class ApiV1Controller(
         {
             DTimeImport = string.IsNullOrWhiteSpace(r.DTimeImport) ? DateTime.Now.ToString("yyyyMMdd.HHmmss.fff") : r.DTimeImport,
             IsSenVoi = r.IsSenVoi,
+            IsDataError = r.IsDataError,
+            LstInvInventoryCanCurrents = r.CanCurrents ?? [],
             LstInvInventoryCanReplaces = r.CanReplaces ?? [],
+            LstInvInventoryBoxCurrents = r.BoxCurrents ?? [],
             LstInvInventoryBoxReplaces = r.BoxReplaces ?? []
         };
         var (ok, msg, logs) = await invSvc.SaveCanBoxReplaceAsync(vm, r.Actor ?? "api");
@@ -423,15 +442,18 @@ public class ApiV1Controller(
         }));
     }
 
-    /// <summary>Danh mục Mst_Part & Mst_Agent & Inv_InventorySecret (hỗ trợ tạo + tra cứu đủ cột).</summary>
+    /// <summary>Danh mục Mst_Part &amp; Mst_Agent &amp; Mst_Inventory &amp; Inv_InventorySecret &amp; Inv_InventoryBox (hỗ trợ tạo + tra cứu đủ 100% cột).</summary>
     [HttpGet("mst/parts")]
     public async Task<IActionResult> GetMstParts() =>
         Ok((await db.MstParts.AsNoTracking().OrderBy(x => x.PartCode).ToListAsync()).Select(p => new
         {
             p.Id, p.PartCode, p.PartBarCode, p.PartName, p.PartNameFS, p.PartDesc,
             p.PartType, p.PartTypeName, p.PMType, p.BrandCode, p.PartUnitCodeStd, p.PartUnitCodeDefault,
-            p.QtyMaxSt, p.QtyMinSt, p.QtyEffSt, p.UPIn, p.UPOut, p.QtyEffMonth,
-            p.PartOrigin, p.PartStyle, p.FlagInputLot, p.FlagInputSerial, p.FlagActive, p.WarrantyType
+            p.QtyMaxSt, p.QtyMinSt, p.QtyEffSt, p.UPIn, p.UPOut,
+            p.FilePath, p.ImagePath, p.QtyEffMonth, p.PartOrigin, p.PartComponents,
+            p.InstructionForUse, p.PartStorage, p.UrlMnfSequence, p.MnfStandard, p.PartStyle, p.PartIntroduction,
+            p.FlagBOM, p.FlagVirtual, p.FlagInputLot, p.FlagInputSerial, p.FlagActive,
+            p.RemarkForEffUsed, p.WarrantyType, p.LogLUDTime, p.LogLUBy, p.CreateBy, p.UpdateBy
         }));
 
     [HttpPost("mst/parts")]
@@ -440,9 +462,12 @@ public class ApiV1Controller(
         if (string.IsNullOrWhiteSpace(r.PartCode) || string.IsNullOrWhiteSpace(r.PartName))
             return BadRequest(new { error = "Cần PartCode và PartName." });
         r.PartCode = r.PartCode.Trim().ToUpperInvariant();
-        if (await db.MstParts.AnyAsync(p => EF.Functions.Like(p.PartCode, r.PartCode)))
+        if (await db.MstParts.AnyAsync(p => p.PartCode.ToUpper() == r.PartCode))
             return Conflict(new { error = $"PartCode '{r.PartCode}' đã tồn tại." });
         r.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        r.LogLUBy ??= "api";
+        r.CreateBy ??= "api";
+        r.UpdateBy ??= "api";
         db.MstParts.Add(r);
         await db.SaveChangesAsync();
         return Ok(r);
@@ -452,8 +477,188 @@ public class ApiV1Controller(
     public async Task<IActionResult> GetMstAgents() =>
         Ok((await db.MstAgents.AsNoTracking().OrderBy(x => x.AgentCode).ToListAsync()).Select(a => new
         {
-            a.Id, a.AgentCode, a.ProvinceCode, a.DistrictCode, a.AgentName, a.AgentAddress, a.FlagActive
+            a.Id, a.AgentCode, a.ProvinceCode, a.DistrictCode, a.AgentName, a.AgentAddress, a.FlagActive,
+            a.LogLUDTime, a.LogLUBy, a.CreateBy, a.UpdateBy
         }));
+
+    [HttpGet("mst/inventories")]
+    public async Task<IActionResult> GetMstInventories() =>
+        Ok((await db.MstInventories.AsNoTracking().OrderBy(x => x.InvCode).ToListAsync()).Select(i => new
+        {
+            i.Id, i.InvCode, i.InvCodeParent, i.InvBUCode, i.InvBUPattern, i.InvLevel,
+            i.InvLevelType, i.InvType, i.InvName, i.InvAddress,
+            i.InvContactName, i.InvContactPhone, i.InvContactEmail,
+            i.FlagActive, i.Remark, i.LogLUDTime, i.LogLUBy, i.CreateBy, i.UpdateBy
+        }));
+
+    [HttpPost("mst/inventories")]
+    public async Task<IActionResult> CreateMstInventory([FromBody] MstInventory r)
+    {
+        if (string.IsNullOrWhiteSpace(r.InvCode) || string.IsNullOrWhiteSpace(r.InvName))
+            return BadRequest(new { error = "Cần InvCode và InvName." });
+        r.InvCode = r.InvCode.Trim().ToUpperInvariant();
+        if (await db.MstInventories.AnyAsync(i => i.InvCode.ToUpper() == r.InvCode))
+            return Conflict(new { error = $"InvCode '{r.InvCode}' đã tồn tại." });
+        r.LogLUDTime = DateTime.Now;
+        r.LogLUBy ??= "api"; r.CreateBy ??= "api"; r.UpdateBy ??= "api";
+        db.MstInventories.Add(r);
+        await db.SaveChangesAsync();
+        return Ok(r);
+    }
+
+    [HttpGet("inv/boxes")]
+    public async Task<IActionResult> GetInvBoxes() =>
+        Ok((await db.InvBoxes.AsNoTracking().OrderByDescending(x => x.Id).Take(200).ToListAsync()).Select(b => new
+        {
+            b.Id, b.BoxNo, b.SecretNo, b.Remark, b.LogLUDTime, b.LogLUBy, b.CreateBy, b.UpdateBy
+        }));
+
+    [HttpPost("inv/boxes")]
+    public async Task<IActionResult> CreateInvBox([FromBody] InvInventoryBox r)
+    {
+        if (string.IsNullOrWhiteSpace(r.BoxNo))
+            return BadRequest(new { error = "Cần BoxNo." });
+        r.BoxNo = r.BoxNo.Trim();
+        var boxUpper = r.BoxNo.ToUpperInvariant();
+        if (await db.InvBoxes.AnyAsync(b => b.BoxNo.ToUpper() == boxUpper))
+            return Conflict(new { error = $"BoxNo '{r.BoxNo}' đã tồn tại." });
+        r.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        r.LogLUBy ??= "api"; r.CreateBy ??= "api"; r.UpdateBy ??= "api";
+        db.InvBoxes.Add(r);
+        await db.SaveChangesAsync();
+        return Ok(new { r.Id, r.BoxNo, r.SecretNo, r.Remark, r.LogLUDTime, r.LogLUBy, r.CreateBy, r.UpdateBy });
+    }
+
+    [HttpGet("inv/can-dlcs")]
+    public async Task<IActionResult> GetInvCanDlcs() =>
+        Ok((await db.InvCanDlcs.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync()).Select(c => new
+        {
+            c.Id, c.CanNo, c.LogLUDTime, c.LogLUBy
+        }));
+
+    [HttpPost("inv/can-dlcs")]
+    public async Task<IActionResult> CreateInvCanDlc([FromBody] InvInventoryCanDlc r)
+    {
+        if (string.IsNullOrWhiteSpace(r.CanNo))
+            return BadRequest(new { error = "Cần CanNo." });
+        r.CanNo = r.CanNo.Trim().ToUpperInvariant();
+        if (await db.InvCanDlcs.AnyAsync(c => c.CanNo.ToUpper() == r.CanNo))
+            return Conflict(new { error = $"CanNo '{r.CanNo}' đã có trong danh sách ngoại lệ DLC." });
+        r.LogLUDTime = DateTime.Now;
+        r.LogLUBy ??= "api";
+        db.InvCanDlcs.Add(r);
+        await db.SaveChangesAsync();
+        return Ok(new { r.Id, r.CanNo, r.LogLUDTime, r.LogLUBy });
+    }
+
+    [HttpGet("inv/transactions")]
+    public async Task<IActionResult> GetInvTransactions([FromQuery] string? invCode, [FromQuery] string? partCode)
+    {
+        var q = db.InvTransactions.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(invCode)) { var u = invCode.Trim().ToUpperInvariant(); q = q.Where(x => x.InvCode.ToUpper() == u); }
+        if (!string.IsNullOrWhiteSpace(partCode)) { var u = partCode.Trim().ToUpperInvariant(); q = q.Where(x => x.PartCode.ToUpper() == u); }
+        var list = await q.OrderByDescending(x => x.Id).Take(200).ToListAsync();
+        return Ok(list.Select(t => new
+        {
+            t.Id, t.AutoId, t.InvCode, t.PartCode,
+            t.QtyChTotalOK, t.QtyChBlockOK, t.QtyChTotalNG, t.QtyChBlockNG, t.QtyPlanChTotal, t.QtyPlanChBlock,
+            t.Remark, t.CreateDTimeSv, t.CreateBySv, t.FunctionName, t.RefType,
+            t.RefCode00, t.RefCode01, t.RefCode02, t.RefCode03, t.RefCode04, t.RefCode05,
+            t.LogLUDTime, t.LogLUBy, t.CreateBy, t.UpdateBy, t.CreateDTime, t.UpdateDTime
+        }));
+    }
+
+    // =========================================================================
+    // WAVE 2 — PORT 1:1 5 MÀN HÌNH TIẾP THEO (BoxNoCanNo, CanNoAgentCode, CanNoAgentCodeSV, CanNoAgentCodeDC, RptInvBalanceSerial)
+    // =========================================================================
+
+    /// <summary>W2-5. Báo cáo tồn kho hiện tại (port 1:1 RptInvBalanceSerial.cshtml — Inv_InventoryBalance).</summary>
+    [HttpGet("reports/inv-balance-serial")]
+    public async Task<IActionResult> RptInvBalanceSerial([FromQuery] string? partCode, [FromQuery] string? invCode)
+    {
+        var rows = await invSvc.GetRptInvBalanceSerialAsync(partCode, invCode);
+        return Ok(new
+        {
+            count = rows.Count,
+            totalQtyPlanTotal = rows.Sum(r => r.QtyPlanTotal),
+            items = rows.Select(r => new
+            {
+                r.InvCode, r.InvName, r.PartCode, r.PartName, r.PartType,
+                r.QtyTotalOK, r.QtyBlockOK, r.QtyAvailOK,
+                r.QtyTotalNG, r.QtyBlockNG, r.QtyAvailNG,
+                r.QtyPlanTotal, r.QtyPlanBlock, r.QtyPlanAvail,
+                r.CreateDTime, r.UpdateDTime
+            })
+        });
+    }
+
+    /// <summary>W2-1a. Parse &amp; kiểm tra quét ghép Mã hộp - Mã thùng (port 1:1 BoxNoCanNo.cshtml).</summary>
+    [HttpPost("serial-balance/parse-box-can")]
+    public async Task<IActionResult> ParseBoxCan([FromBody] ScanRawReq r)
+    {
+        var (rawLines, rows) = await invSvc.ParseAndValidateBoxNoCanNoAsync(r.RawText);
+        return Ok(new { rawLines, count = rows.Count, validCount = rows.Count(x => x.InputStatus == "1"), rows });
+    }
+
+    /// <summary>W2-1b. Lưu ghép Mã hộp - Mã thùng (port 1:1 BoxNoCanNo.cshtml).</summary>
+    [HttpPost("serial-balance/map-box-can")]
+    public async Task<IActionResult> SaveBoxCan([FromBody] SaveBoxNoCanNoReq r)
+    {
+        var (ok, msg, errCode, updated) = await invSvc.SaveBoxNoCanNoAsync(r.Rows ?? [], r.UserCan ?? "", r.UserKCS ?? "", r.Actor ?? "api");
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, count = updated.Count, items = updated.Select(ToSerialDto) });
+    }
+
+    /// <summary>W2-2a. Parse &amp; kiểm tra xuất hàng Sứ (port 1:1 CanNoAgentCode.cshtml).</summary>
+    [HttpPost("serial-balance/parse-out-inv")]
+    public async Task<IActionResult> ParseOutInv([FromBody] ScanRawReq r)
+    {
+        var (rawLines, rows) = await invSvc.ParseAndValidateOutInvAsync(r.RawText, allowBox: false);
+        return Ok(new { rawLines, count = rows.Count, validCount = rows.Count(x => x.InputStatus == "1"), rows });
+    }
+
+    /// <summary>W2-2b. Lưu xuất hàng Sứ (port 1:1 CanNoAgentCode.cshtml).</summary>
+    [HttpPost("serial-balance/out-inv")]
+    public async Task<IActionResult> SaveOutInv([FromBody] SaveOutInvReq r)
+    {
+        var (ok, msg, errCode, docNo, updated) = await invSvc.SaveOutInvAsync(r.Details ?? [], r.Actor ?? "api");
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, outDocNo = docNo, count = updated.Count, items = updated.Select(ToSerialDto) });
+    }
+
+    /// <summary>W2-3a. Parse &amp; kiểm tra xuất hàng Sen vòi — Thùng/Hộp (port 1:1 CanNoAgentCodeSV.cshtml).</summary>
+    [HttpPost("serial-balance/parse-out-inv-sv")]
+    public async Task<IActionResult> ParseOutInvSV([FromBody] ScanRawReq r)
+    {
+        var (rawLines, rows) = await invSvc.ParseAndValidateOutInvAsync(r.RawText, allowBox: true);
+        return Ok(new { rawLines, count = rows.Count, validCount = rows.Count(x => x.InputStatus == "1"), rows });
+    }
+
+    /// <summary>W2-3b. Lưu xuất hàng Sen vòi (port 1:1 CanNoAgentCodeSV.cshtml).</summary>
+    [HttpPost("serial-balance/out-inv-sv")]
+    public async Task<IActionResult> SaveOutInvSV([FromBody] SaveOutInvReq r)
+    {
+        var (ok, msg, errCode, docNo, updated) = await invSvc.SaveOutInvAsync(r.Details ?? [], r.Actor ?? "api");
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, outDocNo = docNo, count = updated.Count, items = updated.Select(ToSerialDto) });
+    }
+
+    /// <summary>W2-4a. Parse &amp; kiểm tra xuất kho điều chuyển về HUNGYEN (port 1:1 CanNoAgentCodeDC.cshtml).</summary>
+    [HttpPost("serial-balance/parse-out-inv-dc")]
+    public async Task<IActionResult> ParseOutInvDC([FromBody] ScanRawReq r)
+    {
+        var (rawLines, rows) = await invSvc.ParseAndValidateOutInvMoveAsync(r.RawText);
+        return Ok(new { rawLines, count = rows.Count, validCount = rows.Count(x => x.InputStatus == "1"), rows });
+    }
+
+    /// <summary>W2-4b. Lưu xuất kho điều chuyển 2 pha OutInvMove + InInvMove (port 1:1 CanNoAgentCodeDC.cshtml).</summary>
+    [HttpPost("serial-balance/out-inv-dc")]
+    public async Task<IActionResult> SaveOutInvDC([FromBody] SaveOutInvReq r)
+    {
+        var (ok, msg, errCode, outDocNo, inDocNo, updated) = await invSvc.SaveOutInvMoveAsync(r.Details ?? [], r.Actor ?? "api");
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return Ok(new { ok, msg, outDocNo, inDocNo, count = updated.Count, items = updated.Select(ToSerialDto) });
+    }
 
     [HttpPost("inv/secrets")]
     public async Task<IActionResult> CreateInvSecret([FromBody] InvInventorySecret r)
@@ -462,12 +667,14 @@ public class ApiV1Controller(
             return BadRequest(new { error = "Cần SerialNo_Actual và SecretNo." });
         r.SerialNo_Actual = r.SerialNo_Actual.Trim();
         r.SecretNo = r.SecretNo.Trim();
-        if (await db.InvSecrets.AnyAsync(s => EF.Functions.Like(s.SerialNo_Actual, r.SerialNo_Actual)))
+        var serUpper = r.SerialNo_Actual.ToUpperInvariant();
+        if (await db.InvSecrets.AnyAsync(s => s.SerialNo_Actual.ToUpper() == serUpper))
             return Conflict(new { error = $"Serial '{r.SerialNo_Actual}' đã có trong kho sinh số." });
         r.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        r.LogLUBy ??= "api"; r.CreateBy ??= "api"; r.UpdateBy ??= "api";
         db.InvSecrets.Add(r);
         await db.SaveChangesAsync();
-        return Ok(new { r.Id, r.SerialNo_Actual, r.SecretNo, r.Remark, r.LogLUDTime });
+        return Ok(new { r.Id, r.SerialNo_Actual, r.SecretNo, r.Remark, r.LogLUDTime, r.LogLUBy, r.CreateBy, r.UpdateBy });
     }
 
     private static object ToSerialDto(InvInventoryBalanceSerial s) => new
@@ -546,7 +753,13 @@ public class SaveCanBoxReplaceReq
 {
     public string? DTimeImport { get; set; }
     public bool IsSenVoi { get; set; } = true;
+    public bool IsDataError { get; set; }
     public string? Actor { get; set; }
+    public List<CanReplaceItem>? CanCurrents { get; set; }
     public List<CanReplaceItem>? CanReplaces { get; set; }
+    public List<BoxReplaceItem>? BoxCurrents { get; set; }
     public List<BoxReplaceItem>? BoxReplaces { get; set; }
 }
+public class ScanRawReq { public string? RawText { get; set; } }
+public class SaveBoxNoCanNoReq { public string? UserCan { get; set; } public string? UserKCS { get; set; } public string? Actor { get; set; } public List<BoxNoCanNoRow>? Rows { get; set; } }
+public class SaveOutInvReq { public string? Actor { get; set; } public List<OutInvSerialDtlRow>? Details { get; set; } }

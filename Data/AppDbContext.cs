@@ -25,6 +25,12 @@ public class AppDbContext : DbContext
     public DbSet<InvFInventoryOutFGDtl> InvOutFGDtls => Set<InvFInventoryOutFGDtl>();
     public DbSet<InvInventoryBalanceMonthDtl> InvBalanceMonthDtls => Set<InvInventoryBalanceMonthDtl>();
     public DbSet<InvCanBoxReplaceLog> InvCanBoxReplaceLogs => Set<InvCanBoxReplaceLog>();
+    // Bảng bổ sung Wave 2 — port 1:1 từ 2017.A.iNOS.InBrand
+    public DbSet<InvInventoryBalance> InvBalances => Set<InvInventoryBalance>();
+    public DbSet<MstInventory> MstInventories => Set<MstInventory>();
+    public DbSet<InvInventoryBox> InvBoxes => Set<InvInventoryBox>();
+    public DbSet<InvInventoryCanDlc> InvCanDlcs => Set<InvInventoryCanDlc>();
+    public DbSet<InvInventoryTransaction> InvTransactions => Set<InvInventoryTransaction>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -62,6 +68,15 @@ public class AppDbContext : DbContext
         b.Entity<InvFInventoryOutFGDtl>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvOutFGNo, x.PartCode }); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvInventoryBalanceMonthDtl>(e => { e.HasIndex(x => new { x.OrgId, x.InvBalMonth, x.InvCode, x.PartCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvCanBoxReplaceLog>(e => { e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvInventoryBalance>(e => { e.HasIndex(x => new { x.OrgId, x.InvCode, x.PartCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<MstInventory>(e => { e.HasIndex(x => new { x.OrgId, x.InvCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvInventoryBox>(e => { e.HasIndex(x => new { x.OrgId, x.BoxNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvInventoryCanDlc>(e => { e.HasIndex(x => new { x.OrgId, x.CanNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvInventoryTransaction>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.InvCode, x.PartCode, x.CreateDTimeSv });
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
     }
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }

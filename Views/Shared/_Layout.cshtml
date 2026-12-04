@@ -41,12 +41,17 @@
             <a class="nav-link @(Nav("Product"))" href="/Product"><i class="bi bi-box-seam"></i> Sản phẩm</a>
             <a class="nav-link" href="/Trace" target="_blank"><i class="bi bi-search"></i> Trang tra cứu (công khai)</a>
             <div class="nav-section">Báo cáo tồn kho (iNOS)</div>
+            <a class="nav-link @(NavAct("Reports", "RptInvBalanceSerial"))" href="/Reports/RptInvBalanceSerial"><i class="bi bi-boxes"></i> Báo cáo tồn kho</a>
             <a class="nav-link @(NavAct("Reports", "RptInvFInventoryInFGSum"))" href="/Reports/RptInvFInventoryInFGSum"><i class="bi bi-box-arrow-in-down"></i> Báo cáo nhập kho</a>
             <a class="nav-link @(NavAct("Reports", "RptInvFInventoryOutFGSum"))" href="/Reports/RptInvFInventoryOutFGSum"><i class="bi bi-box-arrow-up"></i> Báo cáo xuất kho</a>
             <a class="nav-link @(NavAct("Reports", "RptInvInventoryBalanceMonth"))" href="/Reports/RptInvInventoryBalanceMonth"><i class="bi bi-bar-chart-line"></i> Báo cáo X-N-T tháng</a>
             <div class="nav-section">Serial / Thùng / Hộp</div>
             <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "SerialNoPartBoxCan"))" href="/Inv_InventoryBalanceSerial/SerialNoPartBoxCan"><i class="bi bi-qr-code-scan"></i> Ghép SP rời Sen vòi</a>
+            <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "BoxNoCanNo"))" href="/Inv_InventoryBalanceSerial/BoxNoCanNo"><i class="bi bi-box2"></i> Ghép Hộp - Thùng</a>
             <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "CanBoxReplace"))" href="/Inv_InventoryBalanceSerial/CanBoxReplace"><i class="bi bi-arrow-left-right"></i> Thay thế Thùng / Hộp</a>
+            <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "CanNoAgentCode"))" href="/Inv_InventoryBalanceSerial/CanNoAgentCode"><i class="bi bi-truck"></i> Xuất hàng (Sứ)</a>
+            <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "CanNoAgentCodeSV"))" href="/Inv_InventoryBalanceSerial/CanNoAgentCodeSV"><i class="bi bi-droplet"></i> Xuất hàng (Sen vòi)</a>
+            <a class="nav-link @(NavAct("Inv_InventoryBalanceSerial", "CanNoAgentCodeDC"))" href="/Inv_InventoryBalanceSerial/CanNoAgentCodeDC"><i class="bi bi-arrow-left-right"></i> Xuất kho điều chuyển</a>
             <div class="nav-section">Hệ thống</div>
             <a class="nav-link @(Nav("Org"))" href="/Org"><i class="bi bi-building"></i> Nhà sản xuất</a>
         </div>

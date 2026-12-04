@@ -54,8 +54,9 @@
         <span class="fw-semibold">Danh sách sản phẩm nhập kho</span>
         <span class="badge bg-secondary">Tổng dòng: @Model.Count</span>
     </div>
+    @await Html.PartialAsync("_SearchTable", Model.Count)
     <div class="table-responsive">
-        <table class="table table-striped table-hover table-bordered align-middle mb-0">
+        <table class="table table-striped table-hover table-bordered align-middle mb-0 report-filter-table">
             <thead>
                 <tr>
                     <th class="text-center">Kho</th>
@@ -65,7 +66,7 @@
                     <th class="text-end">Số lượng nhập</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody class="report-filter-tbody">
                 @if (Model.Count == 0)
                 {
                     <tr><td colspan="5" class="text-center text-muted py-4">Không có dữ liệu nhập kho phù hợp điều kiện lọc.</td></tr>
@@ -74,7 +75,7 @@
                 {
                     foreach (var item in Model)
                     {
-                        <tr>
+                        <tr data-filter-row="1">
                             <td>@item.InvCode</td>
                             <td>@item.DLCode</td>
                             <td class="fw-semibold">@item.PartCode</td>

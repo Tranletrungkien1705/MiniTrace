@@ -116,9 +116,11 @@ public static class InvConst
         public const string BoxKhongCo = "BOXKHONGCO";         // Mã hộp không có trong kho
         public const string InvalidKhoDC = "KHODCKHONGHOPLE";  // Kho điều chuyển không hợp lệ
         public const string QuetThieu = "QUETTHIEU";           // Quét thiếu dữ liệu
+        public const string ThuLoi = "THULOI";                 // Mã thùng không đúng định dạng (THU/VGC)
     }
 
     public const string DefaultInvCode = "HUNGYEN";
+    public const string InvCodeDC = "HUNGYEN";                 // Kho đích điều chuyển chuẩn (AppSettings["InvCodeDC"])
     public const string DefaultDlCode = "HUNGYEN";
     public const string DefaultPmType = "SV";
     public const string PrefixSerial = "http://pms.viglacera.vn/pi?qr=";
@@ -149,12 +151,23 @@ public class MstPart : IOrgOwned
     public double QtyEffSt { get; set; }                  // Tồn định mức
     public double UPIn { get; set; }                      // Đơn giá nhập
     public double UPOut { get; set; }                     // Đơn giá xuất
+    public string? FilePath { get; set; }                 // Đường dẫn file đính kèm (MstPart.cs:80)
+    public string? ImagePath { get; set; }                // Đường dẫn hình ảnh sản phẩm (MstPart.cs:83)
     public double QtyEffMonth { get; set; }               // Thời hạn sử dụng (tháng)
     public string? PartOrigin { get; set; }               // Nguồn gốc xuất xứ
+    public string? PartComponents { get; set; }           // Thành phần sản phẩm (MstPart.cs:94)
+    public string? InstructionForUse { get; set; }        // Hướng dẫn sử dụng (MstPart.cs:97)
+    public string? PartStorage { get; set; }              // Hướng dẫn bảo quản (MstPart.cs:100)
+    public string? UrlMnfSequence { get; set; }           // Link quy trình sản xuất (MstPart.cs:103)
+    public string? MnfStandard { get; set; }              // Tiêu chuẩn sản xuất (MstPart.cs:106)
     public string? PartStyle { get; set; }                // Quy cách
+    public string? PartIntroduction { get; set; }         // Giới thiệu sản phẩm (MstPart.cs:112)
+    public string FlagBOM { get; set; } = "0";            // Cờ định mức BOM (MstPart.cs:115)
+    public string FlagVirtual { get; set; } = "0";        // Cờ vật tư ảo (MstPart.cs:118)
     public string FlagInputLot { get; set; } = "0";       // Cờ quản lý lô
     public string FlagInputSerial { get; set; } = "1";    // Cờ quản lý serial
     public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? RemarkForEffUsed { get; set; }         // Ghi chú thời hạn sử dụng (MstPart.cs:142)
     public string? WarrantyType { get; set; }             // Loại bảo hành (A10, A20, A30, A40)
     public string? LogLUDTime { get; set; }               // Thời gian cập nhật log
     public string? LogLUBy { get; set; }                  // Người cập nhật log
@@ -397,6 +410,117 @@ public class InvCanBoxReplaceLog : IOrgOwned
     public DateTime ReplacedAt { get; set; } = DateTime.Now; // Thời điểm thay thế
 }
 
+/// <summary>Tồn kho hiện tại theo kho &amp; sản phẩm — port 1:1 bảng Inv_InventoryBalance (15 cột nghiệp vụ + CreateDTime/UpdateDTime).</summary>
+[Table("Inv_InventoryBalance")]
+public class InvInventoryBalance : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string InvCode { get; set; } = "";             // Mã kho (khóa chính nghiệp vụ)
+    public string PartCode { get; set; } = "";            // Mã sản phẩm (khóa chính nghiệp vụ)
+    public double QtyTotalOK { get; set; }                // Tổng số lượng tồn OK
+    public double QtyBlockOK { get; set; }                // Số lượng OK bị khóa
+    public double QtyAvailOK { get; set; }                // Số lượng OK khả dụng
+    public double QtyTotalNG { get; set; }                // Tổng số lượng hàng lỗi NG
+    public double QtyBlockNG { get; set; }                // Số lượng NG bị khóa
+    public double QtyAvailNG { get; set; }                // Số lượng NG khả dụng
+    public double QtyPlanTotal { get; set; }              // Tổng số lượng tồn kế hoạch (hiển thị RptInvBalanceSerial)
+    public double QtyPlanBlock { get; set; }              // Số lượng tồn kế hoạch bị khóa
+    public double QtyPlanAvail { get; set; }              // Số lượng tồn kế hoạch khả dụng
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log cập nhật
+    public string? LogLUBy { get; set; }                  // Người ghi log cập nhật
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người cập nhật
+    public DateTime CreateDTime { get; set; } = DateTime.Now; // Thời điểm tạo
+    public DateTime UpdateDTime { get; set; } = DateTime.Now; // Thời điểm cập nhật
+}
+
+/// <summary>Danh mục kho — port 1:1 bảng Mst_Inventory (18 cột nghiệp vụ).</summary>
+[Table("Mst_Inventory")]
+public class MstInventory : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string InvCode { get; set; } = "";             // Mã kho (khóa nghiệp vụ)
+    public string InvCodeParent { get; set; } = "";       // Mã kho cha
+    public string? InvBUCode { get; set; }                // Mã đơn vị kinh doanh
+    public string? InvBUPattern { get; set; }             // Mẫu phân cấp đơn vị
+    public double InvLevel { get; set; }                  // Cấp kho
+    public string InvLevelType { get; set; } = "ROOT";    // Loại cấp kho (ROOT/FACTORY/SHELF)
+    public string InvType { get; set; } = "FG";           // Loại kho (FG/RAW)
+    public string InvName { get; set; } = "";             // Tên kho
+    public string? InvAddress { get; set; }               // Địa chỉ kho
+    public string? InvContactName { get; set; }           // Người liên hệ kho
+    public string? InvContactPhone { get; set; }          // Điện thoại liên hệ
+    public string? InvContactEmail { get; set; }          // Email liên hệ
+    public string FlagActive { get; set; } = "1";         // Trạng thái hoạt động (1/0)
+    public string? Remark { get; set; }                   // Ghi chú
+    public DateTime LogLUDTime { get; set; } = DateTime.Now; // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người cập nhật
+}
+
+/// <summary>Kho sinh mã hộp Sen vòi — port 1:1 bảng Inv_InventoryBox (7 cột nghiệp vụ).</summary>
+[Table("Inv_InventoryBox")]
+public class InvInventoryBox : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string BoxNo { get; set; } = "";               // Mã hộp
+    public string? SecretNo { get; set; }                 // Mã bí mật hộp
+    public string? Remark { get; set; }                   // Ghi chú
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người cập nhật
+}
+
+/// <summary>Danh sách mã thùng ngoại lệ đại lý chuyển (cho phép xuất tiếp serial chưa bán) — port 1:1 bảng Inv_InventoryCanDlc (3 cột nghiệp vụ).</summary>
+[Table("Inv_InventoryCanDlc")]
+public class InvInventoryCanDlc : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string CanNo { get; set; } = "";               // Mã thùng ngoại lệ
+    public DateTime LogLUDTime { get; set; } = DateTime.Now; // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+}
+
+/// <summary>Sổ cái phát sinh nhập/xuất tồn kho — port 1:1 bảng Inv_InventoryTransaction (24 cột nghiệp vụ, nguồn tính RptInvInventoryBalanceMonth).</summary>
+[Table("Inv_InventoryTransaction")]
+public class InvInventoryTransaction : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string AutoId { get; set; } = "";              // Mã tự sinh giao dịch
+    public string InvCode { get; set; } = "";             // Mã kho
+    public string PartCode { get; set; } = "";            // Mã sản phẩm
+    public double QtyChTotalOK { get; set; }              // Biến động tổng OK
+    public double QtyChBlockOK { get; set; }              // Biến động khóa OK
+    public double QtyChTotalNG { get; set; }              // Biến động tổng NG
+    public double QtyChBlockNG { get; set; }              // Biến động khóa NG
+    public double QtyPlanChTotal { get; set; }            // Biến động tồn kế hoạch (>0 nhập, <0 xuất)
+    public double QtyPlanChBlock { get; set; }            // Biến động khóa kế hoạch
+    public string? Remark { get; set; }                   // Ghi chú giao dịch
+    public string CreateDTimeSv { get; set; } = "";       // Thời gian phát sinh (yyyy-MM-dd HH:mm:ss)
+    public string? CreateBySv { get; set; }               // Người tạo giao dịch
+    public string? FunctionName { get; set; }             // Tên hàm nghiệp vụ phát sinh
+    public string? RefType { get; set; }                  // Loại chứng từ tham chiếu
+    public string? RefCode00 { get; set; }                // Mã chứng từ tham chiếu 00
+    public string? RefCode01 { get; set; }                // Mã chứng từ tham chiếu 01
+    public string? RefCode02 { get; set; }                // Mã chứng từ tham chiếu 02
+    public string? RefCode03 { get; set; }                // Mã chứng từ tham chiếu 03
+    public string? RefCode04 { get; set; }                // Mã chứng từ tham chiếu 04
+    public string? RefCode05 { get; set; }                // Mã chứng từ tham chiếu 05
+    public string? LogLUDTime { get; set; }               // Thời gian ghi log
+    public string? LogLUBy { get; set; }                  // Người ghi log
+    public string? CreateBy { get; set; }                 // Người tạo
+    public string? UpdateBy { get; set; }                 // Người cập nhật
+    public DateTime CreateDTime { get; set; } = DateTime.Now; // Ngày tạo
+    public DateTime UpdateDTime { get; set; } = DateTime.Now; // Ngày cập nhật
+}
+
 // ============================================================================
 // DTO BÁO CÁO & MÀN HÌNH QUÉT (PORT 1:1 TỪ CANONICAL MODELS)
 // ============================================================================
@@ -494,4 +618,68 @@ public class CanBoxReplaceCalcVm
     public List<CanReplaceItem> LstInvInventoryCanReplaces { get; set; } = [];
     public List<BoxReplaceItem> LstInvInventoryBoxCurrents { get; set; } = [];
     public List<BoxReplaceItem> LstInvInventoryBoxReplaces { get; set; } = [];
+}
+
+/// <summary>Dòng báo cáo tồn kho hiện tại — port 1:1 RptInvBalanceSerial.cshtml (Inv_InventoryBalance + Mst_Part).</summary>
+public class RptInvBalanceSerialRow
+{
+    public string InvCode { get; set; } = "";             // Mã kho
+    public string InvName { get; set; } = "";             // Tên kho
+    public string PartCode { get; set; } = "";            // Mã sản phẩm
+    public string PartName { get; set; } = "";            // Tên sản phẩm
+    public string PartType { get; set; } = "";            // Loại sản phẩm
+    public double QtyTotalOK { get; set; }                // Tổng OK
+    public double QtyBlockOK { get; set; }                // Khóa OK
+    public double QtyAvailOK { get; set; }                // Khả dụng OK
+    public double QtyTotalNG { get; set; }                // Tổng NG
+    public double QtyBlockNG { get; set; }                // Khóa NG
+    public double QtyAvailNG { get; set; }                // Khả dụng NG
+    public double QtyPlanTotal { get; set; }              // Số lượng tồn (cột chính trên RptInvBalanceSerial)
+    public double QtyPlanBlock { get; set; }              // Tồn khóa kế hoạch
+    public double QtyPlanAvail { get; set; }              // Tồn khả dụng kế hoạch
+    public DateTime CreateDTime { get; set; }             // Ngày tạo
+    public DateTime UpdateDTime { get; set; }             // Ngày cập nhật
+}
+
+/// <summary>Dòng lưới ghép Mã hộp - Mã thùng — port 1:1 InvInvBalSerialMapBoxCan.cs (BoxNoCanNo.cshtml).</summary>
+public class BoxNoCanNoRow
+{
+    public int Idx { get; set; }                          // Thứ tự dòng
+    public string InvCode { get; set; } = "";             // Mã kho
+    public string BoxNo { get; set; } = "";               // Mã hộp
+    public string CanNo { get; set; } = "";               // Mã thùng
+    public string PartCode { get; set; } = "";            // Mã sản phẩm (tự lấy từ serial trong hộp)
+    public string SerialNo_Actual { get; set; } = "";     // Số serial thực tế
+    public string InputStatus { get; set; } = "1";        // 1: hợp lệ, 0: lỗi
+    public string Status { get; set; } = "1";             // 1: đúng, 0: sai
+    public string ErrMapCode { get; set; } = "";          // Mã lỗi
+    public string ErrMapName { get; set; } = "";          // Mô tả lỗi
+}
+
+/// <summary>Chi tiết serial thuộc thùng/hộp khi xuất kho / điều chuyển — port 1:1 InvInvBalSerialOutInvDtl.cs.</summary>
+public class OutInvSerialDtlRow
+{
+    public int Idx { get; set; }                          // Thứ tự
+    public string InvCode { get; set; } = "";             // Mã kho đích / kho xuất
+    public string OriginalInvCode { get; set; } = "";     // Mã kho gốc (dùng cho xuất điều chuyển DC)
+    public string BoxNo { get; set; } = "";               // Mã hộp
+    public string CanNo { get; set; } = "";               // Mã thùng
+    public string SerialNo_Actual { get; set; } = "";     // Số serial thực tế
+    public string AgentCode { get; set; } = "";           // Mã đại lý
+}
+
+/// <summary>Dòng lưới xuất kho Sứ / Sen vòi / Điều chuyển — port 1:1 InvInvBalSerialOutInv.cs (CanNoAgentCode*.cshtml).</summary>
+public class OutInvRow
+{
+    public int Idx { get; set; }                          // Thứ tự dòng
+    public string CanNo { get; set; } = "";               // Mã thùng
+    public string BoxNo { get; set; } = "";               // Mã hộp (dùng cho Sen vòi SV)
+    public string AgentCode { get; set; } = "";           // Mã đại lý (Sứ / Sen vòi)
+    public string InvCode { get; set; } = "";             // Mã kho điều chuyển đến (DC)
+    public string OriginalInvCode { get; set; } = "";     // Mã kho nguồn (DC)
+    public string InputStatus { get; set; } = "1";        // 1: hợp lệ, 0: lỗi
+    public string Status { get; set; } = "1";             // 1: đúng, 0: sai
+    public string ErrMapCode { get; set; } = "";          // Mã lỗi
+    public string ErrMapName { get; set; } = "";          // Mô tả lỗi
+    public List<OutInvSerialDtlRow> LstInvInvBalSerialOutInvDtls { get; set; } = [];
 }

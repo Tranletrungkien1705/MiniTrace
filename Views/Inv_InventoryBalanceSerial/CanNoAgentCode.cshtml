@@ -1,0 +1,165 @@
+@using System.Text.Json
+@model List<MiniTrace.Models.OutInvRow>
+@{
+    ViewData["Title"] = "Xuất hàng (Thùng → Đại lý)";
+    var invCode = ViewBag.InvCode as string ?? MiniTrace.Models.InvConst.DefaultInvCode;
+    var rawText = ViewBag.RawText as string ?? "";
+    var listDuLieuMayQuet = ViewBag.ListDuLieuMayQuet as List<string> ?? [];
+    var readyCans = ViewBag.ReadyCans as List<MiniTrace.Models.InvInventoryBalanceSerial> ?? [];
+    var rowsJson = JsonSerializer.Serialize(Model);
+    var validCount = Model.Count(x => x.InputStatus == "1");
+    var totalSerials = Model.Where(x => x.InputStatus == "1").Sum(x => x.LstInvInvBalSerialOutInvDtls.Count);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Xuất hàng Sứ (Thùng → Đại lý)
+        <small class="text-muted fw-normal fs-6">(port 1:1 CanNoAgentCode.cshtml — Inv_InventoryBalanceSerial)</small>
+    </h1>
+    <span class="badge bg-warning text-dark">Kho: @invCode</span>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-truck me-1"></i>Import dữ liệu máy quét (Thứ tự: Mã thùng THU|VGC → … → Mã đại lý)</div>
+    <div class="card-body">
+        <form method="post" action="@Url.Action("ImportCanNoAgentCode", "Inv_InventoryBalanceSerial")" enctype="multipart/form-data" class="row g-3">
+            @Html.AntiForgeryToken()
+            <div class="col-md-4">
+                <label for="txtFile" class="form-label small fw-semibold">Chọn file .txt máy quét</label>
+                <input type="file" id="txtFile" name="txtFile" accept=".txt" class="form-control form-control-sm" />
+                <div class="small text-muted mt-2">
+                    Hỗ trợ ngoại lệ thùng đại lý chuyển (<code>Inv_InventoryCanDlc</code>) và tự động tạo phiếu xuất <code>InvF_InventoryOutFG</code> + giảm tồn <code>Inv_InventoryBalance</code>.
+                </div>
+            </div>
+            <div class="col-md-8">
+                <label for="rawText" class="form-label small fw-semibold">Dữ liệu máy quét (mỗi dòng 1 mã)</label>
+                <textarea id="rawText" name="rawText" rows="5" class="form-control form-control-sm font-monospace"
+                          placeholder="THU-2026-0002&#10;DL-HN01">@rawText</textarea>
+                <div class="mt-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-upload me-1"></i>Import &amp; Kiểm tra</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="fillSampleOutSu();">Điền mẫu xuất Sứ</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold">Dữ liệu máy quét (@listDuLieuMayQuet.Count dòng)</div>
+            <div class="table-responsive" style="max-height:360px">
+                <table class="table table-sm table-bordered mb-0">
+                    <thead><tr><th class="text-center">#</th><th>Dữ liệu máy quét</th></tr></thead>
+                    <tbody>
+                        @if (listDuLieuMayQuet.Count == 0)
+                        {
+                            <tr><td colspan="2" class="text-center text-muted py-3">Chưa có dữ liệu import.</td></tr>
+                        }
+                        else
+                        {
+                            for (var i = 0; i < listDuLieuMayQuet.Count; i++)
+                            {
+                                <tr><td class="text-end text-muted">@(i + 1)</td><td class="font-monospace small">@listDuLieuMayQuet[i]</td></tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-8">
+        <form method="post" action="@Url.Action("SaveCanNoAgentCode", "Inv_InventoryBalanceSerial")" onsubmit="return validateSaveOutSu();">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="rowsJson" value="@rowsJson" />
+            <div class="card">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">Danh sách xuất kho (@validCount/@Model.Count dòng hợp lệ · @totalSerials tem)</span>
+                    <button type="submit" class="btn btn-success btn-sm" @(validCount == 0 ? "disabled" : "")>
+                        <i class="bi bi-save me-1"></i>Lưu xuất hàng (@totalSerials tem)
+                    </button>
+                </div>
+                <div class="table-responsive" style="max-height:360px">
+                    <table class="table table-sm table-striped table-bordered align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th class="text-center">STT</th>
+                                <th>Mã thùng</th>
+                                <th>Mã đại lý</th>
+                                <th class="text-end">Số tem</th>
+                                <th class="text-center"><input type="checkbox" id="chkAll" checked onclick="toggleAllPicks(this);" /></th>
+                                <th class="text-center">Mã lỗi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.Count == 0)
+                            {
+                                <tr><td colspan="6" class="text-center text-muted py-3">Chưa có dòng kết quả.</td></tr>
+                            }
+                            else
+                            {
+                                var stt = 0;
+                                foreach (var item in Model)
+                                {
+                                    stt++;
+                                    var ok = item.InputStatus == "1";
+                                    var rowStyle = ok ? "" : "color:#dc2626;";
+                                    <tr style="@rowStyle" title="@item.ErrMapName">
+                                        <td class="text-end">@stt</td>
+                                        <td class="fw-semibold">@item.CanNo</td>
+                                        <td>@item.AgentCode</td>
+                                        <td class="text-end">@item.LstInvInvBalSerialOutInvDtls.Count</td>
+                                        <td class="text-center">
+                                            <input type="checkbox" class="pick-chk" name="pick" value="@item.Idx" @(ok ? "checked" : "disabled") />
+                                        </td>
+                                        <td class="text-center fw-semibold">@item.ErrMapCode</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white fw-semibold">Thùng đang tồn kho sẵn sàng xuất bán (FlagCan=1, FlagSales=0)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover table-bordered mb-0">
+            <thead>
+                <tr><th>Kho</th><th>Mã thùng</th><th>Mã SP</th><th>Serial No</th><th>Mã hộp</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in readyCans)
+                {
+                    <tr>
+                        <td>@s.InvCode</td>
+                        <td class="fw-semibold">@s.CanNo</td>
+                        <td>@s.PartCode</td>
+                        <td class="font-monospace small">@s.SerialNo_Actual</td>
+                        <td class="font-monospace small">@s.BoxNo</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function toggleAllPicks(el) {
+        document.querySelectorAll('.pick-chk:not(:disabled)').forEach(function (c) { c.checked = el.checked; });
+    }
+    function validateSaveOutSu() {
+        var checked = document.querySelectorAll('.pick-chk:checked').length;
+        if (checked === 0) { alert('Chưa chọn dữ liệu!'); return false; }
+        return true;
+    }
+    function fillSampleOutSu() {
+        document.getElementById('rawText').value = ['THU-2026-0002', 'DL-HN01'].join('\n');
+    }
+</script>
+}
