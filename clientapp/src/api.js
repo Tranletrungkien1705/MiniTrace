@@ -1,24 +1,202 @@
-const base = '/api/v1'
-async function req(path, opts = {}) {
-  const res = await fetch(base + path, {
-    headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-    ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined
+const v1 = '/api/v1'
+
+async function req(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    credentials: 'same-origin',
+    ...opts,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
   })
-  const text = await res.text(); const data = text ? JSON.parse(text) : null
-  if (!res.ok) throw new Error(data?.error || `Lỗi ${res.status}`)
+  const text = await res.text()
+  let data = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = { raw: text }
+  }
+  if (!res.ok) {
+    const msg = data?.error || data?.title || data?.message || `Lỗi HTTP ${res.status}`
+    const err = new Error(msg)
+    err.status = res.status
+    err.errorCode = data?.errorCode
+    err.payload = data
+    throw err
+  }
   return { data, cache: res.headers.get('X-Cache') }
 }
-export const api = {
-  dashboard: () => req('/dashboard'),
-  products: () => req('/products'),
-  createProduct: (b) => req('/products', { method: 'POST', body: b }),
-  importPim: () => req('/products/import-pim', { method: 'POST' }),
-  units: (q) => req(`/units${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-  unit: (id) => req(`/units/${id}`),
-  createUnit: (b) => req('/units', { method: 'POST', body: b }),
-  addEvent: (id, b) => req(`/units/${id}/events`, { method: 'POST', body: b }),
-  trace: (code) => req(`/trace/${encodeURIComponent(code)}`)
+
+const qs = (params = {}) => {
+  const sp = new URLSearchParams()
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v).trim() !== '') sp.set(k, String(v).trim())
+  })
+  const s = sp.toString()
+  return s ? `?${s}` : ''
 }
-export const fmtDate = (s) => s ? new Date(s).toLocaleDateString('vi-VN') : '—'
-export const fmtDateTime = (s) => s ? new Date(s).toLocaleString('vi-VN') : '—'
-export const STAGES = ['Sản xuất', 'Kiểm định', 'Đóng gói', 'Nhập kho', 'Vận chuyển', 'Đại lý nhận', 'Bày bán', 'Đã bán']
+
+export const api = {
+  // Dashboard & System
+  dashboard: () => req(`${v1}/dashboard`),
+  systemAbout: () => req(`${v1}/system/about`),
+
+  // Traceability Products & Units & Public Lookup
+  products: () => req(`${v1}/products`),
+  createProduct: (b) => req(`${v1}/products`, { method: 'POST', body: b }),
+  importPim: () => req(`${v1}/products/import-pim`, { method: 'POST' }),
+  importTraceProducts: (rows) => req('/api/import/products', { method: 'POST', body: rows }),
+  importTraceUnits: (rows) => req('/api/import/units', { method: 'POST', body: rows }),
+
+  units: (q) => req(`${v1}/units${qs({ q })}`),
+  unit: (id) => req(`${v1}/units/${id}`),
+  createUnit: (b) => req(`${v1}/units`, { method: 'POST', body: b }),
+  createUnitsBatch: (b) => req(`${v1}/units/batch`, { method: 'POST', body: b }),
+  addEvent: (id, b) => req(`${v1}/units/${id}/events`, { method: 'POST', body: b }),
+  addEventsBatch: (id, b) => req(`${v1}/units/${id}/events/batch`, { method: 'POST', body: b }),
+  trace: (code) => req(`${v1}/trace/${encodeURIComponent(code)}`),
+  extWhEvent: (b) => req('/api/ext/wh-event', { method: 'POST', body: b }),
+
+  // Serial Balance & Scan Workflows
+  serialBalances: (params) => req(`${v1}/serial-balance${qs(params)}`),
+  parsePartBoxCan: (b) => req(`${v1}/serial-balance/parse-part-box-can`, { method: 'POST', body: b }),
+  savePartBoxCan: (b) => req(`${v1}/serial-balance/map-part-box-can`, { method: 'POST', body: b }),
+  parseSerialBoxPart: (b) => req(`${v1}/serial-balance/parse-serial-box-part`, { method: 'POST', body: b }),
+  saveSerialBoxPart: (b) => req(`${v1}/serial-balance/map-serial-box-part`, { method: 'POST', body: b }),
+  parseSerialCanPart: (b) => req(`${v1}/serial-balance/parse-serial-can-part`, { method: 'POST', body: b }),
+  saveSerialCanPart: (b) => req(`${v1}/serial-balance/map-serial-can-part`, { method: 'POST', body: b }),
+  parseBoxCan: (b) => req(`${v1}/serial-balance/parse-box-can`, { method: 'POST', body: b }),
+  saveBoxCan: (b) => req(`${v1}/serial-balance/map-box-can`, { method: 'POST', body: b }),
+  parseSerialCan: (b) => req(`${v1}/serial-balance/parse-serial-can`, { method: 'POST', body: b }),
+  saveSerialCan: (b) => req(`${v1}/serial-balance/map-serial-can`, { method: 'POST', body: b }),
+  parseSerialPart: (b) => req(`${v1}/serial-balance/parse-serial-part`, { method: 'POST', body: b }),
+  saveSerialPart: (b) => req(`${v1}/serial-balance/map-serial-part`, { method: 'POST', body: b }),
+  parseOutInv: (b) => req(`${v1}/serial-balance/parse-out-inv`, { method: 'POST', body: b }),
+  saveOutInv: (b) => req(`${v1}/serial-balance/out-inv`, { method: 'POST', body: b }),
+  parseOutInvSV: (b) => req(`${v1}/serial-balance/parse-out-inv-sv`, { method: 'POST', body: b }),
+  saveOutInvSV: (b) => req(`${v1}/serial-balance/out-inv-sv`, { method: 'POST', body: b }),
+  parseOutInvDC: (b) => req(`${v1}/serial-balance/parse-out-inv-dc`, { method: 'POST', body: b }),
+  saveOutInvDC: (b) => req(`${v1}/serial-balance/out-inv-dc`, { method: 'POST', body: b }),
+
+  // Can / Box Replace
+  parseCanBoxReplace: (b) => req(`${v1}/serial-balance/parse-can-box-replace`, { method: 'POST', body: b }),
+  saveCanBoxReplace: (b) => req(`${v1}/serial-balance/can-box-replace`, { method: 'POST', body: b }),
+  replaceLogs: () => req(`${v1}/serial-balance/replace-logs`),
+
+  // Secrets, Boxes, CanDlcs, ErrMaps
+  invSecrets: (q) => req(`${v1}/inv/secrets${qs({ q })}`),
+  createInvSecret: (b) => req(`${v1}/inv/secrets`, { method: 'POST', body: b }),
+  batchInvSecrets: (b) => req(`${v1}/inv/secrets/batch`, { method: 'POST', body: b }),
+  invBoxes: () => req(`${v1}/inv/boxes`),
+  createInvBox: (b) => req(`${v1}/inv/boxes`, { method: 'POST', body: b }),
+  invCanDlcs: () => req(`${v1}/inv/can-dlcs`),
+  createInvCanDlc: (b) => req(`${v1}/inv/can-dlcs`, { method: 'POST', body: b }),
+  errMaps: () => req(`${v1}/inv/err-maps`),
+
+  // Warehouse Docs: InFG & OutFG
+  listInvInFG: (params) => req(`${v1}/inv/in-fg${qs(params)}`),
+  getInvInFG: (docNo) => req(`${v1}/inv/in-fg/${encodeURIComponent(docNo)}`),
+  createInvInFG: (b) => req(`${v1}/inv/in-fg`, { method: 'POST', body: b }),
+  updateInvInFG: (docNo, b) => req(`${v1}/inv/in-fg/${encodeURIComponent(docNo)}`, { method: 'PUT', body: b }),
+  approveInvInFG: (docNo, actor = 'admin') => req(`${v1}/inv/in-fg/${encodeURIComponent(docNo)}/approve${qs({ actor })}`, { method: 'POST' }),
+  deleteInvInFG: (docNo, actor = 'admin') => req(`${v1}/inv/in-fg/${encodeURIComponent(docNo)}${qs({ actor })}`, { method: 'DELETE' }),
+  previewInvInFGImport: (rawCsv) => req(`${v1}/inv/in-fg/import-preview`, { method: 'POST', body: { rawCsv } }),
+
+  listInvOutFG: (params) => req(`${v1}/inv/out-fg${qs(params)}`),
+  getInvOutFG: (docNo) => req(`${v1}/inv/out-fg/${encodeURIComponent(docNo)}`),
+  createInvOutFGSerial: (b) => req(`${v1}/inv/out-fg`, { method: 'POST', body: b }),
+  createInvOutFGNoSerial: (b) => req(`${v1}/inv/out-fg/no-serial`, { method: 'POST', body: b }),
+  updateInvOutFG: (docNo, b) => req(`${v1}/inv/out-fg/${encodeURIComponent(docNo)}`, { method: 'PUT', body: b }),
+  approveInvOutFG: (docNo, actor = 'admin') => req(`${v1}/inv/out-fg/${encodeURIComponent(docNo)}/approve${qs({ actor })}`, { method: 'POST' }),
+  deleteInvOutFG: (docNo, actor = 'admin') => req(`${v1}/inv/out-fg/${encodeURIComponent(docNo)}${qs({ actor })}`, { method: 'DELETE' }),
+
+  // Reports & Transactions & Balance Month
+  rptInvBalanceSerial: (params) => req(`${v1}/reports/inv-balance-serial${qs(params)}`),
+  rptInvBalanceMonth: (params) => req(`${v1}/reports/inv-balance-month${qs(params)}`),
+  rptInvInFGSum: (params) => req(`${v1}/reports/inv-in-fg-sum${qs(params)}`),
+  rptInvOutFGSum: (params) => req(`${v1}/reports/inv-out-fg-sum${qs(params)}`),
+  invTransactions: (params) => req(`${v1}/inv/transactions${qs(params)}`),
+  listBalanceMonth: (params) => req(`${v1}/inv/balance-month${qs(params)}`),
+  upsertBalanceMonth: (b) => req(`${v1}/inv/balance-month`, { method: 'POST', body: b }),
+
+  // Master Data: Mst_Part, Mst_Dealer, Mst_Agent, Mst_Inventory, Geo
+  mstPartLookups: () => req(`${v1}/mst/part-lookups`),
+  listMstParts: (params) => req(`${v1}/mst-parts${qs(params)}`),
+  getMstPart: (code) => req(`${v1}/mst-parts/${encodeURIComponent(code)}`),
+  createMstPart: (b) => req(`${v1}/mst-parts`, { method: 'POST', body: b }),
+  updateMstPart: (code, b) => req(`${v1}/mst-parts/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteMstPart: (code, actor = 'admin') => req(`${v1}/mst-parts/${encodeURIComponent(code)}${qs({ actor })}`, { method: 'DELETE' }),
+
+  listMstDealers: (params) => req(`${v1}/mst-dealers${qs(params)}`),
+  getMstDealer: (code) => req(`${v1}/mst-dealers/${encodeURIComponent(code)}`),
+  createMstDealer: (b) => req(`${v1}/mst-dealers`, { method: 'POST', body: b }),
+  updateMstDealer: (code, b) => req(`${v1}/mst-dealers/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteMstDealer: (code, actor = 'admin') => req(`${v1}/mst-dealers/${encodeURIComponent(code)}${qs({ actor })}`, { method: 'DELETE' }),
+
+  mstAgents: () => req(`${v1}/mst/agents`),
+  createMstAgent: (b) => req(`${v1}/mst/agents`, { method: 'POST', body: b }),
+  mstInventories: () => req(`${v1}/mst/inventories`),
+  createMstInventory: (b) => req(`${v1}/mst/inventories`, { method: 'POST', body: b }),
+  provinces: () => req(`${v1}/mst/provinces`),
+  districts: (provinceCode) => req(`${v1}/mst/districts${qs({ provinceCode })}`),
+  saveDistrict: (b) => req(`${v1}/mst/districts`, { method: 'POST', body: b }),
+
+  // System Admin: SysGroup, Users, Modules, NotifyForSearch, Orgs
+  sysGroups: () => req(`${v1}/sys-groups`),
+  createSysGroup: (b) => req(`${v1}/sys-groups`, { method: 'POST', body: b }),
+  updateSysGroup: (code, b) => req(`${v1}/sys-groups/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteSysGroup: (code) => req(`${v1}/sys-groups/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+  sysGroupUsers: (code) => req(`${v1}/sys-groups/${encodeURIComponent(code)}/users`),
+  saveSysGroupUsers: (code, userCodes, actor = 'admin') => req(`${v1}/sys-groups/${encodeURIComponent(code)}/users`, { method: 'POST', body: { userCodes, actor } }),
+  sysGroupModules: (code) => req(`${v1}/sys-groups/${encodeURIComponent(code)}/modules`),
+  saveSysGroupModules: (code, moduleCodes, actor = 'admin') => req(`${v1}/sys-groups/${encodeURIComponent(code)}/modules`, { method: 'POST', body: { moduleCodes, actor } }),
+  sysUsers: () => req(`${v1}/sys-users`),
+  sysModules: () => req(`${v1}/sys-modules`),
+
+  notifyForSearch: (includeInactive = false) => req(`${v1}/notify-for-search${qs({ includeInactive })}`),
+  saveNotifyForSearch: (b) => req(`${v1}/notify-for-search`, { method: 'POST', body: b }),
+
+  orgs: () => req(`${v1}/orgs`),
+  registerOrg: (name) => req('/api/orgs/register', { method: 'POST', body: { name } }),
+  switchOrg: (apiKey) => req(`${v1}/orgs/switch`, { method: 'POST', body: { apiKey } })
+}
+
+export const fmtDate = (s) => {
+  if (!s) return '—'
+  const d = new Date(s)
+  return Number.isNaN(d.getTime()) ? String(s) : d.toLocaleDateString('vi-VN')
+}
+
+export const fmtDateTime = (s) => {
+  if (!s) return '—'
+  const d = new Date(s)
+  return Number.isNaN(d.getTime()) ? String(s) : d.toLocaleString('vi-VN')
+}
+
+export const fmtNum = (n) => Number(n ?? 0).toLocaleString('vi-VN')
+
+export const STAGES = [
+  { id: 0, text: 'Sản xuất', css: 'secondary' },
+  { id: 1, text: 'Kiểm định', css: 'info' },
+  { id: 2, text: 'Đóng gói', css: 'primary' },
+  { id: 3, text: 'Nhập kho', css: 'primary' },
+  { id: 4, text: 'Vận chuyển', css: 'warning' },
+  { id: 5, text: 'Đại lý nhận', css: 'info' },
+  { id: 6, text: 'Bày bán', css: 'dark' },
+  { id: 7, text: 'Đã bán', css: 'success' }
+]
+
+export function downloadCsv(filename, headers, rows) {
+  const esc = (v) => {
+    const s = String(v ?? '')
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  const lines = [headers.map(esc).join(','), ...rows.map(r => r.map(esc).join(','))]
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}

@@ -1,0 +1,798 @@
+import React, { useEffect, useState } from 'react'
+import { api, fmtNum } from '../api'
+import { Badge, Field, Flash, Modal, Pagination, PickerInput, PickerModal } from '../components/Ui'
+
+export function MstPartPage() {
+  const [data, setData] = useState({ items: [], totalCount: 0, totalAll: 0, totalActive: 0, totalInactive: 0, page: 1, pageSize: 10 })
+  const [lookups, setLookups] = useState({ partTypes: [], partUnits: [], partMaterialTypes: [], brands: [], warrantyTypes: [] })
+  const [filters, setFilters] = useState({ partCode: '', partName: '', partType: '', pmType: '', brandCode: '', flagActive: '', page: 1, pageSize: 10 })
+  const [editItem, setEditItem] = useState(null) // null | {} (new) | obj (edit)
+  const [detailItem, setDetailItem] = useState(null)
+  const [flash, setFlash] = useState(null)
+
+  const load = async (f = filters) => {
+    try {
+      const [pRes, lRes] = await Promise.all([api.listMstParts(f), api.mstPartLookups()])
+      setData(pRes.data)
+      setLookups(lRes.data)
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  useEffect(() => { load(filters) }, [])
+
+  const goPage = (p) => {
+    const next = { ...filters, page: p }
+    setFilters(next)
+    load(next)
+  }
+
+  const del = async (partCode) => {
+    try {
+      const r = await api.deleteMstPart(partCode)
+      setFlash({ ok: true, text: r.data.msg })
+      load(filters)
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  return (
+    <>
+      <div className="toolbar">
+        <h1 style={{ margin: 0 }}>Danh mục sản phẩm InBrand (Mst_Part)</h1>
+        <div className="sp" />
+        <span className="pill">Tổng: {data.totalAll} · Hoạt động: {data.totalActive} · Ngừng: {data.totalInactive}</span>
+        <button type="button" className="btn sm" onClick={() => setEditItem({ __isNew: true })} data-testid="btn-open-create-mstpart">
+          + Thêm Mst_Part
+        </button>
+      </div>
+
+      <Flash msg={flash} onClose={() => setFlash(null)} />
+
+      <div className="card">
+        <div className="grid-4">
+          <Field label="Mã SP"><input value={filters.partCode} onChange={(e) => setFilters({ ...filters, partCode: e.target.value })} /></Field>
+          <Field label="Tên SP"><input value={filters.partName} onChange={(e) => setFilters({ ...filters, partName: e.target.value })} /></Field>
+          <Field label="Nhóm VL (PMType)">
+            <select value={filters.pmType} onChange={(e) => setFilters({ ...filters, pmType: e.target.value })}>
+              <option value="">Tất cả</option>
+              {lookups.partMaterialTypes.map((x) => <option key={x.pmType} value={x.pmType}>{x.pmType} — {x.pmTypeName}</option>)}
+            </select>
+          </Field>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+            <button type="button" className="btn sm" onClick={() => goPage(1)}>Tìm kiếm</button>
+            <button type="button" className="btn gray sm" onClick={() => { const e = { partCode: '', partName: '', partType: '', pmType: '', brandCode: '', flagActive: '', page: 1, pageSize: 10 }; setFilters(e); load(e) }}>Đặt lại</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ padding: 0 }}>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>PartCode</th><th>PartBarCode</th><th>Tên sản phẩm</th><th>Loại</th><th>Nhóm</th>
+                <th>Thương hiệu</th><th className="right">Giá nhập / xuất</th><th>Trạng thái</th><th className="right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data.items || []).map((p) => (
+                <tr key={p.partCode} style={{ cursor: 'pointer' }} onClick={() => setDetailItem(p)}>
+                  <td className="mono"><b>{p.partCode}</b></td>
+                  <td className="mono">{p.partBarCode}</td>
+                  <td>
+                    <b>{p.partName}</b>
+                    {p.partNameFS && <div className="muted" style={{ fontSize: 12 }}>{p.partNameFS}</div>}
+                  </td>
+                  <td>{p.partTypeName || p.partType}</td>
+                  <td>{p.pmType}</td>
+                  <td>{p.brandCode}</td>
+                  <td className="right">{fmtNum(p.upIn)} / {fmtNum(p.upOut)}</td>
+                  <td><Badge text={p.flagActive === '1' ? 'Hoạt động' : 'Ngừng'} css={p.flagActive === '1' ? 'success' : 'secondary'} /></td>
+                  <td className="right" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" className="btn xs ghost" onClick={() => setEditItem(p)} style={{ marginRight: 4 }}>Sửa</button>
+                    <button type="button" className="btn xs danger" onClick={() => del(p.partCode)}>Xóa</button>
+                  </td>
+                </tr>
+              ))}
+              {(data.items || []).length === 0 && <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Chưa có sản phẩm.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <Pagination page={data.page} pageSize={data.pageSize} totalCount={data.totalCount} onPage={goPage} />
+      </div>
+
+      {editItem && (
+        <MstPartFormModal
+          initial={editItem}
+          lookups={lookups}
+          onClose={() => setEditItem(null)}
+          onSaved={(msg) => { setEditItem(null); setFlash({ ok: true, text: msg }); load(filters) }}
+        />
+      )}
+
+      {detailItem && (
+        <Modal title={`Chi tiết Mst_Part: ${detailItem.partCode}`} onClose={() => setDetailItem(null)} wide>
+          <div className="grid-2">
+            <dl className="dl">
+              <dt>PartCode</dt><dd className="mono">{detailItem.partCode}</dd>
+              <dt>PartBarCode</dt><dd className="mono">{detailItem.partBarCode}</dd>
+              <dt>PartName</dt><dd>{detailItem.partName}</dd>
+              <dt>PartNameFS</dt><dd>{detailItem.partNameFS || '—'}</dd>
+              <dt>PartType / PMType</dt><dd>{detailItem.partType} / {detailItem.pmType}</dd>
+              <dt>BrandCode</dt><dd>{detailItem.brandCode}</dd>
+              <dt>ĐVT Std / Default</dt><dd>{detailItem.partUnitCodeStd} / {detailItem.partUnitCodeDefault}</dd>
+              <dt>WarrantyType</dt><dd>{detailItem.warrantyType || '—'}</dd>
+            </dl>
+            <dl className="dl">
+              <dt>Tồn Min / Định mức / Max</dt><dd>{detailItem.qtyMinSt} / {detailItem.qtyEffSt} / {detailItem.qtyMaxSt}</dd>
+              <dt>Đơn giá nhập / xuất</dt><dd>{fmtNum(detailItem.upIn)} / {fmtNum(detailItem.upOut)}</dd>
+              <dt>Hạn SD (tháng)</dt><dd>{detailItem.qtyEffMonth}</dd>
+              <dt>Xuất xứ / Quy cách</dt><dd>{detailItem.partOrigin || '—'} / {detailItem.partStyle || '—'}</dd>
+              <dt>BOM / Virtual</dt><dd>{detailItem.flagBOM} / {detailItem.flagVirtual}</dd>
+              <dt>Lot / Serial</dt><dd>{detailItem.flagInputLot} / {detailItem.flagInputSerial}</dd>
+              <dt>FlagActive</dt><dd>{detailItem.flagActive}</dd>
+              <dt>LogLU</dt><dd>{detailItem.logLUDTime || '—'} · {detailItem.logLUBy || '—'}</dd>
+            </dl>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
+function MstPartFormModal({ initial, lookups, onClose, onSaved }) {
+  const isNew = !!initial.__isNew
+  const [f, setF] = useState({
+    partCode: initial.partCode || '',
+    partBarCode: initial.partBarCode || '',
+    partName: initial.partName || '',
+    partNameFS: initial.partNameFS || '',
+    partDesc: initial.partDesc || '',
+    partType: initial.partType || lookups.partTypes[0]?.partType || 'SENVOI',
+    pmType: initial.pmType || lookups.partMaterialTypes[0]?.pmType || 'SV',
+    brandCode: initial.brandCode || lookups.brands[0]?.brandCode || 'VIGLACERA',
+    partUnitCodeStd: initial.partUnitCodeStd || lookups.partUnits[0]?.partUnitCode || 'BO',
+    partUnitCodeDefault: initial.partUnitCodeDefault || lookups.partUnits[0]?.partUnitCode || 'BO',
+    warrantyType: initial.warrantyType || lookups.warrantyTypes[0]?.warrantyType || 'A30',
+    qtyMinSt: initial.qtyMinSt ?? 10,
+    qtyEffSt: initial.qtyEffSt ?? 50,
+    qtyMaxSt: initial.qtyMaxSt ?? 500,
+    upIn: initial.upIn ?? 100000,
+    upOut: initial.upOut ?? 150000,
+    qtyEffMonth: initial.qtyEffMonth ?? 36,
+    partOrigin: initial.partOrigin || 'Việt Nam',
+    partStyle: initial.partStyle || 'Bộ/Hộp',
+    flagInputSerial: initial.flagInputSerial ?? '1',
+    flagInputLot: initial.flagInputLot ?? '0',
+    flagActive: initial.flagActive ?? '1'
+  })
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const save = async () => {
+    setBusy(true); setErr('')
+    try {
+      const payload = {
+        ...f,
+        partBarCode: f.partBarCode || f.partCode,
+        partNameFS: f.partNameFS?.trim() || f.partName?.trim(),
+        qtyMinSt: Number(f.qtyMinSt),
+        qtyEffSt: Number(f.qtyEffSt),
+        qtyMaxSt: Number(f.qtyMaxSt),
+        upIn: Number(f.upIn),
+        upOut: Number(f.upOut),
+        qtyEffMonth: Number(f.qtyEffMonth),
+        actor: 'admin'
+      }
+      const r = isNew ? await api.createMstPart(payload) : await api.updateMstPart(f.partCode, payload)
+      onSaved(r.data.msg || 'Đã lưu sản phẩm.')
+    } catch (e) {
+      setErr(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title={isNew ? 'Thêm sản phẩm Mst_Part' : `Sửa Mst_Part: ${f.partCode}`} onClose={onClose} wide>
+      {err && <Flash msg={{ ok: false, text: err }} />}
+      <div className="grid-3">
+        <Field label="Mã SP (PartCode) *"><input value={f.partCode} disabled={!isNew} onChange={(e) => setF({ ...f, partCode: e.target.value })} /></Field>
+        <Field label="Mã vạch (PartBarCode)"><input value={f.partBarCode} onChange={(e) => setF({ ...f, partBarCode: e.target.value })} placeholder="Mặc định = PartCode" /></Field>
+        <Field label="Tên sản phẩm *"><input value={f.partName} onChange={(e) => setF({ ...f, partName: e.target.value })} /></Field>
+        <Field label="Tên tiếng Anh (PartNameFS) *"><input value={f.partNameFS} onChange={(e) => setF({ ...f, partNameFS: e.target.value })} /></Field>
+        <Field label="Loại SP (PartType)">
+          <select value={f.partType} onChange={(e) => setF({ ...f, partType: e.target.value })}>
+            {lookups.partTypes.map((x) => <option key={x.partType} value={x.partType}>{x.partType} — {x.partTypeName}</option>)}
+          </select>
+        </Field>
+        <Field label="Nhóm VL (PMType)">
+          <select value={f.pmType} onChange={(e) => setF({ ...f, pmType: e.target.value })}>
+            {lookups.partMaterialTypes.map((x) => <option key={x.pmType} value={x.pmType}>{x.pmType} — {x.pmTypeName}</option>)}
+          </select>
+        </Field>
+        <Field label="Thương hiệu (Brand)">
+          <select value={f.brandCode} onChange={(e) => setF({ ...f, brandCode: e.target.value })}>
+            {lookups.brands.map((x) => <option key={x.brandCode} value={x.brandCode}>{x.brandCode} — {x.brandName}</option>)}
+          </select>
+        </Field>
+        <Field label="ĐVT Chuẩn">
+          <select value={f.partUnitCodeStd} onChange={(e) => setF({ ...f, partUnitCodeStd: e.target.value })}>
+            {lookups.partUnits.map((x) => <option key={x.partUnitCode} value={x.partUnitCode}>{x.partUnitCode} — {x.partUnitName}</option>)}
+          </select>
+        </Field>
+        <Field label="ĐVT Mặc định">
+          <select value={f.partUnitCodeDefault} onChange={(e) => setF({ ...f, partUnitCodeDefault: e.target.value })}>
+            {lookups.partUnits.map((x) => <option key={x.partUnitCode} value={x.partUnitCode}>{x.partUnitCode} — {x.partUnitName}</option>)}
+          </select>
+        </Field>
+        <Field label="Tồn tối thiểu"><input type="number" value={f.qtyMinSt} onChange={(e) => setF({ ...f, qtyMinSt: e.target.value })} /></Field>
+        <Field label="Tồn định mức"><input type="number" value={f.qtyEffSt} onChange={(e) => setF({ ...f, qtyEffSt: e.target.value })} /></Field>
+        <Field label="Tồn tối đa"><input type="number" value={f.qtyMaxSt} onChange={(e) => setF({ ...f, qtyMaxSt: e.target.value })} /></Field>
+        <Field label="Đơn giá nhập"><input type="number" value={f.upIn} onChange={(e) => setF({ ...f, upIn: e.target.value })} /></Field>
+        <Field label="Đơn giá xuất"><input type="number" value={f.upOut} onChange={(e) => setF({ ...f, upOut: e.target.value })} /></Field>
+        <Field label="Bảo hành">
+          <select value={f.warrantyType} onChange={(e) => setF({ ...f, warrantyType: e.target.value })}>
+            <option value="">Không</option>
+            {lookups.warrantyTypes.map((x) => <option key={x.warrantyType} value={x.warrantyType}>{x.warrantyType} — {x.warrantyName}</option>)}
+          </select>
+        </Field>
+        <Field label="Xuất xứ"><input value={f.partOrigin} onChange={(e) => setF({ ...f, partOrigin: e.target.value })} /></Field>
+        <Field label="Quy cách"><input value={f.partStyle} onChange={(e) => setF({ ...f, partStyle: e.target.value })} /></Field>
+        <Field label="Trạng thái">
+          <select value={f.flagActive} onChange={(e) => setF({ ...f, flagActive: e.target.value })}>
+            <option value="1">1 — Hoạt động</option>
+            <option value="0">0 — Ngừng</option>
+          </select>
+        </Field>
+      </div>
+      <div style={{ marginTop: 14, textAlign: 'right' }}>
+        <button type="button" className="btn" disabled={busy} onClick={save}>{isNew ? 'Tạo sản phẩm' : 'Lưu cập nhật'}</button>
+      </div>
+    </Modal>
+  )
+}
+
+export function MstOrgMasterPage() {
+  const [tab, setTab] = useState('dealers') // 'dealers' | 'agents' | 'invs' | 'geo'
+  const [dealersData, setDealersData] = useState({ items: [], totalCount: 0, page: 1, pageSize: 10 })
+  const [agents, setAgents] = useState([])
+  const [invs, setInvs] = useState([])
+  const [provinces, setProvinces] = useState([])
+  const [selectedProv, setSelectedProv] = useState('')
+  const [districts, setDistricts] = useState([])
+  const [flash, setFlash] = useState(null)
+
+  const [dealerModal, setDealerModal] = useState(null)
+  const [newAgent, setNewAgent] = useState({ agentCode: '', agentName: '', provinceCode: 'HN', districtCode: 'CG', agentAddress: '' })
+  const [newInv, setNewInv] = useState({ invCode: '', invName: '', invLevelType: 'FACTORY', invType: 'FG', invAddress: '' })
+  const [newDist, setNewDist] = useState({ districtCode: '', districtName: '', remark: '' })
+
+  const loadAll = async () => {
+    try {
+      const [dRes, aRes, iRes, pRes] = await Promise.all([
+        api.listMstDealers({ page: 1, pageSize: 20 }),
+        api.mstAgents(),
+        api.mstInventories(),
+        api.provinces()
+      ])
+      setDealersData(dRes.data)
+      setAgents(aRes.data || [])
+      setInvs(iRes.data || [])
+      const provs = pRes.data || []
+      setProvinces(provs)
+      const firstProv = selectedProv || provs[0]?.provinceCode || ''
+      if (firstProv) {
+        setSelectedProv(firstProv)
+        const distRes = await api.districts(firstProv)
+        setDistricts(distRes.data?.items || [])
+      }
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  useEffect(() => { loadAll() }, [])
+
+  const loadDistricts = async (prov) => {
+    setSelectedProv(prov)
+    try {
+      const r = await api.districts(prov)
+      setDistricts(r.data?.items || [])
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  const addAgent = async () => {
+    try {
+      await api.createMstAgent(newAgent)
+      setNewAgent({ agentCode: '', agentName: '', provinceCode: 'HN', districtCode: 'CG', agentAddress: '' })
+      setFlash({ ok: true, text: 'Đã thêm đại lý phân phối.' })
+      loadAll()
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  const addInv = async () => {
+    try {
+      await api.createMstInventory(newInv)
+      setNewInv({ invCode: '', invName: '', invLevelType: 'FACTORY', invType: 'FG', invAddress: '' })
+      setFlash({ ok: true, text: 'Đã thêm kho hàng.' })
+      loadAll()
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  const addDistrict = async () => {
+    try {
+      const r = await api.saveDistrict({ provinceCode: selectedProv, ...newDist, flagActive: '1', actor: 'admin' })
+      setNewDist({ districtCode: '', districtName: '', remark: '' })
+      setFlash({ ok: true, text: r.data.msg })
+      loadDistricts(selectedProv)
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  return (
+    <>
+      <h1>Danh mục Đơn vị · Đại lý · Kho hàng · Địa bàn</h1>
+      <div className="tabs">
+        <button type="button" className={`tab-btn ${tab === 'dealers' ? 'active' : ''}`} onClick={() => setTab('dealers')}>Đơn vị nội bộ (Mst_Dealer)</button>
+        <button type="button" className={`tab-btn ${tab === 'agents' ? 'active' : ''}`} onClick={() => setTab('agents')}>Đại lý (Mst_Agent)</button>
+        <button type="button" className={`tab-btn ${tab === 'invs' ? 'active' : ''}`} onClick={() => setTab('invs')}>Kho hàng (Mst_Inventory)</button>
+        <button type="button" className={`tab-btn ${tab === 'geo' ? 'active' : ''}`} onClick={() => setTab('geo')}>Tỉnh / Quận huyện (LoadDistrict)</button>
+      </div>
+
+      <Flash msg={flash} onClose={() => setFlash(null)} />
+
+      {tab === 'dealers' && (
+        <div className="card" style={{ padding: 0 }}>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <b>Mst_Dealer ({dealersData.totalCount} đơn vị)</b>
+            <button type="button" className="btn sm" onClick={() => setDealerModal({ __isNew: true })}>+ Thêm đơn vị</button>
+          </div>
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>DLCode</th><th>Tên đơn vị</th><th>Đơn vị cha</th><th>Kho</th><th>PMType</th><th>Cấp</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
+              <tbody>
+                {(dealersData.items || []).map((d) => (
+                  <tr key={d.dlCode}>
+                    <td className="mono"><b>{d.dlCode}</b></td><td>{d.dlName}</td><td className="mono">{d.dlCodeParent || '—'}</td>
+                    <td className="mono">{d.invCode || '—'}</td><td>{d.pmType || '—'}</td><td>{d.dlLevel}</td>
+                    <td><Badge text={d.flagActive === '1' ? 'Hoạt động' : 'Ngừng'} css={d.flagActive === '1' ? 'success' : 'secondary'} /></td>
+                    <td className="right">
+                      <button type="button" className="btn xs ghost" onClick={() => setDealerModal(d)} style={{ marginRight: 4 }}>Sửa</button>
+                      <button type="button" className="btn xs danger" onClick={async () => { try { const r = await api.deleteMstDealer(d.dlCode); setFlash({ ok: true, text: r.data.msg }); loadAll() } catch (e) { setFlash({ ok: false, text: e.message }) } }}>Xóa</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'agents' && (
+        <>
+          <div className="card">
+            <h3>Thêm Đại lý mới (Mst_Agent)</h3>
+            <div className="grid-3">
+              <Field label="Mã đại lý *"><input className="mono" value={newAgent.agentCode} onChange={(e) => setNewAgent({ ...newAgent, agentCode: e.target.value })} placeholder="VD: DL-DN03" /></Field>
+              <Field label="Tên đại lý *"><input value={newAgent.agentName} onChange={(e) => setNewAgent({ ...newAgent, agentName: e.target.value })} /></Field>
+              <Field label="Địa chỉ"><input value={newAgent.agentAddress} onChange={(e) => setNewAgent({ ...newAgent, agentAddress: e.target.value })} /></Field>
+            </div>
+            <div style={{ marginTop: 10, textAlign: 'right' }}><button type="button" className="btn sm" onClick={addAgent}>+ Thêm đại lý</button></div>
+          </div>
+          <div className="card" style={{ padding: 0 }}>
+            <table>
+              <thead><tr><th>Mã ĐL</th><th>Tên đại lý</th><th>Tỉnh / Huyện</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
+              <tbody>
+                {agents.map((a) => (
+                  <tr key={a.agentCode}>
+                    <td className="mono"><b>{a.agentCode}</b></td><td>{a.agentName}</td><td>{a.provinceCode} / {a.districtCode}</td>
+                    <td>{a.agentAddress || '—'}</td><td><Badge text={a.flagActive === '1' ? 'Hoạt động' : 'Ngừng'} css="success" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {tab === 'invs' && (
+        <>
+          <div className="card">
+            <h3>Thêm Kho hàng mới (Mst_Inventory)</h3>
+            <div className="grid-4">
+              <Field label="Mã kho *"><input className="mono" value={newInv.invCode} onChange={(e) => setNewInv({ ...newInv, invCode: e.target.value })} placeholder="VD: KHO-MN" /></Field>
+              <Field label="Tên kho *"><input value={newInv.invName} onChange={(e) => setNewInv({ ...newInv, invName: e.target.value })} /></Field>
+              <Field label="Cấp kho">
+                <select value={newInv.invLevelType} onChange={(e) => setNewInv({ ...newInv, invLevelType: e.target.value })}>
+                  <option value="ROOT">ROOT</option><option value="FACTORY">FACTORY</option><option value="SHELF">SHELF</option>
+                </select>
+              </Field>
+              <Field label="Địa chỉ"><input value={newInv.invAddress} onChange={(e) => setNewInv({ ...newInv, invAddress: e.target.value })} /></Field>
+            </div>
+            <div style={{ marginTop: 10, textAlign: 'right' }}><button type="button" className="btn sm" onClick={addInv}>+ Thêm kho</button></div>
+          </div>
+          <div className="card" style={{ padding: 0 }}>
+            <table>
+              <thead><tr><th>Mã kho</th><th>Tên kho</th><th>Cấp</th><th>Loại</th><th>Địa chỉ</th><th>Liên hệ</th></tr></thead>
+              <tbody>
+                {invs.map((i) => (
+                  <tr key={i.invCode}>
+                    <td className="mono"><b>{i.invCode}</b></td><td>{i.invName}</td><td>{i.invLevelType}</td><td>{i.invType}</td>
+                    <td>{i.invAddress || '—'}</td><td>{i.invContactName || '—'} {i.invContactPhone || ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {tab === 'geo' && (
+        <div className="grid-2">
+          <div className="card">
+            <h3>Tỉnh / Thành phố ({provinces.length})</h3>
+            <table>
+              <thead><tr><th>Mã</th><th>Tên tỉnh/thành</th></tr></thead>
+              <tbody>
+                {provinces.map((p) => (
+                  <tr key={p.provinceCode} className={selectedProv === p.provinceCode ? 'selected' : ''} style={{ cursor: 'pointer' }} onClick={() => loadDistricts(p.provinceCode)}>
+                    <td className="mono"><b>{p.provinceCode}</b></td><td>{p.provinceName}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="card">
+            <h3>Quận / Huyện thuộc {selectedProv || '—'} ({districts.length})</h3>
+            <div className="row" style={{ marginBottom: 12, alignItems: 'flex-end' }}>
+              <Field label="Mã quận"><input className="mono" value={newDist.districtCode} onChange={(e) => setNewDist({ ...newDist, districtCode: e.target.value })} /></Field>
+              <Field label="Tên quận/huyện"><input value={newDist.districtName} onChange={(e) => setNewDist({ ...newDist, districtName: e.target.value })} /></Field>
+              <div style={{ flex: 'none' }}><button type="button" className="btn sm" onClick={addDistrict}>+ Lưu</button></div>
+            </div>
+            <table>
+              <thead><tr><th>Mã</th><th>Tên quận/huyện</th><th>Ghi chú</th></tr></thead>
+              <tbody>
+                {districts.map((d) => <tr key={d.districtCode}><td className="mono">{d.districtCode}</td><td>{d.districtName}</td><td className="muted">{d.remark || '—'}</td></tr>)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {dealerModal && (
+        <DealerFormModal
+          initial={dealerModal}
+          invs={invs}
+          onClose={() => setDealerModal(null)}
+          onSaved={(msg) => { setDealerModal(null); setFlash({ ok: true, text: msg }); loadAll() }}
+        />
+      )}
+    </>
+  )
+}
+
+function DealerFormModal({ initial, invs, onClose, onSaved }) {
+  const isNew = !!initial.__isNew
+  const [f, setF] = useState({
+    dlCode: initial.dlCode || '',
+    dlName: initial.dlName || '',
+    dlCodeParent: initial.dlCodeParent || 'HUNGYEN',
+    invCode: initial.invCode || invs[0]?.invCode || 'HUNGYEN',
+    pmType: initial.pmType || 'SV',
+    dlLevel: initial.dlLevel ?? 2,
+    remark: initial.remark || '',
+    flagActive: initial.flagActive ?? '1'
+  })
+  const [err, setErr] = useState('')
+
+  const save = async () => {
+    try {
+      const payload = { ...f, dlLevel: Number(f.dlLevel), actor: 'admin' }
+      const r = isNew ? await api.createMstDealer(payload) : await api.updateMstDealer(f.dlCode, payload)
+      onSaved(r.data.msg || 'Đã lưu đơn vị.')
+    } catch (e) {
+      setErr(e.message)
+    }
+  }
+
+  return (
+    <Modal title={isNew ? 'Thêm Đơn vị (Mst_Dealer)' : `Sửa Đơn vị: ${f.dlCode}`} onClose={onClose}>
+      {err && <Flash msg={{ ok: false, text: err }} />}
+      <div className="grid-2">
+        <Field label="Mã đơn vị (DLCode) *"><input value={f.dlCode} disabled={!isNew} onChange={(e) => setF({ ...f, dlCode: e.target.value })} /></Field>
+        <Field label="Tên đơn vị *"><input value={f.dlName} onChange={(e) => setF({ ...f, dlName: e.target.value })} /></Field>
+        <Field label="Đơn vị cha"><input value={f.dlCodeParent} onChange={(e) => setF({ ...f, dlCodeParent: e.target.value })} /></Field>
+        <Field label="Kho mặc định">
+          <select value={f.invCode} onChange={(e) => setF({ ...f, invCode: e.target.value })}>
+            {invs.map((i) => <option key={i.invCode} value={i.invCode}>{i.invCode} — {i.invName}</option>)}
+          </select>
+        </Field>
+        <Field label="Nhóm SP"><input value={f.pmType} onChange={(e) => setF({ ...f, pmType: e.target.value })} /></Field>
+        <Field label="Cấp đơn vị"><input type="number" value={f.dlLevel} onChange={(e) => setF({ ...f, dlLevel: e.target.value })} /></Field>
+      </div>
+      <Field label="Ghi chú"><input value={f.remark} onChange={(e) => setF({ ...f, remark: e.target.value })} /></Field>
+      <div style={{ marginTop: 14, textAlign: 'right' }}>
+        <button type="button" className="btn" onClick={save}>{isNew ? 'Tạo đơn vị' : 'Lưu cập nhật'}</button>
+      </div>
+    </Modal>
+  )
+}
+
+export function SystemAdminPage() {
+  const [tab, setTab] = useState('groups') // 'groups' | 'notify' | 'orgs'
+  const [groups, setGroups] = useState([])
+  const [allUsers, setAllUsers] = useState([])
+  const [notifs, setNotifs] = useState([])
+  const [orgsData, setOrgsData] = useState({ currentApiKey: '', items: [] })
+  const [flash, setFlash] = useState(null)
+
+  const [newGroup, setNewGroup] = useState({ code: '', dlCode: 'HUNGYEN', description: '', enable: true })
+  const [permModal, setPermModal] = useState(null) // { type: 'users' | 'modules', groupCode }
+  const [newNotif, setNewNotif] = useState({ notiFSNo: '', notifyDesc: '', effDateStart: '2026-01-01', effDateEnd: '2026-12-31', remark: '' })
+  const [newOrgName, setNewOrgName] = useState('')
+
+  const loadAll = async () => {
+    try {
+      const [gRes, uRes, nRes, oRes] = await Promise.all([
+        api.sysGroups(),
+        api.sysUsers(),
+        api.notifyForSearch(true),
+        api.orgs()
+      ])
+      setGroups(gRes.data || [])
+      setAllUsers(uRes.data || [])
+      setNotifs(nRes.data?.items || [])
+      setOrgsData(oRes.data || { items: [] })
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  useEffect(() => { loadAll() }, [])
+
+  const addGroup = async () => {
+    try {
+      const r = await api.createSysGroup({ ...newGroup, actor: 'admin' })
+      setNewGroup({ code: '', dlCode: 'HUNGYEN', description: '', enable: true })
+      setFlash({ ok: true, text: r.data.msg })
+      loadAll()
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  const addNotif = async () => {
+    try {
+      const r = await api.saveNotifyForSearch({ ...newNotif, flagActive: '1', actor: 'admin' })
+      setNewNotif({ notiFSNo: '', notifyDesc: '', effDateStart: '2026-01-01', effDateEnd: '2026-12-31', remark: '' })
+      setFlash({ ok: true, text: r.data.msg })
+      loadAll()
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  const createOrg = async () => {
+    try {
+      const r = await api.registerOrg(newOrgName)
+      setNewOrgName('')
+      await api.switchOrg(r.data.apiKey)
+      setFlash({ ok: true, text: `Đã tạo & chuyển sang tổ chức mới (ApiKey: ${r.data.apiKey}).` })
+      loadAll()
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  return (
+    <>
+      <h1>Phân quyền Hệ thống · Khuyến mãi Quét tem · Multi-Tenant</h1>
+      <div className="tabs">
+        <button type="button" className={`tab-btn ${tab === 'groups' ? 'active' : ''}`} onClick={() => setTab('groups')}>Nhóm người dùng &amp; Phân quyền (SysGroup)</button>
+        <button type="button" className={`tab-btn ${tab === 'notify' ? 'active' : ''}`} onClick={() => setTab('notify')}>Thông báo khuyến mãi (Mst_NotifyForSearch)</button>
+        <button type="button" className={`tab-btn ${tab === 'orgs' ? 'active' : ''}`} onClick={() => setTab('orgs')}>Tổ chức / Tenant ({orgsData.items?.length || 0})</button>
+      </div>
+
+      <Flash msg={flash} onClose={() => setFlash(null)} />
+
+      {tab === 'groups' && (
+        <>
+          <div className="card">
+            <h3>Tạo nhóm người dùng mới (SysGroup)</h3>
+            <div className="grid-3">
+              <Field label="Mã nhóm *"><input className="mono" value={newGroup.code} onChange={(e) => setNewGroup({ ...newGroup, code: e.target.value })} placeholder="VD: KHO_HY" /></Field>
+              <Field label="Mã đơn vị (DLCode) *"><input className="mono" value={newGroup.dlCode} onChange={(e) => setNewGroup({ ...newGroup, dlCode: e.target.value })} /></Field>
+              <Field label="Mô tả nhóm *"><input value={newGroup.description} onChange={(e) => setNewGroup({ ...newGroup, description: e.target.value })} /></Field>
+            </div>
+            <div style={{ marginTop: 10, textAlign: 'right' }}><button type="button" className="btn sm" onClick={addGroup}>+ Tạo nhóm</button></div>
+          </div>
+
+          <div className="card" style={{ padding: 0 }}>
+            <table>
+              <thead><tr><th>Mã nhóm</th><th>Đơn vị</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Phân quyền</th></tr></thead>
+              <tbody>
+                {groups.map((g) => (
+                  <tr key={g.code}>
+                    <td className="mono"><b>{g.code}</b></td><td className="mono">{g.dlCode}</td><td>{g.description}</td>
+                    <td><Badge text={g.enable ? 'Kích hoạt' : 'Tắt'} css={g.enable ? 'success' : 'secondary'} /></td>
+                    <td className="right">
+                      <button type="button" className="btn xs ghost" onClick={() => setPermModal({ type: 'users', groupCode: g.code })} style={{ marginRight: 4 }}>Thành viên</button>
+                      <button type="button" className="btn xs ghost" onClick={() => setPermModal({ type: 'modules', groupCode: g.code })} style={{ marginRight: 4 }}>Module / Quyền</button>
+                      <button type="button" className="btn xs danger" onClick={async () => { try { const r = await api.deleteSysGroup(g.code); setFlash({ ok: true, text: r.data.msg }); loadAll() } catch (e) { setFlash({ ok: false, text: e.message }) } }}>Xóa</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {tab === 'notify' && (
+        <>
+          <div className="card">
+            <h3>Thêm / Cập nhật Thông báo khuyến mãi quét tem</h3>
+            <div className="grid-4">
+              <Field label="Mã thông báo *"><input className="mono" value={newNotif.notiFSNo} onChange={(e) => setNewNotif({ ...newNotif, notiFSNo: e.target.value })} placeholder="VD: KM-2026-09" /></Field>
+              <Field label="Hiệu lực từ"><input type="date" value={newNotif.effDateStart} onChange={(e) => setNewNotif({ ...newNotif, effDateStart: e.target.value })} /></Field>
+              <Field label="Đến ngày"><input type="date" value={newNotif.effDateEnd} onChange={(e) => setNewNotif({ ...newNotif, effDateEnd: e.target.value })} /></Field>
+              <Field label="Ghi chú"><input value={newNotif.remark} onChange={(e) => setNewNotif({ ...newNotif, remark: e.target.value })} /></Field>
+            </div>
+            <Field label="Nội dung thông báo *"><input value={newNotif.notifyDesc} onChange={(e) => setNewNotif({ ...newNotif, notifyDesc: e.target.value })} /></Field>
+            <div style={{ marginTop: 10, textAlign: 'right' }}><button type="button" className="btn sm" onClick={addNotif}>+ Lưu thông báo</button></div>
+          </div>
+
+          <div className="card" style={{ padding: 0 }}>
+            <table>
+              <thead><tr><th>Mã</th><th>Nội dung</th><th>Hiệu lực</th><th>Trạng thái</th></tr></thead>
+              <tbody>
+                {notifs.map((n) => (
+                  <tr key={n.notiFSNo}>
+                    <td className="mono"><b>{n.notiFSNo}</b></td><td>{n.notifyDesc}</td>
+                    <td>{n.effDateStart} → {n.effDateEnd}</td>
+                    <td><Badge text={n.flagActive === '1' ? 'Hoạt động' : 'Tắt'} css={n.flagActive === '1' ? 'success' : 'secondary'} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {tab === 'orgs' && (
+        <>
+          <div className="card">
+            <div className="row" style={{ alignItems: 'flex-end' }}>
+              <Field label="Đăng ký Tổ chức (Tenant) mới"><input value={newOrgName} onChange={(e) => setNewOrgName(e.target.value)} placeholder="VD: Công ty ABC..." /></Field>
+              <div style={{ flex: 'none' }}><button type="button" className="btn" onClick={createOrg}>+ Tạo &amp; Chuyển Tenant</button></div>
+            </div>
+          </div>
+          <div className="card" style={{ padding: 0 }}>
+            <table>
+              <thead><tr><th>Tên tổ chức</th><th>API Key</th><th>Trạng thái</th><th className="right">Chuyển đổi</th></tr></thead>
+              <tbody>
+                {(orgsData.items || []).map((o) => (
+                  <tr key={o.id} className={o.isCurrent ? 'selected' : ''}>
+                    <td><b>{o.name}</b></td>
+                    <td className="mono">{o.apiKey}</td>
+                    <td>{o.isCurrent ? <Badge text="Đang hoạt động" css="success" /> : <span className="muted">—</span>}</td>
+                    <td className="right">
+                      <button
+                        type="button"
+                        className="btn xs ghost"
+                        disabled={o.isCurrent}
+                        onClick={async () => {
+                          const r = await api.switchOrg(o.apiKey)
+                          setFlash({ ok: true, text: r.data.msg })
+                          loadAll()
+                        }}
+                      >
+                        Chuyển sang Tenant này
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {permModal && (
+        <GroupPermissionModal
+          type={permModal.type}
+          groupCode={permModal.groupCode}
+          allUsers={allUsers}
+          onClose={() => setPermModal(null)}
+          onSaved={(msg) => { setPermModal(null); setFlash({ ok: true, text: msg }) }}
+        />
+      )}
+    </>
+  )
+}
+
+function GroupPermissionModal({ type, groupCode, allUsers, onClose, onSaved }) {
+  const [selected, setSelected] = useState(new Set())
+  const [modules, setModules] = useState([])
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    const load = async () => {
+      if (type === 'users') {
+        const r = await api.sysGroupUsers(groupCode)
+        setSelected(new Set((r.data?.items || []).map((u) => u.code)))
+      } else {
+        const r = await api.sysGroupModules(groupCode)
+        setModules(r.data?.modules || [])
+        setSelected(new Set(r.data?.assignedCodes || []))
+      }
+      setLoaded(true)
+    }
+    load()
+  }, [type, groupCode])
+
+  const toggle = (k) => {
+    const next = new Set(selected)
+    if (next.has(k)) next.delete(k)
+    else next.add(k)
+    setSelected(next)
+  }
+
+  const save = async () => {
+    if (type === 'users') {
+      const r = await api.saveSysGroupUsers(groupCode, Array.from(selected))
+      onSaved(r.data.msg)
+    } else {
+      const r = await api.saveSysGroupModules(groupCode, Array.from(selected))
+      onSaved(r.data.msg)
+    }
+  }
+
+  return (
+    <Modal title={type === 'users' ? `Thành viên nhóm ${groupCode}` : `Phân quyền Module cho nhóm ${groupCode}`} onClose={onClose} wide>
+      {!loaded ? <p className="muted">Đang tải…</p> : (
+        <div className="table-scroll" style={{ maxHeight: 360 }}>
+          {type === 'users' ? (
+            <table>
+              <thead><tr><th style={{ width: 40 }}>Chọn</th><th>UserCode</th><th>Họ tên</th><th>Email</th><th>Đơn vị</th></tr></thead>
+              <tbody>
+                {allUsers.map((u) => (
+                  <tr key={u.code} style={{ cursor: 'pointer' }} onClick={() => toggle(u.code)}>
+                    <td><input type="checkbox" checked={selected.has(u.code)} onChange={() => toggle(u.code)} onClick={(e) => e.stopPropagation()} /></td>
+                    <td className="mono"><b>{u.code}</b></td><td>{u.fullName}</td><td>{u.email}</td><td>{u.dlCode}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table>
+              <thead><tr><th style={{ width: 40 }}>Chọn</th><th>Mã Module</th><th>Tiêu đề</th><th>Loại</th></tr></thead>
+              <tbody>
+                {modules.map((m) => (
+                  <tr key={m.code} style={{ cursor: 'pointer' }} onClick={() => toggle(m.code)}>
+                    <td><input type="checkbox" checked={selected.has(m.code)} onChange={() => toggle(m.code)} onClick={(e) => e.stopPropagation()} /></td>
+                    <td className="mono"><b>{m.code}</b></td><td>{m.title}</td><td><Badge text={m.moduleType || 'MENU'} css={m.moduleType === 'BUTTON' ? 'warning' : 'info'} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+      <div style={{ marginTop: 14, textAlign: 'right' }}>
+        <button type="button" className="btn" onClick={save}>Lưu phân quyền ({selected.size})</button>
+      </div>
+    </Modal>
+  )
+}

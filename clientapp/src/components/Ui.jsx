@@ -1,0 +1,218 @@
+import React, { useMemo, useState } from 'react'
+
+export function Badge({ text, css }) {
+  return <span className={`badge ${css || 'secondary'}`}>{text}</span>
+}
+
+export function Flash({ msg, onClose }) {
+  if (!msg) return null
+  const cls = msg.ok === true ? 'ok' : msg.ok === 'warn' ? 'warn' : 'err'
+  return (
+    <div className={`flash ${cls}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+      <span>{msg.text}</span>
+      {onClose && (
+        <button type="button" className="btn xs gray" onClick={onClose}>×</button>
+      )}
+    </div>
+  )
+}
+
+export function Modal({ title, onClose, wide, xl, children, footer }) {
+  const cls = xl ? 'modal xl' : wide ? 'modal wide' : 'modal'
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className={cls} onClick={(e) => e.stopPropagation()}>
+        <div className="card-header-row" style={{ marginBottom: 14, borderBottom: '1px solid var(--line)', paddingBottom: 10 }}>
+          <h2 style={{ margin: 0 }}>{title}</h2>
+          <button type="button" className="btn gray sm" onClick={onClose}>Đóng</button>
+        </div>
+        <div>{children}</div>
+        {footer && <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>{footer}</div>}
+      </div>
+    </div>
+  )
+}
+
+export function Field({ label, hint, children, style }) {
+  return (
+    <div style={style}>
+      {label && <label>{label}</label>}
+      {children}
+      {hint && <div className="muted" style={{ fontSize: 11.5, marginTop: 3 }}>{hint}</div>}
+    </div>
+  )
+}
+
+export function Pagination({ page, pageSize, totalCount, onPage }) {
+  const totalPages = Math.max(1, Math.ceil((totalCount || 0) / (pageSize || 10)))
+  if (totalCount <= pageSize && page === 1) {
+    return (
+      <div className="pagination">
+        <span className="muted">Hiển thị {totalCount} bản ghi</span>
+      </div>
+    )
+  }
+  return (
+    <div className="pagination">
+      <span className="muted">
+        Trang <b>{page}</b> / <b>{totalPages}</b> · Tổng <b>{totalCount}</b> bản ghi
+      </span>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button type="button" className="btn gray sm" disabled={page <= 1} onClick={() => onPage(1)}>« Đầu</button>
+        <button type="button" className="btn gray sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>‹ Trước</button>
+        <button type="button" className="btn gray sm" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>Sau ›</button>
+        <button type="button" className="btn gray sm" disabled={page >= totalPages} onClick={() => onPage(totalPages)}>Cuối »</button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Popup Picker modal dùng chung để chọn khóa ngoại (Product, MstPart, MstAgent, MstInventory, MstDealer, Serial...).
+ */
+export function PickerModal({
+  title,
+  items = [],
+  columns = [],
+  searchPlaceholder = 'Tìm theo mã hoặc tên...',
+  onSelect,
+  onClose,
+  multi = false,
+  selectedKeys = [],
+  rowKey = (item) => item.id ?? item.code
+}) {
+  const [q, setQ] = useState('')
+  const [picked, setPicked] = useState(() => new Set(selectedKeys))
+
+  const filtered = useMemo(() => {
+    const term = q.trim().toLowerCase()
+    if (!term) return items
+    return items.filter((item) =>
+      columns.some((c) => String(c.value ? c.value(item) : item[c.key] ?? '').toLowerCase().includes(term))
+    )
+  }, [items, q, columns])
+
+  const toggle = (k) => {
+    const next = new Set(picked)
+    if (next.has(k)) next.delete(k)
+    else next.add(k)
+    setPicked(next)
+  }
+
+  return (
+    <Modal title={title} onClose={onClose} wide>
+      <div className="toolbar" style={{ marginBottom: 10 }}>
+        <input
+          autoFocus
+          placeholder={searchPlaceholder}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          data-testid="picker-search-input"
+        />
+        <span className="pill">{filtered.length} kết quả</span>
+      </div>
+      <div className="table-scroll" style={{ maxHeight: 380, border: '1px solid var(--line)', borderRadius: 8 }}>
+        <table>
+          <thead>
+            <tr>
+              {multi && <th style={{ width: 38 }}>Chọn</th>}
+              {columns.map((c, idx) => (
+                <th key={idx} className={c.align}>{c.label}</th>
+              ))}
+              {!multi && <th style={{ width: 90 }} className="right">Thao tác</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((item, idx) => {
+              const key = rowKey(item)
+              const isPicked = picked.has(key)
+              return (
+                <tr
+                  key={key ?? idx}
+                  className={isPicked ? 'selected' : ''}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => (multi ? toggle(key) : onSelect(item))}
+                >
+                  {multi && (
+                    <td>
+                      <input type="checkbox" checked={isPicked} onChange={() => toggle(key)} onClick={(e) => e.stopPropagation()} />
+                    </td>
+                  )}
+                  {columns.map((c, cIdx) => (
+                    <td key={cIdx} className={`${c.mono ? 'mono' : ''} ${c.align || ''}`}>
+                      {c.render ? c.render(item) : (c.value ? c.value(item) : item[c.key] ?? '—')}
+                    </td>
+                  ))}
+                  {!multi && (
+                    <td className="right">
+                      <button
+                        type="button"
+                        className="btn xs"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onSelect(item)
+                        }}
+                      >
+                        Chọn
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              )
+            })}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={columns.length + 1} className="center muted" style={{ padding: 20 }}>
+                  Không có dữ liệu phù hợp.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {multi && (
+        <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span className="muted">Đã chọn <b>{picked.size}</b> mục</span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn gray sm" onClick={onClose}>Hủy</button>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => onSelect(items.filter((it) => picked.has(rowKey(it))))}
+            >
+              Xác nhận ({picked.size})
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+export function PickerInput({ value, onChange, onOpenPicker, placeholder, testId, readOnly = false }) {
+  return (
+    <div className="picker-box">
+      <input
+        value={value || ''}
+        onChange={(e) => onChange && onChange(e.target.value)}
+        placeholder={placeholder}
+        readOnly={readOnly}
+        data-testid={testId}
+      />
+      <button type="button" className="btn ghost sm" onClick={onOpenPicker} title="Mở hộp thoại chọn">
+        Chọn…
+      </button>
+    </div>
+  )
+}
+
+export function usePagination(rows = [], pageSize = 10) {
+  const [page, setPage] = useState(1)
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const pagedRows = useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return rows.slice(start, start + pageSize)
+  }, [rows, safePage, pageSize])
+  return { page: safePage, setPage, pageSize, totalCount: rows.length, pagedRows }
+}

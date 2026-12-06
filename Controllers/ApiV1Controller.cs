@@ -57,6 +57,7 @@ public class ApiV1Controller(
     {
         if (string.IsNullOrWhiteSpace(r.Name)) return BadRequest(new { error = "Cần tên sản phẩm." });
         var id = await svc.CreateProductAsync(new Product { Name = r.Name.Trim(), Code = r.Code ?? "", Origin = r.Origin, Manufacturer = r.Manufacturer });
+        await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
         return Ok(new { id });
     }
 
@@ -64,8 +65,10 @@ public class ApiV1Controller(
     public async Task<IActionResult> Units([FromQuery] string? q)
         => Ok((await svc.UnitsAsync(q)).Select(u => new
         {
-            u.Id, u.Code, product = u.Product?.Name, u.LotNo, u.CreatedAt,
-            events = u.Events.Count, lastStage = u.LastStage == null ? null : Ui.Stage(u.LastStage.Value).text
+            u.Id, u.Code, u.ProductId, productCode = u.Product?.Code, product = u.Product?.Name, u.LotNo, u.CreatedAt,
+            events = u.Events.Count,
+            lastStageIndex = u.LastStage == null ? (int?)null : (int)u.LastStage.Value,
+            lastStage = u.LastStage == null ? null : Ui.Stage(u.LastStage.Value).text
         }));
 
     [HttpGet("units/{id:int}")]
@@ -80,14 +83,73 @@ public class ApiV1Controller(
     {
         if (r.ProductId <= 0) return BadRequest(new { error = "Cần chọn sản phẩm." });
         var id = await svc.CreateUnitAsync(r.ProductId, r.LotNo ?? "");
-        return Ok(new { id });
+        if (r.Events is { Count: > 0 })
+        {
+            foreach (var ev in r.Events.OrderBy(e => e.Type))
+            {
+                if (ev.Type == (int)EventType.Produced) continue;
+                var (okEv, msgEv) = await svc.AddEventAsync(id, (EventType)ev.Type, ev.Location ?? "", ev.Actor ?? "", ev.Note);
+                if (!okEv) return BadRequest(new { error = msgEv });
+            }
+        }
+        await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
+        var created = await svc.GetUnitAsync(id);
+        return Ok(new { id, code = created?.Code, lotNo = created?.LotNo });
+    }
+
+    /// <summary>Sinh hàng loạt đơn vị/lô truy xuất (batch serial/lot generation) kèm chuỗi sự kiện khởi tạo.</summary>
+    [HttpPost("units/batch")]
+    public async Task<IActionResult> CreateUnitsBatch([FromBody] BatchUnitsReq r)
+    {
+        if (r.ProductId <= 0) return BadRequest(new { error = "Cần chọn sản phẩm." });
+        var count = Math.Clamp(r.Count, 1, 100);
+        var startNo = Math.Max(1, r.StartNo);
+        var prefix = string.IsNullOrWhiteSpace(r.LotPrefix) ? $"L{DateTime.Now:yyyyMMdd}-" : r.LotPrefix.Trim();
+        var created = new List<object>();
+        for (var i = 0; i < count; i++)
+        {
+            var lotNo = $"{prefix}{startNo + i:D3}";
+            var id = await svc.CreateUnitAsync(r.ProductId, lotNo);
+            if (r.Events is { Count: > 0 })
+            {
+                foreach (var ev in r.Events.OrderBy(e => e.Type))
+                {
+                    if (ev.Type == (int)EventType.Produced) continue;
+                    await svc.AddEventAsync(id, (EventType)ev.Type, ev.Location ?? "", ev.Actor ?? "", ev.Note);
+                }
+            }
+            var u = await svc.GetUnitAsync(id);
+            if (u != null) created.Add(new { u.Id, u.Code, u.LotNo, events = u.Events.Count });
+        }
+        await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
+        return Ok(new { ok = true, count = created.Count, items = created });
     }
 
     [HttpPost("units/{id:int}/events")]
     public async Task<IActionResult> AddEvent(int id, [FromBody] EventReq r)
     {
         var (ok, msg) = await svc.AddEventAsync(id, (EventType)r.Type, r.Location ?? "", r.Actor ?? "", r.Note);
-        return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
+        if (!ok) return BadRequest(new { ok, error = msg });
+        await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
+        return Ok(new { ok, msg });
+    }
+
+    /// <summary>Ghi nhiều sự kiện nối tiếp cho một đơn vị truy xuất.</summary>
+    [HttpPost("units/{id:int}/events/batch")]
+    public async Task<IActionResult> AddEventsBatch(int id, [FromBody] BatchEventsReq r)
+    {
+        if (r.Events == null || r.Events.Count == 0)
+            return BadRequest(new { ok = false, error = "Cần ít nhất 1 sự kiện." });
+        var messages = new List<string>();
+        foreach (var ev in r.Events.OrderBy(e => e.Type))
+        {
+            var (ok, msg) = await svc.AddEventAsync(id, (EventType)ev.Type, ev.Location ?? "", ev.Actor ?? "", ev.Note);
+            if (!ok) return BadRequest(new { ok = false, error = msg });
+            messages.Add(msg);
+        }
+        await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
+        var u = await svc.GetUnitAsync(id);
+        return Ok(new { ok = true, msg = $"Đã ghi {messages.Count} sự kiện.", unit = u == null ? null : ToUnitDto(u) });
     }
 
     // Tra cứu công khai xuyên tenant theo mã đơn vị.
@@ -1280,6 +1342,165 @@ public class ApiV1Controller(
         return Ok(new { ok, msg, item = ToNotifyDto(entity) });
     }
 
+    // =========================================================================
+    // SPA HELPER ENDPOINTS (Lookup, Batch Serial Secret, Balance Month, Agent, Orgs)
+    // =========================================================================
+
+    [HttpGet("inv/secrets")]
+    public async Task<IActionResult> ListInvSecrets([FromQuery] string? q)
+    {
+        var query = db.InvSecrets.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pat = $"%{q.Trim()}%";
+            query = query.Where(s => EF.Functions.Like(s.SerialNo_Actual, pat) || EF.Functions.Like(s.SecretNo, pat));
+        }
+        var items = await query.OrderByDescending(x => x.Id).Take(200).ToListAsync();
+        return Ok(items.Select(s => new { s.Id, s.SerialNo_Actual, s.SecretNo, s.Remark, s.LogLUDTime, s.LogLUBy, s.CreateBy, s.UpdateBy }));
+    }
+
+    [HttpPost("inv/secrets/batch")]
+    public async Task<IActionResult> BatchCreateInvSecrets([FromBody] BatchSecretReq r)
+    {
+        var count = Math.Clamp(r.Count, 1, 100);
+        var startNo = Math.Max(1, r.StartNo);
+        var prefix = string.IsNullOrWhiteSpace(r.Prefix) ? $"{InvConst.PrefixSerial}VGC{DateTime.Now:yyyy}" : r.Prefix.Trim();
+        var secPrefix = string.IsNullOrWhiteSpace(r.SecretPrefix) ? "SEC" : r.SecretPrefix.Trim();
+        var nowStr = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        var actor = string.IsNullOrWhiteSpace(r.Actor) ? "api" : r.Actor.Trim();
+
+        var existingSet = (await db.InvSecrets.AsNoTracking().Select(s => s.SerialNo_Actual).ToListAsync())
+            .Select(x => x.ToUpperInvariant()).ToHashSet();
+
+        var created = new List<InvInventorySecret>();
+        int skipped = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var num = startNo + i;
+            var ser = $"{prefix}{num:D4}";
+            if (existingSet.Contains(ser.ToUpperInvariant())) { skipped++; continue; }
+            var entity = new InvInventorySecret
+            {
+                SerialNo_Actual = ser,
+                SecretNo = $"{secPrefix}{DateTime.Now:yyyy}{num:D4}",
+                Remark = string.IsNullOrWhiteSpace(r.Remark) ? "Sinh dải serial tự động" : r.Remark.Trim(),
+                LogLUDTime = nowStr,
+                LogLUBy = actor,
+                CreateBy = actor,
+                UpdateBy = actor
+            };
+            db.InvSecrets.Add(entity);
+            existingSet.Add(ser.ToUpperInvariant());
+            created.Add(entity);
+        }
+        await db.SaveChangesAsync();
+        return Ok(new
+        {
+            ok = true,
+            added = created.Count,
+            skipped,
+            msg = $"Đã sinh {created.Count} mã serial bí mật" + (skipped > 0 ? $" (bỏ qua {skipped} mã trùng)." : "."),
+            items = created.Select(s => new { s.Id, s.SerialNo_Actual, s.SecretNo, s.Remark, s.LogLUDTime, s.LogLUBy })
+        });
+    }
+
+    [HttpGet("inv/err-maps")]
+    public async Task<IActionResult> ListErrMaps()
+    {
+        var list = await db.InvErrMaps.AsNoTracking().OrderBy(e => e.ErrMapCode).ToListAsync();
+        return Ok(list.Select(e => new { e.Id, e.ErrMapCode, e.ErrMapName, e.Remark, e.LogLUDTime, e.LogLUBy }));
+    }
+
+    [HttpGet("inv/balance-month")]
+    public async Task<IActionResult> ListBalanceMonth([FromQuery] string? month, [FromQuery] string? invCode, [FromQuery] string? partCode)
+    {
+        var q = db.InvBalanceMonthDtls.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(month))
+        {
+            var m = month.Trim().Length == 7 ? month.Trim() + "-01" : month.Trim();
+            q = q.Where(x => x.InvBalMonth == m);
+        }
+        if (!string.IsNullOrWhiteSpace(invCode)) { var u = invCode.Trim().ToUpperInvariant(); q = q.Where(x => x.InvCode.ToUpper() == u); }
+        if (!string.IsNullOrWhiteSpace(partCode)) { var u = partCode.Trim().ToUpperInvariant(); q = q.Where(x => x.PartCode.ToUpper() == u); }
+        var rows = await q.OrderByDescending(x => x.InvBalMonth).ThenBy(x => x.InvCode).ThenBy(x => x.PartCode).Take(200).ToListAsync();
+        return Ok(rows.Select(x => new
+        {
+            x.Id, x.InvBalMonth, x.InvCode, x.PartCode, x.QtyInvBegin, x.QtyIn, x.QtyOut, x.QtyInvEnd,
+            x.Remark, x.LUDTime, x.LUBy, x.CreateDTime, x.CreateBy, x.UpdateDTime, x.UpdateBy
+        }));
+    }
+
+    [HttpGet("mst/part-lookups")]
+    public async Task<IActionResult> GetPartLookups()
+    {
+        var partTypes = await catSvc.GetPartTypesAsync();
+        var partUnits = await catSvc.GetPartUnitsAsync();
+        var pmTypes = await catSvc.GetPartMaterialTypesAsync();
+        var brands = await catSvc.GetBrandsAsync();
+        var warranties = await catSvc.GetWarrantyTypesAsync();
+        var inventories = await catSvc.GetInventoriesAsync();
+        var dealers = await catSvc.GetActiveDealersAsync();
+        return Ok(new
+        {
+            partTypes = partTypes.Select(x => new { x.PartType, x.PartTypeName }),
+            partUnits = partUnits.Select(x => new { x.PartUnitCode, x.PartUnitName, x.FlagUnitStd }),
+            partMaterialTypes = pmTypes.Select(x => new { x.PMType, x.PMTypeName }),
+            brands = brands.Select(x => new { x.BrandCode, x.BrandName }),
+            warrantyTypes = warranties.Select(x => new { x.WarrantyType, x.WarrantyName }),
+            inventories = inventories.Select(x => new { x.InvCode, x.InvName, x.InvType }),
+            dealers = dealers.Select(x => new { x.DLCode, x.DLName, x.InvCode, x.PMType })
+        });
+    }
+
+    [HttpPost("mst/agents")]
+    public async Task<IActionResult> CreateMstAgent([FromBody] MstAgent r)
+    {
+        if (string.IsNullOrWhiteSpace(r.AgentCode) || string.IsNullOrWhiteSpace(r.AgentName))
+            return BadRequest(new { error = "Cần AgentCode và AgentName." });
+        r.AgentCode = r.AgentCode.Trim().ToUpperInvariant();
+        if (await db.MstAgents.AnyAsync(a => a.AgentCode.ToUpper() == r.AgentCode))
+            return Conflict(new { error = $"AgentCode '{r.AgentCode}' đã tồn tại." });
+        r.FlagActive = string.IsNullOrWhiteSpace(r.FlagActive) ? "1" : r.FlagActive.Trim();
+        r.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        r.LogLUBy ??= "api";
+        r.CreateBy ??= "api";
+        r.UpdateBy ??= "api";
+        db.MstAgents.Add(r);
+        await db.SaveChangesAsync();
+        return Ok(new { r.Id, r.AgentCode, r.ProvinceCode, r.DistrictCode, r.AgentName, r.AgentAddress, r.FlagActive, r.LogLUDTime, r.LogLUBy, r.CreateBy, r.UpdateBy });
+    }
+
+    [HttpGet("orgs")]
+    public async Task<IActionResult> ListOrgs()
+    {
+        var orgs = await db.Orgs.IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
+        Request.Cookies.TryGetValue(TenantContext.CookieName, out var curKey);
+        curKey ??= TenantContext.DefaultApiKey;
+        return Ok(new
+        {
+            currentApiKey = curKey,
+            currentOrgId = tenant.OrgId,
+            items = orgs.Select(o => new { o.Id, o.Name, o.ApiKey, o.CreatedAt, isCurrent = string.Equals(o.ApiKey, curKey, StringComparison.Ordinal) })
+        });
+    }
+
+    [HttpPost("orgs/switch")]
+    public async Task<IActionResult> SwitchOrg([FromBody] SwitchOrgReq r)
+    {
+        if (string.IsNullOrWhiteSpace(r.ApiKey))
+        {
+            Response.Cookies.Delete(TenantContext.CookieName);
+            Response.Cookies.Delete("org_name");
+            return Ok(new { ok = true, apiKey = TenantContext.DefaultApiKey, msg = "Đã đặt lại về tổ chức mặc định." });
+        }
+        var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.ApiKey == r.ApiKey.Trim());
+        if (org == null) return NotFound(new { error = "Không tìm thấy tổ chức." });
+        var opts = new CookieOptions { IsEssential = true, Expires = DateTimeOffset.UtcNow.AddDays(30) };
+        Response.Cookies.Append(TenantContext.CookieName, org.ApiKey, opts);
+        Response.Cookies.Append("org_name", org.Name, opts);
+        return Ok(new { ok = true, orgId = org.Id, name = org.Name, apiKey = org.ApiKey, msg = $"Đã chuyển sang \"{org.Name}\"." });
+    }
+
     private static object ToSysGroupDto(SysGroup g) => new
     {
         g.Id, g.Code, g.DLCode, g.Description, g.Enable, g.FlagActive, g.LogLUDTime, g.LogLUBy, g.CreateBy, g.UpdateBy
@@ -1304,8 +1525,12 @@ public record DashDto(int Products, int Units, int Events, int Completed, List<B
 public record ByStageDto(int Stage, string StageText, int Count);
 
 public class ProductReq { public string Name { get; set; } = ""; public string? Code { get; set; } public string? Origin { get; set; } public string? Manufacturer { get; set; } }
-public class UnitReq { public int ProductId { get; set; } public string? LotNo { get; set; } }
+public class UnitReq { public int ProductId { get; set; } public string? LotNo { get; set; } public List<EventReq>? Events { get; set; } }
+public class BatchUnitsReq { public int ProductId { get; set; } public string? LotPrefix { get; set; } public int StartNo { get; set; } = 1; public int Count { get; set; } = 5; public List<EventReq>? Events { get; set; } }
 public class EventReq { public int Type { get; set; } public string? Location { get; set; } public string? Actor { get; set; } public string? Note { get; set; } }
+public class BatchEventsReq { public List<EventReq>? Events { get; set; } }
+public class BatchSecretReq { public string? Prefix { get; set; } public string? SecretPrefix { get; set; } public int StartNo { get; set; } = 100; public int Count { get; set; } = 10; public string? Remark { get; set; } public string? Actor { get; set; } }
+public class SwitchOrgReq { public string? ApiKey { get; set; } }
 
 public class CreateInvInFGReq
 {
