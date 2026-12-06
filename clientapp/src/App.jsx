@@ -1,10 +1,11 @@
 /**
- * App.jsx — Khung ứng dụng SPA thương mại InBrand GS1 Trace Pro.
- * Bao gồm Sidebar phân nhóm, Sticky Topbar với Breadcrumb động, hộp tìm nhanh Ctrl+K Command Palette,
- * badge phiên người dùng và định tuyến toàn bộ 18 phân hệ 1:1.
+ * App.jsx — Khung ứng dụng SPA 2-level eCore+ cho MiniTrace (InBrand GS1 Trace Pro).
+ * - Top Navbar 56px (#065f46) với 5 phân hệ cấp 1 + Ctrl+K + Portal.
+ * - Sub-Sidebar trắng sáng thu gọn được, chỉ hiển thị các màn hình thuộc phân hệ đang chọn.
+ * - Định tuyến đầy đủ toàn bộ 18 màn hình nghiệp vụ 1:1.
  */
 import React, { useEffect, useMemo, useState } from 'react'
-import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import DashboardPage from './pages/DashboardPage'
 import { TraceUnitsPage, TraceProductsPage, PublicTracePage } from './pages/TracePages'
 import { SerialBalancePage, SerialScanWorkspacePage, CanBoxReplacePage, SecretsAndBoxesPage } from './pages/SerialPages'
@@ -15,62 +16,94 @@ import { MediaLibraryPage, BrandPinPage, ContactSupportPage, AccountLoginPage } 
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { api } from './api'
 
-const NAV_GROUPS = [
+const PORTAL_URL = 'https://minisso.onrender.com/portal'
+
+const NAV_MODULES = [
   {
-    group: 'Tổng quan & Truy xuất GS1',
+    id: 'overview',
+    label: 'Tổng quan',
+    icon: 'dashboard',
     items: [
       { to: '/', label: 'Tổng quan điều hành', icon: 'dashboard', end: true },
-      { to: '/units', label: 'Đơn vị & Lô truy xuất', icon: 'layers' },
-      { to: '/products', label: 'Sản phẩm GS1 & PIM', icon: 'package' },
-      { to: '/trace', label: 'Tra cứu QR công khai', icon: 'qr' },
-      { to: '/pin-verify', label: 'Xác thực PIN & Bảo hành', icon: 'shield' }
+      { to: '/reports', label: 'Báo cáo Tồn kho & XNT', icon: 'chart' },
+      { to: '/contact', label: 'Liên hệ & Hỗ trợ', icon: 'phone' }
     ]
   },
   {
-    group: 'Kho Serial & Đóng gói',
+    id: 'trace',
+    label: 'Lô hàng & Truy xuất',
+    icon: 'layers',
+    items: [
+      { to: '/units', label: 'Đơn vị & Lô truy xuất', icon: 'layers' },
+      { to: '/products', label: 'Sản phẩm GS1 & PIM', icon: 'package' },
+      { to: '/mst-part', label: 'Danh mục Mst_Part', icon: 'warehouse' },
+      { to: '/mst-org', label: 'Đơn vị · Đại lý · Kho · Địa bàn', icon: 'building' }
+    ]
+  },
+  {
+    id: 'supply',
+    label: 'Chuỗi cung ứng & Kho',
+    icon: 'warehouse',
     items: [
       { to: '/serial-balance', label: 'Tồn kho Serial (45 cột)', icon: 'order' },
       { to: '/serial-scan', label: 'Quét ghép & Xuất kho', icon: 'search' },
       { to: '/can-box-replace', label: 'Thay thế Thùng / Hộp KCS', icon: 'wrench' },
-      { to: '/secrets-boxes', label: 'Kho sinh số & Mã hộp', icon: 'lock' }
-    ]
-  },
-  {
-    group: 'Chứng từ Kho Thành phẩm',
-    items: [
       { to: '/inv-in', label: 'Phiếu nhập kho TP & Import', icon: 'inbox' },
       { to: '/inv-out', label: 'Phiếu xuất kho TP & Duyệt', icon: 'car' }
     ]
   },
   {
-    group: 'Báo cáo & Sổ cái',
+    id: 'qr',
+    label: 'QR & Kiểm định',
+    icon: 'qr',
     items: [
-      { to: '/reports', label: 'Báo cáo Tồn kho & XNT', icon: 'chart' }
+      { to: '/trace', label: 'Tra cứu QR công khai', icon: 'qr' },
+      { to: '/pin-verify', label: 'Xác thực PIN & Bảo hành', icon: 'shield' },
+      { to: '/secrets-boxes', label: 'Kho sinh số & Mã hộp', icon: 'lock' },
+      { to: '/media-library', label: 'Thư viện ảnh (Pickup)', icon: 'image' }
     ]
   },
   {
-    group: 'Danh mục, Media & Hệ thống',
+    id: 'admin',
+    label: 'Quản trị & Hệ thống',
+    icon: 'settings',
     items: [
-      { to: '/mst-part', label: 'Danh mục Mst_Part', icon: 'warehouse' },
-      { to: '/mst-org', label: 'Đơn vị · Đại lý · Kho · Địa bàn', icon: 'building' },
-      { to: '/media-library', label: 'Thư viện ảnh (Pickup)', icon: 'image' },
       { to: '/sys-admin', label: 'Phân quyền · KM · Tenant', icon: 'settings' },
-      { to: '/contact', label: 'Liên hệ & Hỗ trợ (Contact)', icon: 'phone' },
       { to: '/login', label: 'Tài khoản & Đăng nhập', icon: 'users' }
     ]
   }
 ]
 
+function matchItem(path, it) {
+  return it.to === '/' ? path === '/' : path === it.to || path.startsWith(`${it.to}/`)
+}
+
 /**
- * Khung giao diện chính (Sidebar + Topbar + Breadcrumb + Command Palette).
- * @param {{ currentUser: any, onAuthChanged: (u:any)=>void }} props
+ * Khung giao diện 2-level eCore+ (Top Navbar phân hệ + Sub-Sidebar thu gọn + Breadcrumb + Ctrl+K).
+ * @param {{ currentUser: any }} props
  * @returns {JSX.Element}
  */
 function Layout({ currentUser }) {
+  const [collapsed, setCollapsed] = useState(false)
   const [navFilter, setNavFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
+
+  const matched = useMemo(() => {
+    for (const mod of NAV_MODULES) {
+      const hit = mod.items.find((it) => matchItem(location.pathname, it))
+      if (hit) return { mod, item: hit }
+    }
+    return { mod: NAV_MODULES[0], item: NAV_MODULES[0].items[0] }
+  }, [location.pathname])
+
+  const [activeModId, setActiveModId] = useState(matched.mod.id)
+
+  useEffect(() => {
+    setActiveModId(matched.mod.id)
+    setNavFilter('')
+  }, [matched.mod.id])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -84,99 +117,143 @@ function Layout({ currentUser }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const activeModule = useMemo(
+    () => NAV_MODULES.find((m) => m.id === activeModId) || NAV_MODULES[0],
+    [activeModId]
+  )
+
+  const filteredSubItems = useMemo(() => {
+    const q = navFilter.trim().toLowerCase()
+    if (!q) return activeModule.items
+    return activeModule.items.filter((it) => it.label.toLowerCase().includes(q) || it.to.toLowerCase().includes(q))
+  }, [activeModule, navFilter])
+
   const flatItems = useMemo(
-    () => NAV_GROUPS.flatMap((g) => g.items.map((it) => ({ ...it, path: it.to, group: g.group }))),
+    () => NAV_MODULES.flatMap((m) => m.items.map((it) => ({ ...it, path: it.to, group: m.label }))),
     []
   )
 
-  const currentMeta = useMemo(() => {
-    const hit = flatItems.find((it) => (it.to === '/' ? location.pathname === '/' : location.pathname.startsWith(it.to)))
-    return hit || { label: 'Tổng quan điều hành', group: 'InBrand GS1 Trace Pro' }
-  }, [flatItems, location.pathname])
-
-  const filteredGroups = useMemo(() => {
-    const q = navFilter.trim().toLowerCase()
-    if (!q) return NAV_GROUPS
-    return NAV_GROUPS
-      .map((g) => ({
-        ...g,
-        items: g.items.filter((it) => it.label.toLowerCase().includes(q) || g.group.toLowerCase().includes(q))
-      }))
-      .filter((g) => g.items.length > 0)
-  }, [navFilter])
+  const handleSelectModule = (mod) => {
+    setActiveModId(mod.id)
+    setNavFilter('')
+    const staysInModule = mod.items.some((it) => matchItem(location.pathname, it))
+    if (!staysInModule && mod.items.length > 0) {
+      navigate(mod.items[0].to)
+    }
+  }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="sidebar-brand">
-          <div className="brand-mark">IB</div>
-          <div className="brand-info">
-            <div className="brand-title">InBrand GS1 Trace Pro</div>
-            <div className="brand-sub">Deep Forest Traceability · 1:1</div>
+    <div className="ecore-shell">
+      <header className="ecore-topbar">
+        <Link to="/" className="ecore-brand" aria-label="Trang chủ MiniTrace">
+          <div className="ecore-brand-mark">MT</div>
+          <div>
+            <div className="ecore-brand-name">MiniTrace</div>
+            <div className="ecore-brand-sub">InBrand GS1 Trace</div>
           </div>
-        </div>
+        </Link>
 
-        <div className="sidebar-search">
-          <input
-            value={navFilter}
-            onChange={(e) => setNavFilter(e.target.value)}
-            placeholder="Lọc menu phân hệ…"
-            aria-label="Lọc menu phân hệ"
-          />
-        </div>
-
-        <nav className="sidebar-nav">
-          {filteredGroups.map((g) => (
-            <div key={g.group} className="nav-group">
-              <div className="nav-group-btn">{g.group}</div>
-              {g.items.map((it) => (
-                <NavLink
-                  key={it.to}
-                  to={it.to}
-                  end={it.end}
-                  className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                >
-                  <Icon name={it.icon} size={15} />
-                  <span>{it.label}</span>
-                </NavLink>
-              ))}
-            </div>
+        <nav className="ecore-top-tabs" aria-label="Phân hệ chính">
+          {NAV_MODULES.map((mod) => (
+            <button
+              key={mod.id}
+              type="button"
+              className={`ecore-top-tab ${activeModule.id === mod.id ? 'active' : ''}`}
+              onClick={() => handleSelectModule(mod)}
+              data-module={mod.id}
+            >
+              <Icon name={mod.icon} size={15} />
+              <span>{mod.label}</span>
+            </button>
           ))}
         </nav>
 
-        <div className="sidebar-footer">
-          <span style={{ color: '#a7f3d0', fontWeight: 600 }}>
-            {currentUser ? `@${currentUser.code}` : 'Phiên mở (Guest)'}
-          </span>
-          <button type="button" className="btn xs ghost" onClick={() => navigate('/login')}>
-            {currentUser ? 'Hồ sơ' : 'Đăng nhập'}
+        <div className="ecore-top-right">
+          <button type="button" className="ecore-top-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh chức năng (Ctrl+K)">
+            <Icon name="search" size={14} />
+            <span>Tìm nhanh</span>
+            <span className="ecore-kbd">Ctrl+K</span>
           </button>
+          <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="ecore-top-btn">
+            <span>Portal</span>
+            <Icon name="external" size={13} />
+          </a>
         </div>
-      </aside>
+      </header>
 
-      <div className="main-area">
-        <header className="topbar">
-          <div className="topbar-left">
+      <div className="ecore-body">
+        <aside className={`ecore-sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Menu phân hệ đang chọn">
+          <div className="ecore-sidebar-head">
+            <span className="ecore-sidebar-title" title={activeModule.label}>{activeModule.label}</span>
+            <button
+              type="button"
+              className="ecore-collapse-btn"
+              onClick={() => setCollapsed((v) => !v)}
+              aria-label={collapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+              title={collapsed ? 'Mở rộng' : 'Thu gọn'}
+            >
+              <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} size={15} />
+            </button>
+          </div>
+
+          <div className="ecore-sidebar-search">
+            <input
+              value={navFilter}
+              onChange={(e) => setNavFilter(e.target.value)}
+              placeholder="Lọc màn hình…"
+              aria-label="Lọc màn hình trong phân hệ"
+            />
+          </div>
+
+          <nav className="ecore-subnav">
+            {filteredSubItems.map((it) => (
+              <NavLink
+                key={it.to}
+                to={it.to}
+                end={it.end}
+                title={it.label}
+                className={({ isActive }) => `ecore-sublink ${isActive ? 'active' : ''}`}
+              >
+                <Icon name={it.icon} size={15} />
+                <span>{it.label}</span>
+              </NavLink>
+            ))}
+            {filteredSubItems.length === 0 && (
+              <div className="muted center" style={{ padding: '14px 8px', fontSize: 12 }}>
+                Không tìm thấy mục phù hợp.
+              </div>
+            )}
+          </nav>
+
+          <div className="ecore-sidebar-foot">
+            <span style={{ color: 'var(--brand)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {currentUser ? `@${currentUser.code}` : 'Phiên mở (Guest)'}
+            </span>
+            <button type="button" className="btn xs ghost" onClick={() => navigate('/login')}>
+              {currentUser ? 'Hồ sơ' : 'Đăng nhập'}
+            </button>
+          </div>
+        </aside>
+
+        <div className="ecore-main">
+          <div className="ecore-subbar">
             <div className="breadcrumb">
-              <span>{currentMeta.group}</span>
+              <span>MiniTrace</span>
               <span>›</span>
-              <strong>{currentMeta.label}</strong>
+              <span>{matched.mod.label}</span>
+              <span>›</span>
+              <strong>{matched.item.label}</strong>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <a href="/Trace" target="_blank" rel="noreferrer" className="pill">Tra cứu NTD ↗</a>
+              <a href="/swagger" target="_blank" rel="noreferrer" className="pill">Swagger ↗</a>
             </div>
           </div>
-          <div className="topbar-right">
-            <button type="button" className="cmd-trigger" onClick={() => setCmdOpen(true)}>
-              <Icon name="search" size={14} />
-              <span>Tìm nhanh chức năng…</span>
-              <span className="kbd">Ctrl+K</span>
-            </button>
-            <a href="/Trace" target="_blank" rel="noreferrer" className="pill">Tra cứu NTD ↗</a>
-            <a href="/swagger" target="_blank" rel="noreferrer" className="pill">Swagger ↗</a>
-          </div>
-        </header>
 
-        <main className="content-body">
-          <Outlet />
-        </main>
+          <main className="content-body">
+            <Outlet />
+          </main>
+        </div>
       </div>
 
       <CommandPalette
@@ -190,7 +267,7 @@ function Layout({ currentUser }) {
 }
 
 /**
- * Thành phần gốc điều phối router của ứng dụng InBrand GS1 Trace Pro.
+ * Thành phần gốc điều phối router của ứng dụng MiniTrace.
  * @returns {JSX.Element}
  */
 export default function App() {

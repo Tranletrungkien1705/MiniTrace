@@ -100,22 +100,22 @@ export default function DashboardPage() {
       {err && <Flash msg={{ ok: false, text: err }} />}
 
       {/* Hero tra cứu QR nhanh */}
-      <div className="card" style={{ background: 'linear-gradient(135deg, #064e3b, #065f46 58%, #047857)', color: '#fff', border: 'none' }}>
-        <div className="row" style={{ alignItems: 'center' }}>
-          <div style={{ flex: 2 }}>
+      <div className="card" style={{ background: 'linear-gradient(135deg, #064e3b, #065f46 58%, #047857)', color: '#fff', border: 'none', boxShadow: '0 8px 24px -8px rgba(6, 95, 70, 0.35)' }}>
+        <div className="row" style={{ alignItems: 'center', gap: 16 }}>
+          <div style={{ flex: 2, minWidth: 260 }}>
             <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#a7f3d0', fontWeight: 700 }}>
               Tra cứu công khai chuẩn GS1 CTE/KDE &amp; Tem PIN
             </div>
-            <div style={{ fontSize: 18.5, fontWeight: 800, marginTop: 4 }}>
+            <div style={{ fontSize: 18.5, fontWeight: 800, marginTop: 4, letterSpacing: '-0.01em' }}>
               Kiểm tra nhanh hành trình lô hàng hoặc mã QR sản phẩm
             </div>
           </div>
-          <form onSubmit={goTrace} style={{ flex: 2, display: 'flex', gap: 8 }}>
+          <form onSubmit={goTrace} style={{ flex: 2, minWidth: 260, display: 'flex', gap: 8 }}>
             <input
               value={quickCode}
               onChange={(e) => setQuickCode(e.target.value)}
               placeholder="Nhập mã truy xuất (VD: 89DEMO0001AB, 89VGC2026001)…"
-              style={{ borderColor: 'rgba(167,243,208,0.35)' }}
+              style={{ borderColor: 'rgba(167,243,208,0.4)', background: '#ffffff', color: '#0f172a' }}
             />
             <button type="submit" className="btn warning" style={{ flex: 'none' }}>
               <Icon name="qr" size={15} /> Tra cứu ngay
@@ -203,10 +203,13 @@ export default function DashboardPage() {
       {/* Recent Units */}
       <div className="card" style={{ marginTop: 18 }}>
         <div className="card-header">
-          <h2 className="card-title">Lô / Đơn vị truy xuất gần nhất</h2>
+          <div>
+            <h2 className="card-title">Lô / Đơn vị truy xuất gần nhất</h2>
+            <div className="muted">Nhấn vào từng dòng để xem chi tiết hành trình truy xuất QR</div>
+          </div>
           <button type="button" className="btn ghost xs" onClick={() => nav('/units')}>Xem tất cả ({fmtNum(dash?.units)})</button>
         </div>
-        <div className="table-scroll">
+        <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -244,8 +247,9 @@ export default function DashboardPage() {
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">Lối tắt Nghiệp vụ Nhanh</h2>
+          <span className="muted">Truy cập trực tiếp các tác vụ vận hành thường dùng</span>
         </div>
-        <div className="row">
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
           <button type="button" className="btn ghost" onClick={() => nav('/units')}>+ Sinh lô &amp; Sự kiện GS1</button>
           <button type="button" className="btn ghost" onClick={() => nav('/serial-scan')}>Quét ghép Serial - Hộp - Thùng</button>
           <button type="button" className="btn ghost" onClick={() => nav('/inv-in')}>Lập phiếu nhập kho TP</button>
