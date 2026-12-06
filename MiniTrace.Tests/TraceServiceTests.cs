@@ -109,4 +109,60 @@ public class TraceServiceTests
             Assert.Equal(1, d.Units);
         }
     }
+
+    [Fact]
+    public async Task UnifiedLookup_FindsSerialAndCan_WithRecallFlag()
+    {
+        var (db, svc, conn) = NewSvc(); using (conn)
+        {
+            db.MstParts.Add(new MstPart { PartCode = "SV-VG111", PartName = "Vòi chậu VG111", PartOrigin = "Hưng Yên", BrandCode = "VIGLACERA" });
+            db.InvBalanceSerials.Add(new InvInventoryBalanceSerial
+            {
+                InvCode = "HUNGYEN", PartCode = "SV-VG111", PMType = "SV", DLCode = "HUNGYEN",
+                SerialNo = "http://pms.viglacera.vn/pi?qr=VGC20269999",
+                SerialNo_Actual = "http://pms.viglacera.vn/pi?qr=VGC20269999",
+                CanNo = "THU-TEST-99", FlagBox = "1", FlagCan = "1", FlagSales = "0",
+                ProductionDate = "2026-04-01"
+            });
+            await db.SaveChangesAsync();
+
+            var serId = (await db.InvBalanceSerials.FirstAsync()).Id;
+            var (okRecall, _, recalled) = await svc.SetSerialRecallAsync(serId, true, "Kiểm tra van KCS", "kcs01");
+            Assert.True(okRecall);
+            Assert.Equal("1", recalled!.FlagRecall);
+            Assert.Equal("S", recalled.BlockStatus);
+
+            var byShort = await svc.PublicUnifiedLookupAsync("VGC20269999");
+            Assert.NotNull(byShort);
+            Assert.Equal("Serial", byShort!.SourceType);
+            Assert.Equal("1", byShort.FlagRecall);
+            Assert.Equal("Kiểm tra van KCS", byShort.RecallReason);
+
+            var byCan = await svc.PublicUnifiedLookupAsync("THU-TEST-99");
+            Assert.NotNull(byCan);
+            Assert.Equal("Can", byCan!.SourceType);
+            Assert.True(byCan.Events.Count >= 2);
+        }
+    }
+
+    [Fact]
+    public async Task UnitRecall_ToggleAndPublicSamples_ExcludeDemo()
+    {
+        var (db, svc, conn) = NewSvc(); using (conn)
+        {
+            var id = await NewUnit(svc);
+            var (ok, _, unit) = await svc.SetUnitRecallAsync(id, true, "Thu hồi kiểm tra lô", "admin");
+            Assert.True(ok);
+            Assert.Equal("1", unit!.FlagRecall);
+
+            var lookup = await svc.PublicUnifiedLookupAsync(unit.Code);
+            Assert.NotNull(lookup);
+            Assert.Equal("1", lookup!.FlagRecall);
+            Assert.Equal("Thu hồi kiểm tra lô", lookup.RecallReason);
+
+            var samples = await svc.GetPublicSamplesAsync();
+            Assert.NotEmpty(samples);
+            Assert.DoesNotContain(samples, s => s.Code.Contains("DEMO", StringComparison.OrdinalIgnoreCase));
+        }
+    }
 }

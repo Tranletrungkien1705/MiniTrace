@@ -42,6 +42,8 @@ export const api = {
   // Traceability Products & Units & Public Lookup
   products: () => req(`${v1}/products`),
   createProduct: (b) => req(`${v1}/products`, { method: 'POST', body: b }),
+  updateProduct: (id, b) => req(`${v1}/products/${id}`, { method: 'PUT', body: b }),
+  deleteProduct: (id) => req(`${v1}/products/${id}`, { method: 'DELETE' }),
   importPim: () => req(`${v1}/products/import-pim`, { method: 'POST' }),
   importTraceProducts: (rows) => req('/api/import/products', { method: 'POST', body: rows }),
   importTraceUnits: (rows) => req('/api/import/units', { method: 'POST', body: rows }),
@@ -52,7 +54,10 @@ export const api = {
   createUnitsBatch: (b) => req(`${v1}/units/batch`, { method: 'POST', body: b }),
   addEvent: (id, b) => req(`${v1}/units/${id}/events`, { method: 'POST', body: b }),
   addEventsBatch: (id, b) => req(`${v1}/units/${id}/events/batch`, { method: 'POST', body: b }),
-  trace: (code) => req(`${v1}/trace/${encodeURIComponent(code)}`),
+  toggleUnitRecall: (id, b) => req(`${v1}/units/${id}/recall`, { method: 'POST', body: b }),
+  toggleSerialRecall: (id, b) => req(`${v1}/serial-balance/${id}/recall`, { method: 'POST', body: b }),
+  traceSamples: () => req(`${v1}/trace/samples`),
+  trace: (code) => req(`${v1}/trace${qs({ code })}`),
   extWhEvent: (b) => req('/api/ext/wh-event', { method: 'POST', body: b }),
 
   // Serial Balance & Scan Workflows
@@ -158,7 +163,7 @@ export const api = {
   registerOrg: (name) => req('/api/orgs/register', { method: 'POST', body: { name } }),
   switchOrg: (apiKey) => req(`${v1}/orgs/switch`, { method: 'POST', body: { apiKey } }),
 
-  // Media Library (port 1:1 NetAdvImage/Pickup.aspx)
+  // Media Library
   mediaDirectories: (dlCode) => req(`${v1}/media/directories${qs({ dlCode })}`),
   createMediaDirectory: (b) => req(`${v1}/media/directories`, { method: 'POST', body: b }),
   renameMediaDirectory: (id, b) => req(`${v1}/media/directories/${id}`, { method: 'PUT', body: b }),
@@ -167,17 +172,17 @@ export const api = {
   saveMediaFile: (b) => req(`${v1}/media/files`, { method: 'POST', body: b }),
   deleteMediaFile: (id) => req(`${v1}/media/files/${id}`, { method: 'DELETE' }),
 
-  // Contact & Support (port 1:1 Home/Contact.cshtml)
+  // Contact & Support
   contactInfo: (q) => req(`${v1}/system/contact${qs({ q })}`),
   submitContact: (b) => req(`${v1}/system/contact`, { method: 'POST', body: b }),
 
-  // Auth & Session (port 1:1 Account/Login.cshtml)
+  // Auth & Session
   authMe: () => req(`${v1}/auth/me`),
   authLogin: (b) => req(`${v1}/auth/login`, { method: 'POST', body: b }),
   authLogout: () => req(`${v1}/auth/logout`, { method: 'POST' }),
   authChangePassword: (b) => req(`${v1}/auth/change-password`, { method: 'POST', body: b }),
 
-  // BrandPositioning PIN & Warranty Scripts (port 1:1 pi/Scripts.cshtml)
+  // BrandPositioning PIN & Warranty
   checkPin: (b) => req(`${v1}/pi/check-pin`, { method: 'POST', body: b }),
   activatePin: (b) => req(`${v1}/pi/activate-pin`, { method: 'POST', body: b }),
   pinActivations: (q) => req(`${v1}/pi/activations${qs({ q })}`)

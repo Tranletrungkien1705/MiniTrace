@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, fmtNum } from '../api'
-import { Badge, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 
 const statusCss = (s) => (s === 'APPROVE' ? 'success' : s === 'PENDING' ? 'warning' : s === 'CANCEL' ? 'danger' : 'secondary')
 
 export function InvInFGPage() {
+  const nav = useNavigate()
   const [tab, setTab] = useState('list') // 'list' | 'import'
   const [rows, setRows] = useState([])
   const [parts, setParts] = useState([])
@@ -105,7 +107,7 @@ export function InvInFGPage() {
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Phiếu nhập kho thành phẩm (InvF_InventoryInFG)</h1>
+        <h1 style={{ margin: 0 }}>Phiếu nhập kho thành phẩm</h1>
         <div className="sp" />
         <button type="button" className="btn sm" onClick={() => setShowCreate(true)} data-testid="btn-open-create-in">
           + Lập phiếu nhập mới
@@ -117,7 +119,7 @@ export function InvInFGPage() {
           Danh sách phiếu nhập ({rows.length})
         </button>
         <button type="button" className={`tab-btn ${tab === 'import' ? 'active' : ''}`} onClick={() => setTab('import')}>
-          Import CSV / Excel chi tiết (ImportExcel.cshtml)
+          Import CSV / Excel chi tiết
         </button>
       </div>
 
@@ -166,7 +168,7 @@ export function InvInFGPage() {
                 </thead>
                 <tbody>
                   {pg.pagedRows.map((h) => (
-                    <tr key={h.id} style={{ cursor: 'pointer' }} onClick={() => openDetail(h.iF_InvInFGNo)}>
+                    <tr key={h.id} className="clickable" onClick={() => openDetail(h.iF_InvInFGNo)}>
                       <td className="mono"><b>{h.iF_InvInFGNo}</b></td>
                       <td>{h.formInType}</td>
                       <td className="mono">{h.invCode}</td>
@@ -248,7 +250,7 @@ export function InvInFGPage() {
       )}
 
       {detailDoc && (
-        <InFGDetailModal
+        <InFGDetailDrawer
           doc={detailDoc}
           parts={parts}
           invs={invs}
@@ -256,6 +258,8 @@ export function InvInFGPage() {
           onApprove={() => doApprove(detailDoc.iF_InvInFGNo)}
           onDelete={() => doDelete(detailDoc.iF_InvInFGNo)}
           onUpdated={async () => { await openDetail(detailDoc.iF_InvInFGNo); load(filters) }}
+          onGoOutFG={() => { setDetailDoc(null); nav('/inv-out') }}
+          onGoSerial={() => { setDetailDoc(null); nav('/serial-balance') }}
         />
       )}
     </>
@@ -405,12 +409,13 @@ function InFGCreateModal({ parts: initParts, invs: initInvs, dealers: initDealer
   )
 }
 
-function InFGDetailModal({ doc, invs, onClose, onApprove, onDelete, onUpdated }) {
+function InFGDetailDrawer({ doc, invs, onClose, onApprove, onDelete, onUpdated, onGoOutFG, onGoSerial }) {
   const isPending = doc.iF_InvInFGStatus === 'PENDING'
   const [remark, setRemark] = useState(doc.remark || '')
   const [invCode, setInvCode] = useState(doc.invCode || '')
   const [details, setDetails] = useState(doc.details || [])
   const [msg, setMsg] = useState(null)
+  const [busy, setBusy] = useState(false)
 
   const saveEdit = async () => {
     try {
@@ -427,8 +432,50 @@ function InFGDetailModal({ doc, invs, onClose, onApprove, onDelete, onUpdated })
     }
   }
 
+  const syncToTrace = async () => {
+    const first = details[0]
+    if (!first) return
+    setBusy(true)
+    try {
+      const r = await api.extWhEvent({
+        product: first.partName || first.partCode,
+        lotNo: doc.iF_InvInFGNo,
+        stage: 3,
+        location: `Kho ${invCode}`,
+        note: `Đồng bộ từ phiếu nhập kho ${doc.iF_InvInFGNo}`
+      })
+      setMsg({ ok: true, text: `Đã ghi nhận sự kiện Nhập kho lên chuỗi Trace (Mã tra cứu: ${r.data.code}).` })
+    } catch (e) {
+      setMsg({ ok: false, text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <Modal title={`Phiếu nhập kho ${doc.iF_InvInFGNo}`} onClose={onClose} wide>
+    <DetailDrawer
+      title={`Phiếu nhập kho ${doc.iF_InvInFGNo}`}
+      subtitle={`Kho: ${doc.invCode} · Hình thức: ${doc.formInType}`}
+      badge={<Badge text={doc.iF_InvInFGStatus} css={statusCss(doc.iF_InvInFGStatus)} />}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn ghost sm" onClick={onGoSerial}>Xem Tồn kho Serial</button>
+            <button type="button" className="btn ghost sm" disabled={busy} onClick={syncToTrace}>Ghi chuỗi Trace</button>
+            <button type="button" className="btn sm" onClick={onGoOutFG}>Lập phiếu Xuất kho TP →</button>
+          </div>
+          {isPending && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button type="button" className="btn danger sm" onClick={onDelete}>Xóa phiếu</button>
+              <button type="button" className="btn ghost sm" onClick={saveEdit}>Lưu sửa</button>
+              <button type="button" className="btn success sm" onClick={onApprove} data-testid="btn-approve-in">Duyệt phiếu</button>
+            </div>
+          )}
+        </>
+      }
+    >
       <Flash msg={msg} onClose={() => setMsg(null)} />
       <dl className="dl" style={{ marginBottom: 12 }}>
         <dt>Trạng thái</dt><dd><Badge text={doc.iF_InvInFGStatus} css={statusCss(doc.iF_InvInFGStatus)} /></dd>
@@ -446,44 +493,37 @@ function InFGDetailModal({ doc, invs, onClose, onApprove, onDelete, onUpdated })
       </dl>
 
       <div className="section-t">Chi tiết dòng hàng</div>
-      <table>
-        <thead><tr><th>Mã SP</th><th>Tên SP</th><th className="right">Số lượng</th><th>Ngày SX</th></tr></thead>
-        <tbody>
-          {details.map((d, idx) => (
-            <tr key={idx}>
-              <td className="mono">{d.partCode}</td>
-              <td>{d.partName}</td>
-              <td className="right">
-                {isPending ? (
-                  <input
-                    type="number"
-                    min="1"
-                    style={{ width: 90, textAlign: 'right' }}
-                    value={d.qty}
-                    onChange={(e) => setDetails(details.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))}
-                  />
-                ) : fmtNum(d.qty)}
-              </td>
-              <td>{d.productionDate || '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        {isPending && (
-          <>
-            <button type="button" className="btn danger sm" onClick={onDelete}>Xóa phiếu PENDING</button>
-            <button type="button" className="btn ghost sm" onClick={saveEdit}>Cập nhật PENDING</button>
-            <button type="button" className="btn success sm" onClick={onApprove}>Duyệt phiếu</button>
-          </>
-        )}
+      <div className="table-scroll">
+        <table>
+          <thead><tr><th>Mã SP</th><th>Tên SP</th><th className="right">Số lượng</th><th>Ngày SX</th></tr></thead>
+          <tbody>
+            {details.map((d, idx) => (
+              <tr key={idx}>
+                <td className="mono">{d.partCode}</td>
+                <td>{d.partName}</td>
+                <td className="right">
+                  {isPending ? (
+                    <input
+                      type="number"
+                      min="1"
+                      style={{ width: 90, textAlign: 'right' }}
+                      value={d.qty}
+                      onChange={(e) => setDetails(details.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))}
+                    />
+                  ) : fmtNum(d.qty)}
+                </td>
+                <td>{d.productionDate || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-    </Modal>
+    </DetailDrawer>
   )
 }
 
 export function InvOutFGPage() {
+  const nav = useNavigate()
   const [rows, setRows] = useState([])
   const [statusFilter, setStatusFilter] = useState('')
   const [parts, setParts] = useState([])
@@ -551,7 +591,7 @@ export function InvOutFGPage() {
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Phiếu xuất kho thành phẩm (InvF_InventoryOutFG)</h1>
+        <h1 style={{ margin: 0 }}>Phiếu xuất kho thành phẩm</h1>
         <div className="sp" />
         <select
           style={{ maxWidth: 190 }}
@@ -586,7 +626,7 @@ export function InvOutFGPage() {
             </thead>
             <tbody>
               {pg.pagedRows.map((h) => (
-                <tr key={h.id} style={{ cursor: 'pointer' }} onClick={() => openDetail(h.iF_InvOutFGNo)}>
+                <tr key={h.id} className="clickable" onClick={() => openDetail(h.iF_InvOutFGNo)}>
                   <td className="mono"><b>{h.iF_InvOutFGNo}</b></td>
                   <td>{h.formOutType}</td>
                   <td className="mono">{h.invCode}</td>
@@ -633,13 +673,15 @@ export function InvOutFGPage() {
       )}
 
       {detailDoc && (
-        <OutFGDetailModal
+        <OutFGDetailDrawer
           doc={detailDoc}
           invs={invs}
           onClose={() => setDetailDoc(null)}
           onApprove={() => doApprove(detailDoc.iF_InvOutFGNo)}
           onDelete={() => doDelete(detailDoc.iF_InvOutFGNo)}
           onUpdated={async () => { await openDetail(detailDoc.iF_InvOutFGNo); load(statusFilter) }}
+          onGoSerial={() => { setDetailDoc(null); nav('/serial-balance') }}
+          onGoReports={() => { setDetailDoc(null); nav('/reports') }}
         />
       )}
     </>
@@ -798,7 +840,7 @@ function OutFGSerialModal({ parts, agents, invs, availSerials, onClose, onSaved 
   )
 }
 
-function OutFGDetailModal({ doc, invs, onClose, onApprove, onDelete, onUpdated }) {
+function OutFGDetailDrawer({ doc, invs, onClose, onApprove, onDelete, onUpdated, onGoSerial, onGoReports }) {
   const isPending = doc.iF_InvOutFGStatus === 'PENDING'
   const [remark, setRemark] = useState(doc.remark || '')
   const [invCode, setInvCode] = useState(doc.invCode || '')
@@ -821,7 +863,28 @@ function OutFGDetailModal({ doc, invs, onClose, onApprove, onDelete, onUpdated }
   }
 
   return (
-    <Modal title={`Phiếu xuất kho ${doc.iF_InvOutFGNo}`} onClose={onClose} wide>
+    <DetailDrawer
+      title={`Phiếu xuất kho ${doc.iF_InvOutFGNo}`}
+      subtitle={`Kho: ${doc.invCode} · Hình thức: ${doc.formOutType}`}
+      badge={<Badge text={doc.iF_InvOutFGStatus} css={statusCss(doc.iF_InvOutFGStatus)} />}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn ghost sm" onClick={onGoSerial}>Xem Tồn kho Serial</button>
+            <button type="button" className="btn ghost sm" onClick={onGoReports}>Xem Báo cáo XNT →</button>
+          </div>
+          {isPending && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button type="button" className="btn danger sm" onClick={onDelete}>Xóa phiếu</button>
+              <button type="button" className="btn ghost sm" onClick={saveEdit}>Lưu sửa</button>
+              <button type="button" className="btn success sm" onClick={onApprove} data-testid="btn-approve-out">Duyệt &amp; Trừ tồn kho</button>
+            </div>
+          )}
+        </>
+      }
+    >
       <Flash msg={msg} onClose={() => setMsg(null)} />
       <dl className="dl" style={{ marginBottom: 12 }}>
         <dt>Trạng thái</dt><dd><Badge text={doc.iF_InvOutFGStatus} css={statusCss(doc.iF_InvOutFGStatus)} /></dd>
@@ -838,37 +901,31 @@ function OutFGDetailModal({ doc, invs, onClose, onApprove, onDelete, onUpdated }
         <dd>{isPending ? <input value={remark} onChange={(e) => setRemark(e.target.value)} /> : (doc.remark || '—')}</dd>
       </dl>
 
-      <table>
-        <thead><tr><th>Mã SP</th><th>Tên SP</th><th className="right">Số lượng</th><th>Trạng thái</th></tr></thead>
-        <tbody>
-          {details.map((d, idx) => (
-            <tr key={idx}>
-              <td className="mono">{d.partCode}</td>
-              <td>{d.partName}</td>
-              <td className="right">
-                {isPending ? (
-                  <input
-                    type="number"
-                    min="1"
-                    style={{ width: 90, textAlign: 'right' }}
-                    value={d.qty}
-                    onChange={(e) => setDetails(details.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))}
-                  />
-                ) : fmtNum(d.qty)}
-              </td>
-              <td>{d.statusDtl || '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {isPending && (
-        <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button type="button" className="btn danger sm" onClick={onDelete}>Xóa phiếu PENDING</button>
-          <button type="button" className="btn ghost sm" onClick={saveEdit}>Cập nhật PENDING</button>
-          <button type="button" className="btn success sm" onClick={onApprove}>Duyệt &amp; Trừ tồn kho</button>
-        </div>
-      )}
-    </Modal>
+      <div className="table-scroll">
+        <table>
+          <thead><tr><th>Mã SP</th><th>Tên SP</th><th className="right">Số lượng</th><th>Trạng thái</th></tr></thead>
+          <tbody>
+            {details.map((d, idx) => (
+              <tr key={idx}>
+                <td className="mono">{d.partCode}</td>
+                <td>{d.partName}</td>
+                <td className="right">
+                  {isPending ? (
+                    <input
+                      type="number"
+                      min="1"
+                      style={{ width: 90, textAlign: 'right' }}
+                      value={d.qty}
+                      onChange={(e) => setDetails(details.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))}
+                    />
+                  ) : fmtNum(d.qty)}
+                </td>
+                <td>{d.statusDtl || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </DetailDrawer>
   )
 }

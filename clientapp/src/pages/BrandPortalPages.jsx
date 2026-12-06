@@ -1,19 +1,11 @@
 /**
- * BrandPortalPages.jsx — 4 phân hệ hoàn tất 100% port 1:1 từ 2017.A.iNOS.InBrand:
- * 1. MediaLibraryPage (NetAdvImage/Pickup.aspx)
- * 2. BrandPinPage (pi/Scripts.cshtml — Kiểm tra PIN & Kích hoạt Bảo hành Điện tử)
- * 3. ContactSupportPage (Home/Contact.cshtml — Liên hệ & Hỗ trợ Doanh nghiệp)
- * 4. AccountLoginPage (Account/Login.cshtml — Đăng nhập & Đổi mật khẩu SysUser)
+ * BrandPortalPages.jsx — Thư viện ảnh, Xác thực PIN bảo hành, Hỗ trợ & Đăng nhập.
  */
 import React, { useEffect, useState } from 'react'
 import { api, fmtDateTime } from '../api'
-import { Badge, Field, Flash, Modal } from '../components/Ui'
+import { Badge, DetailDrawer, Field, Flash, Modal } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
 
-/**
- * Thư viện ảnh & Tệp đính kèm — port 1:1 NetAdvImage/Pickup.aspx.
- * @returns {JSX.Element}
- */
 export function MediaLibraryPage() {
   const [folders, setFolders] = useState([])
   const [activeFolder, setActiveFolder] = useState('ROOT')
@@ -21,6 +13,7 @@ export function MediaLibraryPage() {
   const [q, setQ] = useState('')
   const [newFolderName, setNewFolderName] = useState('')
   const [showUpload, setShowUpload] = useState(false)
+  const [detailImg, setDetailImg] = useState(null)
   const [uploadForm, setUploadForm] = useState({ fileName: '', title: '', url: '' })
   const [flash, setFlash] = useState(null)
 
@@ -128,7 +121,7 @@ export function MediaLibraryPage() {
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Thư viện Ảnh &amp; Tài liệu Sản phẩm</h1>
-          <div className="muted">Quản lý cây thư mục &amp; chọn tệp đính kèm chuẩn NetAdvImage (port 1:1 <code>Pickup.aspx</code>)</div>
+          <div className="muted">Quản lý cây thư mục &amp; lưu trữ hình ảnh chứng nhận, tem nhãn sản phẩm</div>
         </div>
         <div className="sp" />
         <input style={{ maxWidth: 220 }} placeholder="Tìm tên ảnh, tiêu đề…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadFiles(activeFolder, q)} />
@@ -177,15 +170,15 @@ export function MediaLibraryPage() {
         <div className="card">
           <div className="card-header">
             <h2 className="card-title">Ảnh trong thư mục <span className="mono">{activeFolder}</span></h2>
-            <a href={`/NetAdvImage/Pickup?folderCode=${encodeURIComponent(activeFolder)}`} target="_blank" rel="noreferrer" className="pill">Mở Razor Pickup ↗</a>
+            <span className="pill">{files.length} tệp</span>
           </div>
           <div className="grid-3">
             {files.map((img) => (
-              <div key={img.id} className="card" style={{ marginBottom: 0, padding: 12 }}>
+              <div key={img.id} className="card" style={{ marginBottom: 0, padding: 12, cursor: 'pointer' }} onClick={() => setDetailImg(img)}>
                 <img src={img.url} alt={img.title || img.fileName} style={{ width: '100%', height: 130, objectFit: 'contain', background: '#f8fafc', borderRadius: 8, marginBottom: 8 }} />
                 <div style={{ fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{img.title || img.fileName}</div>
                 <div className="mono muted" style={{ fontSize: 11, marginBottom: 8 }}>{img.fileName}</div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
                   <span className="pill">{Math.max(1, Math.round((img.sizeBytes || 0) / 1024))} KB</span>
                   <button type="button" className="btn xs danger" onClick={() => removeFile(img.id)}>Xóa</button>
                 </div>
@@ -197,6 +190,27 @@ export function MediaLibraryPage() {
           </div>
         </div>
       </div>
+
+      {detailImg && (
+        <DetailDrawer
+          title={detailImg.title || detailImg.fileName}
+          subtitle={`Thư mục: ${activeFolder}`}
+          badge={<span className="pill">{Math.max(1, Math.round((detailImg.sizeBytes || 0) / 1024))} KB</span>}
+          onClose={() => setDetailImg(null)}
+          footer={
+            <button type="button" className="btn danger sm" onClick={() => { removeFile(detailImg.id); setDetailImg(null) }}>
+              Xóa tệp khỏi thư viện
+            </button>
+          }
+        >
+          <img src={detailImg.url} alt={detailImg.title || detailImg.fileName} style={{ width: '100%', maxHeight: 280, objectFit: 'contain', background: '#f8fafc', borderRadius: 10, marginBottom: 14, border: '1px solid var(--border)' }} />
+          <dl className="dl">
+            <dt>Tên tệp</dt><dd className="mono">{detailImg.fileName}</dd>
+            <dt>Tiêu đề</dt><dd>{detailImg.title || '—'}</dd>
+            <dt>Định dạng</dt><dd className="mono">{detailImg.mimeType || 'image/*'}</dd>
+          </dl>
+        </DetailDrawer>
+      )}
 
       {showUpload && (
         <Modal title={`Tải ảnh vào thư mục ${activeFolder}`} onClose={() => setShowUpload(false)}>
@@ -221,11 +235,6 @@ export function MediaLibraryPage() {
   )
 }
 
-/**
- * Xác thực mã PIN & Kích hoạt Bảo hành Điện tử — port 1:1 pi/Scripts.cshtml.
- * Tự động ghi nhận UTC Offset & Geolocation nếu trình duyệt cho phép.
- * @returns {JSX.Element}
- */
 export function BrandPinPage() {
   const [form, setForm] = useState({
     serialOrCode: 'http://pms.viglacera.vn/pi?qr=VGC20260003',
@@ -239,6 +248,7 @@ export function BrandPinPage() {
   })
   const [checkResult, setCheckResult] = useState(null)
   const [logs, setLogs] = useState([])
+  const [detailLog, setDetailLog] = useState(null)
   const [flash, setFlash] = useState(null)
 
   const loadLogs = async () => {
@@ -272,7 +282,7 @@ export function BrandPinPage() {
 
   const activateWarranty = async () => {
     try {
-      const r = await api.activatePin({ ...form, actor: 'spa-pi-scripts' })
+      const r = await api.activatePin({ ...form, actor: 'web-portal' })
       setFlash({ ok: true, text: r.data.warrantyResult })
       await loadLogs()
     } catch (e) {
@@ -285,10 +295,10 @@ export function BrandPinPage() {
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Xác thực PIN &amp; Kích hoạt Bảo hành Điện tử</h1>
-          <div className="muted">Kiểm tra mã bí mật cào trên tem, đối chiếu khuyến mãi &amp; kích hoạt bảo hành (port 1:1 <code>pi/Scripts.cshtml</code>)</div>
+          <div className="muted">Kiểm tra mã bí mật cào trên tem, đối chiếu khuyến mãi &amp; kích hoạt bảo hành chính hãng</div>
         </div>
         <div className="sp" />
-        <a href="/pi/Scripts" target="_blank" rel="noreferrer" className="btn ghost sm">Mở Razor pi/Scripts ↗</a>
+        <a href="/pi/Scripts" target="_blank" rel="noreferrer" className="btn ghost sm">Cổng Bảo hành NTD ↗</a>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
@@ -344,7 +354,7 @@ export function BrandPinPage() {
               </thead>
               <tbody>
                 {logs.map((x) => (
-                  <tr key={x.id}>
+                  <tr key={x.id} className="clickable" onClick={() => setDetailLog(x)}>
                     <td className="mono" style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={x.serialNo_Actual}>{x.serialNo_Actual}</td>
                     <td className="mono">{x.partCode}</td>
                     <td><b>{x.customerName}</b><div className="muted mono" style={{ fontSize: 11 }}>{x.customerPhoneNo}</div></td>
@@ -358,16 +368,37 @@ export function BrandPinPage() {
           </div>
         </div>
       </div>
+
+      {detailLog && (
+        <DetailDrawer
+          title="Chi tiết Kích hoạt Bảo hành"
+          subtitle={`Sản phẩm: ${detailLog.partCode}`}
+          badge={<Badge text={detailLog.prizeStampStatus} css="success" />}
+          onClose={() => setDetailLog(null)}
+          footer={
+            <a href={`/Trace?code=${encodeURIComponent(detailLog.serialNo_Actual)}`} target="_blank" rel="noreferrer" className="btn sm">
+              Tra cứu /Trace ↗
+            </a>
+          }
+        >
+          <dl className="dl">
+            <dt>Serial tem</dt><dd className="mono">{detailLog.serialNo_Actual}</dd>
+            <dt>Mã sản phẩm</dt><dd className="mono">{detailLog.partCode}</dd>
+            <dt>Khách hàng</dt><dd><b>{detailLog.customerName}</b></dd>
+            <dt>Điện thoại</dt><dd className="mono">{detailLog.customerPhoneNo}</dd>
+            <dt>Địa chỉ</dt><dd>{detailLog.customerAddress || '—'}</dd>
+            <dt>Kết quả</dt><dd>{detailLog.warrantyResult || 'Đã kích hoạt'}</dd>
+            <dt>Thời gian</dt><dd>{fmtDateTime(detailLog.activatedAt)}</dd>
+          </dl>
+        </DetailDrawer>
+      )}
     </>
   )
 }
 
-/**
- * Liên hệ & Hỗ trợ Doanh nghiệp — port 1:1 Home/Contact.cshtml.
- * @returns {JSX.Element}
- */
 export function ContactSupportPage() {
   const [info, setInfo] = useState(null)
+  const [detailTicket, setDetailTicket] = useState(null)
   const [form, setForm] = useState({ fullName: '', email: '', phoneNo: '', company: '', subject: '', message: '' })
   const [flash, setFlash] = useState(null)
 
@@ -399,10 +430,10 @@ export function ContactSupportPage() {
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Liên hệ &amp; Trung tâm Hỗ trợ Doanh nghiệp</h1>
-          <div className="muted">Tiếp nhận yêu cầu cấp dải tem GS1, tích hợp API &amp; hỗ trợ vận hành (port 1:1 <code>Home/Contact.cshtml</code>)</div>
+          <div className="muted">Tiếp nhận yêu cầu cấp dải tem GS1, tích hợp API &amp; hỗ trợ vận hành</div>
         </div>
         <div className="sp" />
-        <a href="/Home/Contact" target="_blank" rel="noreferrer" className="btn ghost sm">Mở Razor Contact ↗</a>
+        <a href="/Home/Contact" target="_blank" rel="noreferrer" className="btn ghost sm">Trang Liên hệ Công khai ↗</a>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
@@ -425,7 +456,7 @@ export function ContactSupportPage() {
           <div className="section-t">Phiếu yêu cầu gần đây ({info?.inquiries?.length || 0})</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {(info?.inquiries || []).slice(0, 5).map((t) => (
-              <div key={t.id} style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border)' }}>
+              <div key={t.id} onClick={() => setDetailTicket(t)} style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border)', cursor: 'pointer' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <span className="mono"><b>{t.ticketNo}</b></span>
                   <Badge text={t.status} css={t.status === 'RESOLVED' ? 'success' : t.status === 'PROCESSING' ? 'warning' : 'info'} />
@@ -456,15 +487,27 @@ export function ContactSupportPage() {
           </form>
         </div>
       </div>
+
+      {detailTicket && (
+        <DetailDrawer
+          title={`Phiếu hỗ trợ ${detailTicket.ticketNo}`}
+          subtitle={detailTicket.subject}
+          badge={<Badge text={detailTicket.status} css={detailTicket.status === 'RESOLVED' ? 'success' : detailTicket.status === 'PROCESSING' ? 'warning' : 'info'} />}
+          onClose={() => setDetailTicket(null)}
+        >
+          <dl className="dl">
+            <dt>Người gửi</dt><dd><b>{detailTicket.fullName}</b></dd>
+            <dt>Email</dt><dd className="mono">{detailTicket.email}</dd>
+            <dt>Điện thoại</dt><dd className="mono">{detailTicket.phoneNo || '—'}</dd>
+            <dt>Doanh nghiệp</dt><dd>{detailTicket.company || '—'}</dd>
+            <dt>Nội dung</dt><dd>{detailTicket.message}</dd>
+          </dl>
+        </DetailDrawer>
+      )}
     </>
   )
 }
 
-/**
- * Đăng nhập tài khoản nội bộ & Đổi mật khẩu — port 1:1 Account/Login.cshtml.
- * @param {{ onAuthChanged?: (user: any)=>void }} props
- * @returns {JSX.Element}
- */
 export function AccountLoginPage({ onAuthChanged }) {
   const [me, setMe] = useState(null)
   const [loginForm, setLoginForm] = useState({ userName: 'admin', password: '', rememberMe: true })
@@ -521,10 +564,8 @@ export function AccountLoginPage({ onAuthChanged }) {
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Phiên Đăng nhập &amp; Bảo mật Tài khoản</h1>
-          <div className="muted">Xác thực người dùng SysUser, phân vùng đơn vị DLCode &amp; đổi mật khẩu (port 1:1 <code>Account/Login.cshtml</code>)</div>
+          <div className="muted">Xác thực người dùng, phân vùng đơn vị &amp; đổi mật khẩu</div>
         </div>
-        <div className="sp" />
-        <a href="/Account/Login" target="_blank" rel="noreferrer" className="btn ghost sm">Mở Razor Login ↗</a>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
@@ -536,7 +577,7 @@ export function AccountLoginPage({ onAuthChanged }) {
             {me ? <Badge text={`Đang đăng nhập: ${me.code}`} css="success" /> : <Badge text="Chưa đăng nhập" css="secondary" />}
           </div>
           <form onSubmit={doLogin}>
-            <Field label="Tên đăng nhập (SysUser.Code) *">
+            <Field label="Tên đăng nhập *">
               <input className="mono" value={loginForm.userName} onChange={(e) => setLoginForm({ ...loginForm, userName: e.target.value })} required />
             </Field>
             <Field label="Mật khẩu *">

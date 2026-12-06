@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, downloadCsv, fmtNum } from '../api'
-import { Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 
 export default function ReportsPage() {
+  const nav = useNavigate()
   const [tab, setTab] = useState('bal') // 'bal' | 'month' | 'in' | 'out' | 'tx'
   const [parts, setParts] = useState([])
   const [invs, setInvs] = useState([])
   const [agents, setAgents] = useState([])
   const [picker, setPicker] = useState(null) // 'part' | 'inv' | 'agent'
+  const [drawerRow, setDrawerRow] = useState(null)
   const [flash, setFlash] = useState(null)
 
   // Filters
@@ -73,19 +76,19 @@ export default function ReportsPage() {
 
   const exportCurrent = () => {
     if (tab === 'bal') {
-      downloadCsv('RptInvBalanceSerial.csv', ['Kho', 'Tên kho', 'Mã SP', 'Tên SP', 'OK khả dụng', 'Tồn kế hoạch'],
+      downloadCsv('BaoCaoTonKhoHienTai.csv', ['Kho', 'Tên kho', 'Mã SP', 'Tên SP', 'OK khả dụng', 'Tồn kế hoạch'],
         balData.items.map((r) => [r.invCode, r.invName, r.partCode, r.partName, r.qtyAvailOK, r.qtyPlanTotal]))
     } else if (tab === 'month') {
-      downloadCsv('RptInvBalanceMonth.csv', ['Kho', 'Mã SP', 'Tên SP', 'Tồn đầu', 'Nhập', 'Xuất', 'Tồn cuối'],
+      downloadCsv('BaoCaoXNTTheoThang.csv', ['Kho', 'Mã SP', 'Tên SP', 'Tồn đầu', 'Nhập', 'Xuất', 'Tồn cuối'],
         monthData.items.map((r) => [r.invCode, r.partCode, r.partName, r.totalQtyInvBegin, r.totalQtyIn, r.totalQtyOut, r.totalQtyInvEnd]))
     } else if (tab === 'in') {
-      downloadCsv('RptInvInFGSum.csv', ['Kho', 'Đơn vị', 'Mã SP', 'Tên SP', 'Tổng nhập'],
+      downloadCsv('BaoCaoNhapKhoTongHop.csv', ['Kho', 'Đơn vị', 'Mã SP', 'Tên SP', 'Tổng nhập'],
         inData.items.map((r) => [r.invCode, r.dlCode, r.partCode, r.partName, r.totalQtyIn]))
     } else if (tab === 'out') {
-      downloadCsv('RptInvOutFGSum.csv', ['Kho', 'Mã ĐL', 'Tên ĐL', 'Mã SP', 'Tên SP', 'Tổng xuất'],
+      downloadCsv('BaoCaoXuatKhoTongHop.csv', ['Kho', 'Mã ĐL', 'Tên ĐL', 'Mã SP', 'Tên SP', 'Tổng xuất'],
         outData.items.map((r) => [r.invCode, r.agentCode, r.agentName, r.partCode, r.partName, r.totalQtyOut]))
     } else {
-      downloadCsv('InvTransactions.csv', ['AutoId', 'Kho', 'Mã SP', 'Chức năng', 'Chứng từ', 'Biến động OK', 'Biến động Plan', 'Thời gian'],
+      downloadCsv('SoCaiPhatSinhKho.csv', ['STT', 'Kho', 'Mã SP', 'Nghiệp vụ', 'Chứng từ', 'Biến động OK', 'Biến động Plan', 'Thời gian'],
         txRows.map((t) => [t.autoId, t.invCode, t.partCode, t.functionName, t.refCode00, t.qtyChTotalOK, t.qtyPlanChTotal, t.createDTimeSv]))
     }
   }
@@ -103,11 +106,11 @@ export default function ReportsPage() {
       </div>
 
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'bal' ? 'active' : ''}`} onClick={() => switchTab('bal')}>1. Tồn kho hiện tại (RptInvBalanceSerial)</button>
-        <button type="button" className={`tab-btn ${tab === 'month' ? 'active' : ''}`} onClick={() => switchTab('month')}>2. XNT theo tháng (RptInvInventoryBalanceMonth)</button>
+        <button type="button" className={`tab-btn ${tab === 'bal' ? 'active' : ''}`} onClick={() => switchTab('bal')}>1. Tồn kho hiện tại</button>
+        <button type="button" className={`tab-btn ${tab === 'month' ? 'active' : ''}`} onClick={() => switchTab('month')}>2. XNT theo tháng</button>
         <button type="button" className={`tab-btn ${tab === 'in' ? 'active' : ''}`} onClick={() => switchTab('in')}>3. Nhập kho tổng hợp</button>
         <button type="button" className={`tab-btn ${tab === 'out' ? 'active' : ''}`} onClick={() => switchTab('out')}>4. Xuất kho tổng hợp</button>
-        <button type="button" className={`tab-btn ${tab === 'tx' ? 'active' : ''}`} onClick={() => switchTab('tx')}>5. Sổ cái phát sinh (Inv_InventoryTransaction)</button>
+        <button type="button" className={`tab-btn ${tab === 'tx' ? 'active' : ''}`} onClick={() => switchTab('tx')}>5. Sổ cái phát sinh</button>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
@@ -115,17 +118,17 @@ export default function ReportsPage() {
       <div className="card">
         <div className="grid-4">
           {(tab === 'bal' || tab === 'in' || tab === 'out' || tab === 'tx') && (
-            <Field label="Mã sản phẩm (PartCode)">
+            <Field label="Mã sản phẩm">
               <PickerInput value={partCode} onChange={setPartCode} onOpenPicker={() => setPicker('part')} placeholder="Tất cả SP" />
             </Field>
           )}
           {(tab === 'bal' || tab === 'tx') && (
-            <Field label="Mã kho (InvCode)">
+            <Field label="Mã kho">
               <PickerInput value={invCode} onChange={setInvCode} onOpenPicker={() => setPicker('inv')} placeholder="Tất cả kho" />
             </Field>
           )}
           {tab === 'out' && (
-            <Field label="Đại lý (AgentCode)">
+            <Field label="Đại lý">
               <PickerInput value={agentCode} onChange={setAgentCode} onOpenPicker={() => setPicker('agent')} placeholder="Tất cả ĐL" />
             </Field>
           )}
@@ -159,7 +162,7 @@ export default function ReportsPage() {
                 <thead><tr><th>Kho</th><th>Tên kho</th><th>Mã SP</th><th>Tên SP</th><th>Loại</th><th className="right">Tổng OK</th><th className="right">Khả dụng OK</th><th className="right">Tồn kế hoạch</th></tr></thead>
                 <tbody>
                   {pgBal.pagedRows.map((r, i) => (
-                    <tr key={i}>
+                    <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'bal', item: r })}>
                       <td className="mono">{r.invCode}</td><td>{r.invName}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td>{r.partType}</td>
                       <td className="right">{fmtNum(r.qtyTotalOK)}</td><td className="right">{fmtNum(r.qtyAvailOK)}</td><td className="right"><b>{fmtNum(r.qtyPlanTotal)}</b></td>
                     </tr>
@@ -187,7 +190,7 @@ export default function ReportsPage() {
                 <thead><tr><th>Kho</th><th>Mã SP</th><th>Tên SP</th><th>Nhóm</th><th className="right">Tồn đầu</th><th className="right">Nhập</th><th className="right">Xuất</th><th className="right">Tồn cuối</th></tr></thead>
                 <tbody>
                   {(monthData.items || []).map((r, i) => (
-                    <tr key={i}>
+                    <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'month', item: r })}>
                       <td className="mono">{r.invCode}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td>{r.partTypeName}</td>
                       <td className="right">{fmtNum(r.totalQtyInvBegin)}</td><td className="right">{fmtNum(r.totalQtyIn)}</td>
                       <td className="right">{fmtNum(r.totalQtyOut)}</td><td className="right"><b>{fmtNum(r.totalQtyInvEnd)}</b></td>
@@ -212,7 +215,9 @@ export default function ReportsPage() {
               <thead><tr><th>Kho</th><th>Đơn vị</th><th>Mã SP</th><th>Tên SP</th><th className="right">Tổng SL nhập</th></tr></thead>
               <tbody>
                 {(inData.items || []).map((r, i) => (
-                  <tr key={i}><td className="mono">{r.invCode}</td><td className="mono">{r.dlCode}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td className="right"><b>{fmtNum(r.totalQtyIn)}</b></td></tr>
+                  <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'in', item: r })}>
+                    <td className="mono">{r.invCode}</td><td className="mono">{r.dlCode}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td className="right"><b>{fmtNum(r.totalQtyIn)}</b></td>
+                  </tr>
                 ))}
                 {(inData.items || []).length === 0 && <tr><td colSpan={5} className="muted center" style={{ padding: 20 }}>Không có dữ liệu.</td></tr>}
               </tbody>
@@ -232,7 +237,9 @@ export default function ReportsPage() {
               <thead><tr><th>Kho</th><th>Mã ĐL</th><th>Tên đại lý</th><th>Mã SP</th><th>Tên SP</th><th className="right">Tổng SL xuất</th></tr></thead>
               <tbody>
                 {(outData.items || []).map((r, i) => (
-                  <tr key={i}><td className="mono">{r.invCode}</td><td className="mono">{r.agentCode}</td><td>{r.agentName}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td className="right"><b>{fmtNum(r.totalQtyOut)}</b></td></tr>
+                  <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'out', item: r })}>
+                    <td className="mono">{r.invCode}</td><td className="mono">{r.agentCode}</td><td>{r.agentName}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td className="right"><b>{fmtNum(r.totalQtyOut)}</b></td>
+                  </tr>
                 ))}
                 {(outData.items || []).length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Không có dữ liệu.</td></tr>}
               </tbody>
@@ -245,10 +252,10 @@ export default function ReportsPage() {
         <div className="card" style={{ padding: 0 }}>
           <div className="table-scroll">
             <table>
-              <thead><tr><th>AutoId</th><th>Kho</th><th>Mã SP</th><th className="right">Δ OK</th><th className="right">Δ Plan</th><th>Hàm nghiệp vụ</th><th>Chứng từ</th><th>Thời gian</th></tr></thead>
+              <thead><tr><th>STT</th><th>Kho</th><th>Mã SP</th><th className="right">Δ OK</th><th className="right">Δ Plan</th><th>Nghiệp vụ</th><th>Chứng từ</th><th>Thời gian</th></tr></thead>
               <tbody>
                 {pgTx.pagedRows.map((t) => (
-                  <tr key={t.id}>
+                  <tr key={t.id} className="clickable" onClick={() => setDrawerRow({ kind: 'tx', item: t })}>
                     <td className="mono">{t.autoId}</td><td className="mono">{t.invCode}</td><td className="mono"><b>{t.partCode}</b></td>
                     <td className="right" style={{ color: t.qtyChTotalOK >= 0 ? 'var(--success)' : 'var(--danger)' }}>{t.qtyChTotalOK > 0 ? `+${t.qtyChTotalOK}` : t.qtyChTotalOK}</td>
                     <td className="right">{t.qtyPlanChTotal > 0 ? `+${t.qtyPlanChTotal}` : t.qtyPlanChTotal}</td>
@@ -262,6 +269,75 @@ export default function ReportsPage() {
           </div>
           <Pagination page={pgTx.page} pageSize={pgTx.pageSize} totalCount={pgTx.totalCount} onPage={pgTx.setPage} />
         </div>
+      )}
+
+      {drawerRow && (
+        <DetailDrawer
+          title={`Chi tiết Báo cáo · ${drawerRow.item.partCode}`}
+          subtitle={drawerRow.item.partName || `Kho ${drawerRow.item.invCode}`}
+          badge={<Badge text={drawerRow.kind === 'tx' ? 'Sổ cái' : 'Tổng hợp'} css="primary" />}
+          onClose={() => setDrawerRow(null)}
+          footer={
+            <>
+              <button type="button" className="btn ghost sm" onClick={() => { setDrawerRow(null); nav('/serial-balance') }}>
+                Xem Tồn kho Serial →
+              </button>
+              <button type="button" className="btn sm" onClick={() => { setPartCode(drawerRow.item.partCode || ''); setDrawerRow(null); switchTab('tx') }}>
+                Lọc Sổ cái SP này
+              </button>
+            </>
+          }
+        >
+          {drawerRow.kind === 'bal' && (
+            <dl className="dl">
+              <dt>Kho hàng</dt><dd className="mono">{drawerRow.item.invCode} · {drawerRow.item.invName}</dd>
+              <dt>Sản phẩm</dt><dd><b className="mono">{drawerRow.item.partCode}</b> — {drawerRow.item.partName}</dd>
+              <dt>Loại</dt><dd>{drawerRow.item.partType}</dd>
+              <dt>Tổng tồn OK</dt><dd><b>{fmtNum(drawerRow.item.qtyTotalOK)}</b></dd>
+              <dt>Khả dụng OK</dt><dd><b>{fmtNum(drawerRow.item.qtyAvailOK)}</b></dd>
+              <dt>Tồn kế hoạch</dt><dd><b>{fmtNum(drawerRow.item.qtyPlanTotal)}</b></dd>
+            </dl>
+          )}
+          {drawerRow.kind === 'month' && (
+            <dl className="dl">
+              <dt>Kho hàng</dt><dd className="mono">{drawerRow.item.invCode}</dd>
+              <dt>Sản phẩm</dt><dd><b className="mono">{drawerRow.item.partCode}</b> — {drawerRow.item.partName}</dd>
+              <dt>Nhóm</dt><dd>{drawerRow.item.partTypeName}</dd>
+              <dt>Tồn đầu kỳ</dt><dd>{fmtNum(drawerRow.item.totalQtyInvBegin)}</dd>
+              <dt>Tổng nhập trong kỳ</dt><dd style={{ color: 'var(--success)' }}>+{fmtNum(drawerRow.item.totalQtyIn)}</dd>
+              <dt>Tổng xuất trong kỳ</dt><dd style={{ color: 'var(--warning)' }}>-{fmtNum(drawerRow.item.totalQtyOut)}</dd>
+              <dt>Tồn cuối kỳ</dt><dd><b>{fmtNum(drawerRow.item.totalQtyInvEnd)}</b></dd>
+            </dl>
+          )}
+          {drawerRow.kind === 'in' && (
+            <dl className="dl">
+              <dt>Kho nhập</dt><dd className="mono">{drawerRow.item.invCode}</dd>
+              <dt>Đơn vị</dt><dd className="mono">{drawerRow.item.dlCode}</dd>
+              <dt>Sản phẩm</dt><dd><b className="mono">{drawerRow.item.partCode}</b> — {drawerRow.item.partName}</dd>
+              <dt>Tổng SL nhập</dt><dd><b>{fmtNum(drawerRow.item.totalQtyIn)}</b></dd>
+            </dl>
+          )}
+          {drawerRow.kind === 'out' && (
+            <dl className="dl">
+              <dt>Kho xuất</dt><dd className="mono">{drawerRow.item.invCode}</dd>
+              <dt>Đại lý nhận</dt><dd className="mono">{drawerRow.item.agentCode} — {drawerRow.item.agentName}</dd>
+              <dt>Sản phẩm</dt><dd><b className="mono">{drawerRow.item.partCode}</b> — {drawerRow.item.partName}</dd>
+              <dt>Tổng SL xuất</dt><dd><b>{fmtNum(drawerRow.item.totalQtyOut)}</b></dd>
+            </dl>
+          )}
+          {drawerRow.kind === 'tx' && (
+            <dl className="dl">
+              <dt>Số thứ tự</dt><dd className="mono">{drawerRow.item.autoId}</dd>
+              <dt>Kho</dt><dd className="mono">{drawerRow.item.invCode}</dd>
+              <dt>Mã sản phẩm</dt><dd className="mono"><b>{drawerRow.item.partCode}</b></dd>
+              <dt>Biến động OK</dt><dd>{drawerRow.item.qtyChTotalOK}</dd>
+              <dt>Biến động Kế hoạch</dt><dd>{drawerRow.item.qtyPlanChTotal}</dd>
+              <dt>Nghiệp vụ</dt><dd className="mono">{drawerRow.item.functionName}</dd>
+              <dt>Chứng từ tham chiếu</dt><dd className="mono">{drawerRow.item.refCode00 || '—'}</dd>
+              <dt>Thời gian ghi sổ</dt><dd>{drawerRow.item.createDTimeSv}</dd>
+            </dl>
+          )}
+        </DetailDrawer>
       )}
 
       {picker === 'part' && (
@@ -316,7 +392,7 @@ function UpsertBalanceMonthModal({ parts, invs, defaultMonth, onClose, onSaved }
     qtyInvBegin: 50,
     qtyIn: 20,
     qtyOut: 10,
-    remark: 'Chốt tồn tháng từ SPA'
+    remark: 'Chốt tồn tháng'
   })
   const [err, setErr] = useState('')
 
@@ -336,7 +412,7 @@ function UpsertBalanceMonthModal({ parts, invs, defaultMonth, onClose, onSaved }
   }
 
   return (
-    <Modal title="Ghi / Chốt tồn kho tháng (Inv_InventoryBalanceMonthDtl)" onClose={onClose}>
+    <Modal title="Ghi / Chốt tồn kho tháng" onClose={onClose}>
       {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="grid-2">
         <Field label="Tháng chốt"><input type="month" value={f.invBalMonth} onChange={(e) => setF({ ...f, invBalMonth: e.target.value })} /></Field>

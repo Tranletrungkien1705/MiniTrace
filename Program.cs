@@ -58,13 +58,23 @@ app.MapGet("/healthz", () => "ok");
 // API truy xuất công khai theo mã (người tiêu dùng/ứng dụng)
 app.MapGet("/api/trace", async (string code, ITraceService svc) =>
 {
-    var u = await svc.PublicLookupAsync(code);
+    var u = await svc.PublicUnifiedLookupAsync(code);
     if (u == null) return Results.NotFound(new { code, found = false });
     return Results.Ok(new
     {
-        code = u.Code, product = u.Product.Name, origin = u.Product.Origin, lot = u.LotNo,
-        stage = u.LastStage.HasValue ? Ui.Stage(u.LastStage.Value).text : null,
-        events = u.Events.OrderBy(e => e.OccurredAt).Select(e => new { stage = Ui.Stage(e.Type).text, at = e.OccurredAt.ToString("yyyy-MM-dd HH:mm"), e.Location, e.Actor, e.Note })
+        code = u.Code,
+        sourceType = u.SourceType,
+        product = u.ProductName,
+        origin = u.Origin,
+        manufacturer = u.Manufacturer,
+        lot = u.LotNo,
+        serialNo = u.SerialNo,
+        boxNo = u.BoxNo,
+        canNo = u.CanNo,
+        flagRecall = u.FlagRecall,
+        recallReason = u.RecallReason,
+        stage = u.LastStageText,
+        events = u.Events.Select(e => new { stage = e.StageText, at = e.OccurredAt.ToString("yyyy-MM-dd HH:mm"), location = e.Location, actor = e.Actor, note = e.Note })
     });
 });
 

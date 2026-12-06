@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtNum } from '../api'
-import { Badge, Field, Flash, Modal, Pagination, PickerInput, PickerModal } from '../components/Ui'
+import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal } from '../components/Ui'
 
 export function MstPartPage() {
   const [data, setData] = useState({ items: [], totalCount: 0, totalAll: 0, totalActive: 0, totalInactive: 0, page: 1, pageSize: 10 })
@@ -41,11 +41,11 @@ export function MstPartPage() {
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Danh mục sản phẩm InBrand (Mst_Part)</h1>
+        <h1 style={{ margin: 0 }}>Danh mục Hàng hóa &amp; Sản phẩm InBrand</h1>
         <div className="sp" />
         <span className="pill">Tổng: {data.totalAll} · Hoạt động: {data.totalActive} · Ngừng: {data.totalInactive}</span>
         <button type="button" className="btn sm" onClick={() => setEditItem({ __isNew: true })} data-testid="btn-open-create-mstpart">
-          + Thêm Mst_Part
+          + Thêm Hàng hóa
         </button>
       </div>
 
@@ -79,7 +79,7 @@ export function MstPartPage() {
             </thead>
             <tbody>
               {(data.items || []).map((p) => (
-                <tr key={p.partCode} style={{ cursor: 'pointer' }} onClick={() => setDetailItem(p)}>
+                <tr key={p.partCode} className="clickable" onClick={() => setDetailItem(p)}>
                   <td className="mono"><b>{p.partCode}</b></td>
                   <td className="mono">{p.partBarCode}</td>
                   <td>
@@ -114,30 +114,42 @@ export function MstPartPage() {
       )}
 
       {detailItem && (
-        <Modal title={`Chi tiết Mst_Part: ${detailItem.partCode}`} onClose={() => setDetailItem(null)} wide>
+        <DetailDrawer
+          title={`Chi tiết Hàng hóa: ${detailItem.partCode}`}
+          subtitle={detailItem.partName}
+          badge={<Badge text={detailItem.flagActive === '1' ? 'Hoạt động' : 'Ngừng'} css={detailItem.flagActive === '1' ? 'success' : 'secondary'} />}
+          onClose={() => setDetailItem(null)}
+          wide
+          footer={
+            <>
+              <button type="button" className="btn danger sm" onClick={() => { del(detailItem.partCode); setDetailItem(null) }}>Xóa sản phẩm</button>
+              <button type="button" className="btn sm" onClick={() => { const p = detailItem; setDetailItem(null); setEditItem(p) }}>Chỉnh sửa</button>
+            </>
+          }
+        >
           <div className="grid-2">
             <dl className="dl">
-              <dt>PartCode</dt><dd className="mono">{detailItem.partCode}</dd>
-              <dt>PartBarCode</dt><dd className="mono">{detailItem.partBarCode}</dd>
-              <dt>PartName</dt><dd>{detailItem.partName}</dd>
-              <dt>PartNameFS</dt><dd>{detailItem.partNameFS || '—'}</dd>
-              <dt>PartType / PMType</dt><dd>{detailItem.partType} / {detailItem.pmType}</dd>
-              <dt>BrandCode</dt><dd>{detailItem.brandCode}</dd>
-              <dt>ĐVT Std / Default</dt><dd>{detailItem.partUnitCodeStd} / {detailItem.partUnitCodeDefault}</dd>
-              <dt>WarrantyType</dt><dd>{detailItem.warrantyType || '—'}</dd>
+              <dt>Mã sản phẩm</dt><dd className="mono">{detailItem.partCode}</dd>
+              <dt>Mã vạch</dt><dd className="mono">{detailItem.partBarCode}</dd>
+              <dt>Tên sản phẩm</dt><dd>{detailItem.partName}</dd>
+              <dt>Tên tiếng Anh</dt><dd>{detailItem.partNameFS || '—'}</dd>
+              <dt>Loại / Nhóm VL</dt><dd>{detailItem.partType} / {detailItem.pmType}</dd>
+              <dt>Thương hiệu</dt><dd>{detailItem.brandCode}</dd>
+              <dt>ĐVT Chuẩn / Mặc định</dt><dd>{detailItem.partUnitCodeStd} / {detailItem.partUnitCodeDefault}</dd>
+              <dt>Gói bảo hành</dt><dd>{detailItem.warrantyType || '—'}</dd>
             </dl>
             <dl className="dl">
               <dt>Tồn Min / Định mức / Max</dt><dd>{detailItem.qtyMinSt} / {detailItem.qtyEffSt} / {detailItem.qtyMaxSt}</dd>
               <dt>Đơn giá nhập / xuất</dt><dd>{fmtNum(detailItem.upIn)} / {fmtNum(detailItem.upOut)}</dd>
               <dt>Hạn SD (tháng)</dt><dd>{detailItem.qtyEffMonth}</dd>
               <dt>Xuất xứ / Quy cách</dt><dd>{detailItem.partOrigin || '—'} / {detailItem.partStyle || '—'}</dd>
-              <dt>BOM / Virtual</dt><dd>{detailItem.flagBOM} / {detailItem.flagVirtual}</dd>
-              <dt>Lot / Serial</dt><dd>{detailItem.flagInputLot} / {detailItem.flagInputSerial}</dd>
-              <dt>FlagActive</dt><dd>{detailItem.flagActive}</dd>
-              <dt>LogLU</dt><dd>{detailItem.logLUDTime || '—'} · {detailItem.logLUBy || '—'}</dd>
+              <dt>BOM / Ảo</dt><dd>{detailItem.flagBOM} / {detailItem.flagVirtual}</dd>
+              <dt>Theo Lô / Serial</dt><dd>{detailItem.flagInputLot} / {detailItem.flagInputSerial}</dd>
+              <dt>Trạng thái</dt><dd>{detailItem.flagActive === '1' ? 'Hoạt động' : 'Ngừng'}</dd>
+              <dt>Cập nhật</dt><dd>{detailItem.logLUDTime || '—'} · {detailItem.logLUBy || '—'}</dd>
             </dl>
           </div>
-        </Modal>
+        </DetailDrawer>
       )}
     </>
   )
@@ -197,7 +209,7 @@ function MstPartFormModal({ initial, lookups, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={isNew ? 'Thêm sản phẩm Mst_Part' : `Sửa Mst_Part: ${f.partCode}`} onClose={onClose} wide>
+    <Modal title={isNew ? 'Thêm sản phẩm mới' : `Sửa sản phẩm: ${f.partCode}`} onClose={onClose} wide>
       {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="grid-3">
         <Field label="Mã SP (PartCode) *"><input value={f.partCode} disabled={!isNew} onChange={(e) => setF({ ...f, partCode: e.target.value })} /></Field>
@@ -267,6 +279,7 @@ export function MstOrgMasterPage() {
   const [flash, setFlash] = useState(null)
 
   const [dealerModal, setDealerModal] = useState(null)
+  const [orgDrawer, setOrgDrawer] = useState(null)
   const [newAgent, setNewAgent] = useState({ agentCode: '', agentName: '', provinceCode: 'HN', districtCode: 'CG', agentAddress: '' })
   const [newInv, setNewInv] = useState({ invCode: '', invName: '', invLevelType: 'FACTORY', invType: 'FG', invAddress: '' })
   const [newDist, setNewDist] = useState({ districtCode: '', districtName: '', remark: '' })
@@ -344,10 +357,10 @@ export function MstOrgMasterPage() {
     <>
       <h1>Danh mục Đơn vị · Đại lý · Kho hàng · Địa bàn</h1>
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'dealers' ? 'active' : ''}`} onClick={() => setTab('dealers')}>Đơn vị nội bộ (Mst_Dealer)</button>
-        <button type="button" className={`tab-btn ${tab === 'agents' ? 'active' : ''}`} onClick={() => setTab('agents')}>Đại lý (Mst_Agent)</button>
-        <button type="button" className={`tab-btn ${tab === 'invs' ? 'active' : ''}`} onClick={() => setTab('invs')}>Kho hàng (Mst_Inventory)</button>
-        <button type="button" className={`tab-btn ${tab === 'geo' ? 'active' : ''}`} onClick={() => setTab('geo')}>Tỉnh / Quận huyện (LoadDistrict)</button>
+        <button type="button" className={`tab-btn ${tab === 'dealers' ? 'active' : ''}`} onClick={() => setTab('dealers')}>Đơn vị nội bộ</button>
+        <button type="button" className={`tab-btn ${tab === 'agents' ? 'active' : ''}`} onClick={() => setTab('agents')}>Đại lý phân phối</button>
+        <button type="button" className={`tab-btn ${tab === 'invs' ? 'active' : ''}`} onClick={() => setTab('invs')}>Kho hàng</button>
+        <button type="button" className={`tab-btn ${tab === 'geo' ? 'active' : ''}`} onClick={() => setTab('geo')}>Tỉnh / Quận huyện</button>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
@@ -355,7 +368,7 @@ export function MstOrgMasterPage() {
       {tab === 'dealers' && (
         <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <b>Mst_Dealer ({dealersData.totalCount} đơn vị)</b>
+            <b>Đơn vị nội bộ ({dealersData.totalCount} đơn vị)</b>
             <button type="button" className="btn sm" onClick={() => setDealerModal({ __isNew: true })}>+ Thêm đơn vị</button>
           </div>
           <div className="table-scroll">
@@ -363,11 +376,11 @@ export function MstOrgMasterPage() {
               <thead><tr><th>DLCode</th><th>Tên đơn vị</th><th>Đơn vị cha</th><th>Kho</th><th>PMType</th><th>Cấp</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
               <tbody>
                 {(dealersData.items || []).map((d) => (
-                  <tr key={d.dlCode}>
+                  <tr key={d.dlCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'dealer', item: d })}>
                     <td className="mono"><b>{d.dlCode}</b></td><td>{d.dlName}</td><td className="mono">{d.dlCodeParent || '—'}</td>
                     <td className="mono">{d.invCode || '—'}</td><td>{d.pmType || '—'}</td><td>{d.dlLevel}</td>
                     <td><Badge text={d.flagActive === '1' ? 'Hoạt động' : 'Ngừng'} css={d.flagActive === '1' ? 'success' : 'secondary'} /></td>
-                    <td className="right">
+                    <td className="right" onClick={(e) => e.stopPropagation()}>
                       <button type="button" className="btn xs ghost" onClick={() => setDealerModal(d)} style={{ marginRight: 4 }}>Sửa</button>
                       <button type="button" className="btn xs danger" onClick={async () => { try { const r = await api.deleteMstDealer(d.dlCode); setFlash({ ok: true, text: r.data.msg }); loadAll() } catch (e) { setFlash({ ok: false, text: e.message }) } }}>Xóa</button>
                     </td>
@@ -382,7 +395,7 @@ export function MstOrgMasterPage() {
       {tab === 'agents' && (
         <>
           <div className="card">
-            <h3>Thêm Đại lý mới (Mst_Agent)</h3>
+            <h3>Thêm Đại lý mới</h3>
             <div className="grid-3">
               <Field label="Mã đại lý *"><input className="mono" value={newAgent.agentCode} onChange={(e) => setNewAgent({ ...newAgent, agentCode: e.target.value })} placeholder="VD: DL-DN03" /></Field>
               <Field label="Tên đại lý *"><input value={newAgent.agentName} onChange={(e) => setNewAgent({ ...newAgent, agentName: e.target.value })} /></Field>
@@ -395,7 +408,7 @@ export function MstOrgMasterPage() {
               <thead><tr><th>Mã ĐL</th><th>Tên đại lý</th><th>Tỉnh / Huyện</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
               <tbody>
                 {agents.map((a) => (
-                  <tr key={a.agentCode}>
+                  <tr key={a.agentCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'agent', item: a })}>
                     <td className="mono"><b>{a.agentCode}</b></td><td>{a.agentName}</td><td>{a.provinceCode} / {a.districtCode}</td>
                     <td>{a.agentAddress || '—'}</td><td><Badge text={a.flagActive === '1' ? 'Hoạt động' : 'Ngừng'} css="success" /></td>
                   </tr>
@@ -409,7 +422,7 @@ export function MstOrgMasterPage() {
       {tab === 'invs' && (
         <>
           <div className="card">
-            <h3>Thêm Kho hàng mới (Mst_Inventory)</h3>
+            <h3>Thêm Kho hàng mới</h3>
             <div className="grid-4">
               <Field label="Mã kho *"><input className="mono" value={newInv.invCode} onChange={(e) => setNewInv({ ...newInv, invCode: e.target.value })} placeholder="VD: KHO-MN" /></Field>
               <Field label="Tên kho *"><input value={newInv.invName} onChange={(e) => setNewInv({ ...newInv, invName: e.target.value })} /></Field>
@@ -427,7 +440,7 @@ export function MstOrgMasterPage() {
               <thead><tr><th>Mã kho</th><th>Tên kho</th><th>Cấp</th><th>Loại</th><th>Địa chỉ</th><th>Liên hệ</th></tr></thead>
               <tbody>
                 {invs.map((i) => (
-                  <tr key={i.invCode}>
+                  <tr key={i.invCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'inv', item: i })}>
                     <td className="mono"><b>{i.invCode}</b></td><td>{i.invName}</td><td>{i.invLevelType}</td><td>{i.invType}</td>
                     <td>{i.invAddress || '—'}</td><td>{i.invContactName || '—'} {i.invContactPhone || ''}</td>
                   </tr>
@@ -478,6 +491,47 @@ export function MstOrgMasterPage() {
           onSaved={(msg) => { setDealerModal(null); setFlash({ ok: true, text: msg }); loadAll() }}
         />
       )}
+
+      {orgDrawer && (
+        <DetailDrawer
+          title={orgDrawer.kind === 'dealer' ? `Đơn vị: ${orgDrawer.item.dlName}` : orgDrawer.kind === 'agent' ? `Đại lý: ${orgDrawer.item.agentName}` : `Kho hàng: ${orgDrawer.item.invName}`}
+          onClose={() => setOrgDrawer(null)}
+          footer={orgDrawer.kind === 'dealer' && (
+            <button type="button" className="btn sm" onClick={() => { const d = orgDrawer.item; setOrgDrawer(null); setDealerModal(d) }}>
+              Chỉnh sửa Đơn vị
+            </button>
+          )}
+        >
+          {orgDrawer.kind === 'dealer' && (
+            <dl className="dl">
+              <dt>Mã đơn vị</dt><dd className="mono">{orgDrawer.item.dlCode}</dd>
+              <dt>Tên đơn vị</dt><dd><b>{orgDrawer.item.dlName}</b></dd>
+              <dt>Đơn vị cha</dt><dd className="mono">{orgDrawer.item.dlCodeParent || '—'}</dd>
+              <dt>Kho mặc định</dt><dd className="mono">{orgDrawer.item.invCode || '—'}</dd>
+              <dt>Nhóm SP</dt><dd>{orgDrawer.item.pmType || '—'}</dd>
+              <dt>Cấp</dt><dd>{orgDrawer.item.dlLevel}</dd>
+              <dt>Ghi chú</dt><dd>{orgDrawer.item.remark || '—'}</dd>
+            </dl>
+          )}
+          {orgDrawer.kind === 'agent' && (
+            <dl className="dl">
+              <dt>Mã đại lý</dt><dd className="mono">{orgDrawer.item.agentCode}</dd>
+              <dt>Tên đại lý</dt><dd><b>{orgDrawer.item.agentName}</b></dd>
+              <dt>Tỉnh / Huyện</dt><dd>{orgDrawer.item.provinceCode} / {orgDrawer.item.districtCode}</dd>
+              <dt>Địa chỉ</dt><dd>{orgDrawer.item.agentAddress || '—'}</dd>
+            </dl>
+          )}
+          {orgDrawer.kind === 'inv' && (
+            <dl className="dl">
+              <dt>Mã kho</dt><dd className="mono">{orgDrawer.item.invCode}</dd>
+              <dt>Tên kho</dt><dd><b>{orgDrawer.item.invName}</b></dd>
+              <dt>Cấp / Loại</dt><dd>{orgDrawer.item.invLevelType} / {orgDrawer.item.invType}</dd>
+              <dt>Địa chỉ</dt><dd>{orgDrawer.item.invAddress || '—'}</dd>
+              <dt>Liên hệ</dt><dd>{orgDrawer.item.invContactName || '—'} {orgDrawer.item.invContactPhone || ''}</dd>
+            </dl>
+          )}
+        </DetailDrawer>
+      )}
     </>
   )
 }
@@ -507,7 +561,7 @@ function DealerFormModal({ initial, invs, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={isNew ? 'Thêm Đơn vị (Mst_Dealer)' : `Sửa Đơn vị: ${f.dlCode}`} onClose={onClose}>
+    <Modal title={isNew ? 'Thêm Đơn vị mới' : `Sửa Đơn vị: ${f.dlCode}`} onClose={onClose}>
       {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="grid-2">
         <Field label="Mã đơn vị (DLCode) *"><input value={f.dlCode} disabled={!isNew} onChange={(e) => setF({ ...f, dlCode: e.target.value })} /></Field>
@@ -597,10 +651,10 @@ export function SystemAdminPage() {
 
   return (
     <>
-      <h1>Phân quyền Hệ thống · Khuyến mãi Quét tem · Multi-Tenant</h1>
+      <h1>Phân quyền Hệ thống · Khuyến mãi Quét tem · Tổ chức</h1>
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'groups' ? 'active' : ''}`} onClick={() => setTab('groups')}>Nhóm người dùng &amp; Phân quyền (SysGroup)</button>
-        <button type="button" className={`tab-btn ${tab === 'notify' ? 'active' : ''}`} onClick={() => setTab('notify')}>Thông báo khuyến mãi (Mst_NotifyForSearch)</button>
+        <button type="button" className={`tab-btn ${tab === 'groups' ? 'active' : ''}`} onClick={() => setTab('groups')}>Nhóm người dùng &amp; Phân quyền</button>
+        <button type="button" className={`tab-btn ${tab === 'notify' ? 'active' : ''}`} onClick={() => setTab('notify')}>Thông báo khuyến mãi quét tem</button>
         <button type="button" className={`tab-btn ${tab === 'orgs' ? 'active' : ''}`} onClick={() => setTab('orgs')}>Tổ chức / Tenant ({orgsData.items?.length || 0})</button>
       </div>
 
@@ -609,7 +663,7 @@ export function SystemAdminPage() {
       {tab === 'groups' && (
         <>
           <div className="card">
-            <h3>Tạo nhóm người dùng mới (SysGroup)</h3>
+            <h3>Tạo nhóm người dùng mới</h3>
             <div className="grid-3">
               <Field label="Mã nhóm *"><input className="mono" value={newGroup.code} onChange={(e) => setNewGroup({ ...newGroup, code: e.target.value })} placeholder="VD: KHO_HY" /></Field>
               <Field label="Mã đơn vị (DLCode) *"><input className="mono" value={newGroup.dlCode} onChange={(e) => setNewGroup({ ...newGroup, dlCode: e.target.value })} /></Field>

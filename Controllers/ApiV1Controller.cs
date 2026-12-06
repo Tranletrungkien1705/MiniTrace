@@ -61,11 +61,31 @@ public class ApiV1Controller(
         return Ok(new { id });
     }
 
+    [HttpPut("products/{id:int}")]
+    public async Task<IActionResult> UpdateProduct(int id, [FromBody] ProductReq r)
+    {
+        if (string.IsNullOrWhiteSpace(r.Name)) return BadRequest(new { error = "Cần tên sản phẩm." });
+        var (ok, msg) = await svc.UpdateProductAsync(id, new Product { Name = r.Name.Trim(), Code = r.Code ?? "", Origin = r.Origin, Manufacturer = r.Manufacturer });
+        if (!ok) return NotFound(new { error = msg });
+        await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
+        return Ok(new { ok, msg });
+    }
+
+    [HttpDelete("products/{id:int}")]
+    public async Task<IActionResult> DeleteProduct(int id)
+    {
+        var (ok, msg) = await svc.DeleteProductAsync(id);
+        if (!ok) return BadRequest(new { ok, error = msg });
+        await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
+        return Ok(new { ok, msg });
+    }
+
     [HttpGet("units")]
     public async Task<IActionResult> Units([FromQuery] string? q)
         => Ok((await svc.UnitsAsync(q)).Select(u => new
         {
             u.Id, u.Code, u.ProductId, productCode = u.Product?.Code, product = u.Product?.Name, u.LotNo, u.CreatedAt,
+            u.FlagRecall, u.RecallReason, u.RecalledAt, u.RecalledBy,
             events = u.Events.Count,
             lastStageIndex = u.LastStage == null ? (int?)null : (int)u.LastStage.Value,
             lastStage = u.LastStage == null ? null : Ui.Stage(u.LastStage.Value).text
@@ -152,22 +172,84 @@ public class ApiV1Controller(
         return Ok(new { ok = true, msg = $"Đã ghi {messages.Count} sự kiện.", unit = u == null ? null : ToUnitDto(u) });
     }
 
-    // Tra cứu công khai xuyên tenant theo mã đơn vị.
-    [HttpGet("trace/{code}")]
+    [HttpPost("units/{id:int}/recall")]
+    public async Task<IActionResult> ToggleUnitRecall(int id, [FromBody] RecallReq r)
+    {
+        var recall = r.FlagRecall == "1" || string.Equals(r.FlagRecall, "true", StringComparison.OrdinalIgnoreCase);
+        var (ok, msg, u) = await svc.SetUnitRecallAsync(id, recall, r.RecallReason, r.Actor ?? "admin");
+        if (!ok || u == null) return NotFound(new { ok, error = msg });
+        await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
+        return Ok(new { ok, msg, unit = ToUnitDto(u) });
+    }
+
+    [HttpPost("serial-balance/{id:int}/recall")]
+    public async Task<IActionResult> ToggleSerialRecall(int id, [FromBody] RecallReq r)
+    {
+        var recall = r.FlagRecall == "1" || string.Equals(r.FlagRecall, "true", StringComparison.OrdinalIgnoreCase);
+        var (ok, msg, s) = await svc.SetSerialRecallAsync(id, recall, r.RecallReason, r.Actor ?? "admin");
+        if (!ok || s == null) return NotFound(new { ok, error = msg });
+        return Ok(new { ok, msg, serial = ToSerialDto(s) });
+    }
+
+    [HttpGet("trace/samples")]
+    public async Task<IActionResult> TraceSamples()
+        => Ok(await svc.GetPublicSamplesAsync());
+
+    [HttpGet("trace")]
+    public Task<IActionResult> TraceQuery([FromQuery] string code) => Trace(code);
+
+    // Tra cứu công khai xuyên tenant theo mã đơn vị, serial, hộp hoặc thùng.
+    [HttpGet("trace/{*code}")]
     public async Task<IActionResult> Trace(string code)
     {
-        var u = await svc.PublicLookupAsync(code);
+        var decoded = Uri.UnescapeDataString(code ?? "");
+        var u = await svc.PublicUnifiedLookupAsync(decoded);
         if (u == null) return NotFound(new { error = "Không tìm thấy mã truy xuất." });
         return Ok(new
         {
-            u.Code, product = u.Product?.Name, gtin = u.Product?.Code, origin = u.Product?.Origin, manufacturer = u.Product?.Manufacturer, u.LotNo,
-            journey = u.Events.OrderBy(e => e.OccurredAt).Select(e => new { stage = Ui.Stage(e.Type).text, e.Location, e.Actor, e.OccurredAt, e.Note })
+            sourceType = u.SourceType,
+            unitId = u.UnitId,
+            serialId = u.SerialId,
+            code = u.Code,
+            product = u.ProductName,
+            gtin = u.GtinCode,
+            partCode = u.PartCode,
+            origin = u.Origin,
+            manufacturer = u.Manufacturer,
+            lotNo = u.LotNo,
+            serialNo = u.SerialNo,
+            boxNo = u.BoxNo,
+            canNo = u.CanNo,
+            invCode = u.InvCode,
+            invName = u.InvName,
+            agentCode = u.AgentCode,
+            agentName = u.AgentName,
+            warrantyDateStart = u.WarrantyDateStart,
+            productionDate = u.ProductionDate,
+            packageDate = u.PackageDate,
+            partStyle = u.PartStyle,
+            mnfStandard = u.MnfStandard,
+            partComponents = u.PartComponents,
+            instructionForUse = u.InstructionForUse,
+            partStorage = u.PartStorage,
+            warrantyType = u.WarrantyType,
+            partIntroduction = u.PartIntroduction,
+            imageUrl = u.ImageUrl,
+            flagRecall = u.FlagRecall,
+            recallReason = u.RecallReason,
+            recalledAt = u.RecalledAt,
+            recalledBy = u.RecalledBy,
+            lastStageIndex = u.LastStageIndex,
+            lastStage = u.LastStageText,
+            journey = u.Events.Select(e => new { stageIndex = e.Stage, stage = e.StageText, css = e.Css, location = e.Location, actor = e.Actor, occurredAt = e.OccurredAt, note = e.Note }),
+            promotions = u.Promotions
         });
     }
 
     private static object ToUnitDto(TraceUnit u) => new
     {
-        u.Id, u.Code, product = u.Product?.Name, u.LotNo, u.CreatedAt,
+        u.Id, u.Code, product = u.Product?.Name, productCode = u.Product?.Code, origin = u.Product?.Origin, manufacturer = u.Product?.Manufacturer, u.LotNo, u.CreatedAt,
+        u.FlagRecall, u.RecallReason, u.RecalledAt, u.RecalledBy,
         lastStage = u.LastStage == null ? (int?)null : (int)u.LastStage.Value,
         events = u.Events.OrderBy(e => e.OccurredAt).Select(e => new { stage = (int)e.Type, stageText = Ui.Stage(e.Type).text, css = Ui.Stage(e.Type).css, e.Location, e.Actor, e.OccurredAt, e.Note })
     };
@@ -1159,7 +1241,8 @@ public class ApiV1Controller(
         s.LUDTime, s.LUBy, s.CreateDTimeSv, s.CreateBySv,
         s.InvDTime, s.InvBy, s.BoxDTime, s.BoxBy, s.CanDTime, s.CanBy, s.OutDTime, s.OutBy,
         s.RefNo_Type, s.RefNo_PK, s.LogLUDTime, s.LogLUBy, s.CreateBy, s.UpdateBy,
-        s.OriginalInvCode, s.CreateDTime, s.UpdateDTime
+        s.OriginalInvCode, s.CreateDTime, s.UpdateDTime,
+        s.FlagRecall, s.RecallReason, s.RecalledAt, s.RecalledBy
     };
 
     // =========================================================================
@@ -1615,3 +1698,4 @@ public class CreateInvOutFGNoSerialReq
 }
 public class PartialUpdateInvOutFGReq { public string? Remark { get; set; } public string? InvCode { get; set; } public string? Actor { get; set; } public List<PartialInvOutFGDtlReq>? Details { get; set; } }
 public class InvInFGImportPreviewReq { public string? RawCsv { get; set; } }
+public class RecallReq { public string? FlagRecall { get; set; } public string? RecallReason { get; set; } public string? Actor { get; set; } }

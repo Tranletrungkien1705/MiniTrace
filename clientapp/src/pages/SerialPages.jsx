@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
-import { Badge, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, Field, Flash, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 
 export function SerialBalancePage() {
+  const nav = useNavigate()
   const [rows, setRows] = useState([])
   const [parts, setParts] = useState([])
   const [agents, setAgents] = useState([])
@@ -10,7 +12,9 @@ export function SerialBalancePage() {
   const [filters, setFilters] = useState({ partCode: '', serialNo: '', boxNo: '', canNo: '', agentCode: '', invCode: '' })
   const [picker, setPicker] = useState(null) // 'part' | 'agent' | 'inv'
   const [detail, setDetail] = useState(null)
-  const [err, setErr] = useState('')
+  const [recallReason, setRecallReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [flash, setFlash] = useState(null)
 
   const load = async (f = filters) => {
     try {
@@ -20,24 +24,57 @@ export function SerialBalancePage() {
         api.mstAgents(),
         api.mstInventories()
       ])
-      setRows(sRes.data || [])
+      const list = sRes.data || []
+      setRows(list)
       setParts(pRes.data?.items || [])
       setAgents(aRes.data || [])
       setInvs(iRes.data || [])
-      setErr('')
+      if (detail) {
+        const fresh = list.find((x) => x.id === detail.id)
+        if (fresh) setDetail(fresh)
+      }
+      setErrSafe('')
     } catch (e) {
-      setErr(e.message)
+      setFlash({ ok: false, text: e.message })
     }
   }
 
+  const setErrSafe = (msg) => {
+    if (msg) setFlash({ ok: false, text: msg })
+  }
+
   useEffect(() => { load(filters) }, [])
+
+  const openDetail = (s) => {
+    setDetail(s)
+    setRecallReason(s.recallReason || '')
+  }
+
+  const toggleRecall = async (recall) => {
+    if (!detail) return
+    setBusy(true)
+    try {
+      const r = await api.toggleSerialRecall(detail.id, {
+        flagRecall: recall ? '1' : '0',
+        recallReason: recall ? (recallReason || 'Tem/Sản phẩm thuộc diện kiểm tra & thu hồi.') : '',
+        actor: 'admin'
+      })
+      setFlash({ ok: true, text: r.data.msg })
+      setDetail(r.data.serial)
+      await load(filters)
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const pg = usePagination(rows, 15)
 
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Tồn kho chi tiết Serial (Inv_InventoryBalanceSerial)</h1>
+        <h1 style={{ margin: 0 }}>Tồn kho chi tiết Serial &amp; Đóng gói</h1>
         <div className="sp" />
         <button type="button" className="btn ghost sm" onClick={() => { const empty = { partCode: '', serialNo: '', boxNo: '', canNo: '', agentCode: '', invCode: '' }; setFilters(empty); load(empty) }}>
           Xóa lọc
@@ -45,11 +82,11 @@ export function SerialBalancePage() {
         <button type="button" className="btn sm" onClick={() => load(filters)}>Tìm kiếm</button>
       </div>
 
-      {err && <Flash msg={{ ok: false, text: err }} />}
+      <Flash msg={flash} onClose={() => setFlash(null)} />
 
       <div className="card">
         <div className="grid-3">
-          <Field label="Mã sản phẩm (PartCode)">
+          <Field label="Mã sản phẩm">
             <PickerInput
               value={filters.partCode}
               onChange={(v) => setFilters({ ...filters, partCode: v })}
@@ -60,13 +97,13 @@ export function SerialBalancePage() {
           <Field label="Số Serial">
             <input value={filters.serialNo} onChange={(e) => setFilters({ ...filters, serialNo: e.target.value })} placeholder="VD: VGC2026..." />
           </Field>
-          <Field label="Mã hộp (BoxNo)">
+          <Field label="Mã hộp">
             <input value={filters.boxNo} onChange={(e) => setFilters({ ...filters, boxNo: e.target.value })} placeholder="VD: B0001" />
           </Field>
-          <Field label="Mã thùng (CanNo)">
+          <Field label="Mã thùng">
             <input value={filters.canNo} onChange={(e) => setFilters({ ...filters, canNo: e.target.value })} placeholder="VD: THU-2026" />
           </Field>
-          <Field label="Đại lý (AgentCode)">
+          <Field label="Đại lý">
             <PickerInput
               value={filters.agentCode}
               onChange={(v) => setFilters({ ...filters, agentCode: v })}
@@ -74,7 +111,7 @@ export function SerialBalancePage() {
               placeholder="VD: DL-HN01"
             />
           </Field>
-          <Field label="Kho hàng (InvCode)">
+          <Field label="Kho hàng">
             <PickerInput
               value={filters.invCode}
               onChange={(v) => setFilters({ ...filters, invCode: v })}
@@ -103,7 +140,7 @@ export function SerialBalancePage() {
             </thead>
             <tbody>
               {pg.pagedRows.map((s) => (
-                <tr key={s.id} style={{ cursor: 'pointer' }} onClick={() => setDetail(s)}>
+                <tr key={s.id} className="clickable" onClick={() => openDetail(s)}>
                   <td className="mono">{s.invCode}</td>
                   <td className="mono"><b>{s.partCode}</b></td>
                   <td className="mono" style={{ maxWidth: 230, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={s.serialNo_Actual}>
@@ -116,16 +153,17 @@ export function SerialBalancePage() {
                   <td>{s.agentCode || '—'}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      {s.flagRecall === '1' && <Badge text="Thu hồi" css="danger" />}
                       {s.flagSales === '1' ? <Badge text="Đã xuất bán" css="success" /> : <Badge text="Trong kho" css="info" />}
-                      {s.flagBox === '1' && <Badge text="Box" css="primary" />}
-                      {s.flagCan === '1' && <Badge text="Can" css="dark" />}
+                      {s.flagBox === '1' && <Badge text="Hộp" css="primary" />}
+                      {s.flagCan === '1' && <Badge text="Thùng" css="dark" />}
                     </div>
                   </td>
                   <td className="mono" style={{ fontSize: 12 }}>
                     {s.iF_InvInFGNo || '—'} / {s.iF_InvOutFGNo || '—'}
                   </td>
                   <td className="right">
-                    <button type="button" className="btn xs ghost" onClick={(e) => { e.stopPropagation(); setDetail(s) }}>45 cột</button>
+                    <button type="button" className="btn xs ghost" onClick={(e) => { e.stopPropagation(); openDetail(s) }}>Chi tiết</button>
                   </td>
                 </tr>
               ))}
@@ -139,41 +177,109 @@ export function SerialBalancePage() {
       </div>
 
       {detail && (
-        <Modal title={`Chi tiết Serial #${detail.id} (đủ 45+ cột)`} onClose={() => setDetail(null)} wide>
+        <DetailDrawer
+          title={`Chi tiết Tem Serial #${detail.id}`}
+          subtitle={`${detail.partCode} · Kho ${detail.invCode}`}
+          badge={detail.flagRecall === '1' ? <Badge text="Thu hồi" css="danger" /> : (detail.flagSales === '1' ? <Badge text="Đã xuất bán" css="success" /> : <Badge text="Trong kho" css="info" />)}
+          onClose={() => setDetail(null)}
+          wide
+          footer={
+            <>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn ghost sm" onClick={() => { const code = detail.serialNo_Actual; setDetail(null); nav(`/trace?code=${encodeURIComponent(code)}`) }}>
+                  Tra cứu nội bộ
+                </button>
+                <button type="button" className="btn ghost sm" onClick={() => { setDetail(null); nav('/pin-verify') }}>
+                  Kiểm tra PIN &amp; BH
+                </button>
+                {detail.flagSales !== '1' && (
+                  <button type="button" className="btn ghost sm" onClick={() => { setDetail(null); nav('/inv-out') }}>
+                    Xuất kho Serial →
+                  </button>
+                )}
+              </div>
+              <a href={`/Trace?code=${encodeURIComponent(detail.serialNo_Actual)}`} target="_blank" rel="noreferrer" className="btn sm">
+                Mở Cổng Công khai /Trace ↗
+              </a>
+            </>
+          }
+        >
+          {detail.flagRecall === '1' && (
+            <div className="recall-alert">
+              <div className="recall-alert-title">CẢNH BÁO THU HỒI TEM SERIAL</div>
+              <div>{detail.recallReason}</div>
+              {detail.recalledAt && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Cập nhật: {detail.recalledAt} · {detail.recalledBy || 'admin'}</div>}
+            </div>
+          )}
+
+          <div className="section-t" style={{ marginTop: 0 }}>1. Định danh Tem &amp; Sản phẩm</div>
           <div className="grid-2">
             <dl className="dl">
-              <dt>InvCode</dt><dd className="mono">{detail.invCode}</dd>
-              <dt>OriginalInvCode</dt><dd className="mono">{detail.originalInvCode || '—'}</dd>
-              <dt>DLCode</dt><dd className="mono">{detail.dlCode}</dd>
-              <dt>PartCode</dt><dd className="mono">{detail.partCode}</dd>
-              <dt>PMType</dt><dd>{detail.pmType}</dd>
-              <dt>SerialNo_Actual</dt><dd className="mono">{detail.serialNo_Actual}</dd>
-              <dt>SecretNo</dt><dd className="mono">{detail.secretNo || '—'}</dd>
-              <dt>BoxNo</dt><dd className="mono">{detail.boxNo || '—'}</dd>
-              <dt>CanNo</dt><dd className="mono">{detail.canNo || '—'}</dd>
-              <dt>AgentCode</dt><dd className="mono">{detail.agentCode || '—'}</dd>
-              <dt>PartLotNo</dt><dd>{detail.partLotNo || '—'}</dd>
+              <dt>Serial thực tế</dt><dd className="mono">{detail.serialNo_Actual}</dd>
+              <dt>Serial chuẩn</dt><dd className="mono">{detail.serialNo}</dd>
+              <dt>Mã bí mật PIN</dt><dd className="mono">{detail.secretNo || '—'}</dd>
+              <dt>Mã sản phẩm</dt><dd className="mono"><b>{detail.partCode}</b></dd>
+              <dt>Nhóm vật liệu</dt><dd>{detail.pmType}</dd>
+              <dt>Số lô SX</dt><dd className="mono">{detail.partLotNo || '—'}</dd>
+              <dt>Ngày SX / Đóng gói</dt><dd>{detail.productionDate || '—'} / {detail.packageDate || '—'}</dd>
+              <dt>Ngày kích hoạt BH</dt><dd>{detail.warrantyDateStart || 'Chưa kích hoạt'}</dd>
             </dl>
             <dl className="dl">
-              <dt>FlagMap / UI / NG</dt><dd>{detail.flagMap} / {detail.flagUI} / {detail.flagNG}</dd>
-              <dt>FlagBox / Can / Sales</dt><dd>{detail.flagBox} / {detail.flagCan} / {detail.flagSales}</dd>
-              <dt>FormInType / InNo</dt><dd>{detail.formInType || '—'} / {detail.iF_InvInFGNo || '—'}</dd>
-              <dt>FormOutType / OutNo</dt><dd>{detail.formOutType || '—'} / {detail.iF_InvOutFGNo || '—'}</dd>
-              <dt>UserBox / Can / KCS</dt><dd>{detail.userBox || '—'} / {detail.userCan || '—'} / {detail.userKCS || '—'}</dd>
-              <dt>ProductionDate</dt><dd>{detail.productionDate || '—'}</dd>
-              <dt>PackageDate</dt><dd>{detail.packageDate || '—'}</dd>
-              <dt>InvDTime / BoxDTime</dt><dd>{detail.invDTime || '—'} / {detail.boxDTime || '—'}</dd>
-              <dt>CanDTime / OutDTime</dt><dd>{detail.canDTime || '—'} / {detail.outDTime || '—'}</dd>
-              <dt>RefNo</dt><dd>{detail.refNo_Type || '—'} {detail.refNo_PK || ''}</dd>
-              <dt>LogLUDTime / By</dt><dd>{detail.logLUDTime || '—'} · {detail.logLUBy || '—'}</dd>
+              <dt>Kho hiện tại</dt><dd className="mono">{detail.invCode}</dd>
+              <dt>Kho gốc ban đầu</dt><dd className="mono">{detail.originalInvCode || '—'}</dd>
+              <dt>Đơn vị (DLCode)</dt><dd className="mono">{detail.dlCode}</dd>
+              <dt>Mã hộp (BoxNo)</dt><dd className="mono">{detail.boxNo || '—'}</dd>
+              <dt>Mã thùng (CanNo)</dt><dd className="mono">{detail.canNo || '—'}</dd>
+              <dt>Đại lý nhận</dt><dd className="mono">{detail.agentCode || '—'}</dd>
+              <dt>Khóa / Lỗi NG</dt><dd>{detail.blockStatus} / {detail.flagNG}</dd>
+              <dt>Map / UI</dt><dd>{detail.flagMap} / {detail.flagUI}</dd>
             </dl>
           </div>
-        </Modal>
+
+          <div className="section-t">2. Chứng từ &amp; Quy trình Kho</div>
+          <div className="grid-2">
+            <dl className="dl">
+              <dt>Phiếu nhập TP</dt><dd className="mono">{detail.formInType || '—'} · {detail.iF_InvInFGNo || '—'}</dd>
+              <dt>Phiếu xuất TP</dt><dd className="mono">{detail.formOutType || '—'} · {detail.iF_InvOutFGNo || '—'}</dd>
+              <dt>Cờ Hộp / Thùng / Bán</dt><dd>{detail.flagBox} / {detail.flagCan} / {detail.flagSales}</dd>
+              <dt>Tham chiếu</dt><dd className="mono">{detail.refNo_Type || '—'} {detail.refNo_PK || ''}</dd>
+            </dl>
+            <dl className="dl">
+              <dt>KCS / Kiểm tra</dt><dd>{detail.userKCS || '—'} / {detail.userCheckPart || '—'}</dd>
+              <dt>Thao tác Hộp / Thùng</dt><dd>{detail.userBox || '—'} / {detail.userCan || '—'}</dd>
+              <dt>Nhập / Đóng hộp</dt><dd className="mono" style={{ fontSize: 12 }}>{detail.invDTime || '—'} / {detail.boxDTime || '—'}</dd>
+              <dt>Đóng thùng / Xuất</dt><dd className="mono" style={{ fontSize: 12 }}>{detail.canDTime || '—'} / {detail.outDTime || '—'}</dd>
+            </dl>
+          </div>
+
+          <div className="section-t">3. Nhật ký Hệ thống</div>
+          <dl className="dl">
+            <dt>Người tạo / Nhập</dt><dd>{detail.createBy || '—'} · {detail.createBySv || '—'} ({detail.createDTimeSv || '—'})</dd>
+            <dt>Người đóng / Xuất</dt><dd>{detail.invBy || '—'} · {detail.boxBy || '—'} · {detail.canBy || '—'} · {detail.outBy || '—'}</dd>
+            <dt>Cập nhật cuối</dt><dd>{detail.logLUDTime || detail.luDTime || '—'} · {detail.logLUBy || detail.luBy || detail.updateBy || '—'}</dd>
+          </dl>
+
+          <div className="card" style={{ background: '#fffafa', borderColor: '#fecaca', marginBottom: 0 }}>
+            <h3 style={{ margin: '0 0 8px', color: '#991b1b' }}>Quản lý Thu hồi &amp; Cách ly kho</h3>
+            <Field label="Lý do thu hồi / khóa xuất kho">
+              <input value={recallReason} onChange={(e) => setRecallReason(e.target.value)} placeholder="VD: Lỗi KCS cần thu hồi & khóa xuất kho…" />
+            </Field>
+            <div style={{ marginTop: 10, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              {detail.flagRecall === '1' ? (
+                <button type="button" className="btn ghost sm" disabled={busy} onClick={() => toggleRecall(false)}>Gỡ thu hồi &amp; Mở khóa</button>
+              ) : (
+                <button type="button" className="btn danger sm" disabled={busy} onClick={() => toggleRecall(true)} data-testid="btn-recall-serial">
+                  Thu hồi &amp; Khóa xuất kho
+                </button>
+              )}
+            </div>
+          </div>
+        </DetailDrawer>
       )}
 
       {picker === 'part' && (
         <PickerModal
-          title="Chọn Sản phẩm (Mst_Part)"
+          title="Chọn Sản phẩm"
           items={parts}
           rowKey={(p) => p.partCode}
           columns={[
@@ -188,7 +294,7 @@ export function SerialBalancePage() {
       )}
       {picker === 'agent' && (
         <PickerModal
-          title="Chọn Đại lý (Mst_Agent)"
+          title="Chọn Đại lý"
           items={agents}
           rowKey={(a) => a.agentCode}
           columns={[
@@ -202,7 +308,7 @@ export function SerialBalancePage() {
       )}
       {picker === 'inv' && (
         <PickerModal
-          title="Chọn Kho hàng (Mst_Inventory)"
+          title="Chọn Kho hàng"
           items={invs}
           rowKey={(i) => i.invCode}
           columns={[
@@ -222,69 +328,70 @@ const SCAN_MODES = [
   {
     id: 'part-box-can',
     label: 'SP + Serial + Hộp + Thùng',
-    source: 'SerialNoPartBoxCan.cshtml',
-    desc: 'Thứ tự quét Sen vòi rời: Mã SP -> Serial -> Mã Hộp -> ... -> Mã Thùng (THU|VGC...).',
+    code: 'Quy trình 1',
+    desc: 'Thứ tự quét Sen vòi rời: Mã SP -> Serial -> Mã Hộp -> Mã Thùng (THU|VGC...).',
     needs: ['userBox']
   },
   {
     id: 'serial-box-part',
     label: 'Serial + Hộp + SP',
-    source: 'SerialNoBoxPartCode.cshtml',
+    code: 'Quy trình 2',
     desc: 'Thứ tự quét: Mã SP -> Serial -> Mã Hộp (không cần Thùng).',
     needs: ['userBox']
   },
   {
     id: 'serial-can-part',
     label: 'Serial + Thùng + SP',
-    source: 'SerialNoCanNoPartCode.cshtml',
-    desc: 'Thứ tự quét Sứ: Mã SP -> Serial -> ... -> Mã Thùng (THU|VGC...).',
+    code: 'Quy trình 3',
+    desc: 'Thứ tự quét Sứ: Mã SP -> Serial -> Mã Thùng (THU|VGC...).',
     needs: ['userCan', 'userKCS']
   },
   {
     id: 'box-can',
     label: 'Hộp → Thùng',
-    source: 'BoxNoCanNo.cshtml',
-    desc: 'Đóng hộp đã ghép thành thùng: Mã Hộp -> ... -> Mã Thùng (THU|VGC...).',
+    code: 'Quy trình 4',
+    desc: 'Đóng hộp đã ghép thành thùng: Mã Hộp -> Mã Thùng (THU|VGC...).',
     needs: ['userCan', 'userKCS']
   },
   {
     id: 'serial-can',
     label: 'Serial → Thùng (bộ)',
-    source: 'SerialNoCanNo.cshtml',
-    desc: 'Ghép serial đã map SP vào thùng: Serial -> ... -> Mã Thùng.',
+    code: 'Quy trình 5',
+    desc: 'Ghép serial đã gắn SP vào thùng: Serial -> Mã Thùng.',
     needs: ['userCan', 'userKCS']
   },
   {
     id: 'serial-part',
     label: 'Serial → SP (bộ)',
-    source: 'SerialNoPartCode.cshtml',
-    desc: 'Gán serial thô với mã sản phẩm: Mã SP -> Serial (-> ...).',
+    code: 'Quy trình 6',
+    desc: 'Gán serial thô với mã sản phẩm: Mã SP -> Serial.',
     needs: []
   },
   {
     id: 'out-inv',
     label: 'Xuất kho Sứ → ĐL',
-    source: 'CanNoAgentCode.cshtml',
-    desc: 'Xuất kho Sứ theo Thùng: Mã Thùng -> ... -> Mã Đại lý (VD: DL-HN01).',
+    code: 'Quy trình 7',
+    desc: 'Xuất kho Sứ theo Thùng: Mã Thùng -> Mã Đại lý (VD: DL-HN01).',
     needs: []
   },
   {
     id: 'out-inv-sv',
     label: 'Xuất kho Sen vòi → ĐL',
-    source: 'CanNoAgentCodeSV.cshtml',
-    desc: 'Xuất kho Sen vòi theo Thùng/Hộp: Mã Thùng hoặc Hộp -> ... -> Mã Đại lý.',
+    code: 'Quy trình 8',
+    desc: 'Xuất kho Sen vòi theo Thùng/Hộp: Mã Thùng hoặc Hộp -> Mã Đại lý.',
     needs: []
   },
   {
     id: 'out-inv-dc',
     label: 'Điều chuyển → HUNGYEN',
-    source: 'CanNoAgentCodeDC.cshtml',
-    desc: 'Xuất điều chuyển 2 pha OutInvMove + InInvMove về HUNGYEN: Mã Thùng -> HUNGYEN.',
+    code: 'Quy trình 9',
+    desc: 'Xuất điều chuyển kho về trung tâm HUNGYEN: Mã Thùng -> HUNGYEN.',
     needs: []
   }
 ]
 
 export function SerialScanWorkspacePage() {
+  const nav = useNavigate()
   const [mode, setMode] = useState('part-box-can')
   const [rawText, setRawText] = useState('')
   const [userBox, setUserBox] = useState('kcs01')
@@ -292,6 +399,7 @@ export function SerialScanWorkspacePage() {
   const [userKCS, setUserKCS] = useState('kcs01')
   const [rows, setRows] = useState([])
   const [summary, setSummary] = useState(null)
+  const [detailRow, setDetailRow] = useState(null)
   const [flash, setFlash] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -384,7 +492,6 @@ export function SerialScanWorkspacePage() {
       else if (mode === 'serial-can') r = await api.saveSerialCan({ userCan, userKCS, actor: 'admin', rows: validRows })
       else if (mode === 'serial-part') r = await api.saveSerialPart({ actor: 'admin', rows: validRows })
       else {
-        // out-inv, out-inv-sv, out-inv-dc flatten details
         const details = validRows.flatMap((row) =>
           row.lstInvInvBalSerialOutInvDtls && row.lstInvInvBalSerialOutInvDtls.length > 0
             ? row.lstInvInvBalSerialOutInvDtls
@@ -404,7 +511,7 @@ export function SerialScanWorkspacePage() {
 
   return (
     <>
-      <h1>Bàn quét ghép Serial · Hộp · Thùng · Xuất kho (9 quy trình InBrand)</h1>
+      <h1>Bàn quét ghép Serial · Hộp · Thùng · Xuất kho</h1>
 
       <div className="tabs">
         {SCAN_MODES.map((m) => (
@@ -424,7 +531,7 @@ export function SerialScanWorkspacePage() {
       <div className="card">
         <div className="card-header-row">
           <div>
-            <b>{curMode.label}</b> <span className="pill mono">{curMode.source}</span>
+            <b>{curMode.label}</b> <span className="pill">{curMode.code}</span>
             <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>{curMode.desc}</div>
           </div>
           <button type="button" className="btn ghost sm" onClick={fillSample}>Điền mẫu từ kho thật</button>
@@ -432,17 +539,17 @@ export function SerialScanWorkspacePage() {
 
         <div className="grid-3" style={{ marginBottom: 10 }}>
           {curMode.needs.includes('userBox') && (
-            <Field label="Người đóng hộp (UserBox)">
+            <Field label="Người đóng hộp">
               <input value={userBox} onChange={(e) => setUserBox(e.target.value)} />
             </Field>
           )}
           {curMode.needs.includes('userCan') && (
-            <Field label="Người đóng thùng (UserCan)">
+            <Field label="Người đóng thùng">
               <input value={userCan} onChange={(e) => setUserCan(e.target.value)} />
             </Field>
           )}
           {curMode.needs.includes('userKCS') && (
-            <Field label="Nhân viên KCS (UserKCS)">
+            <Field label="Nhân viên KCS">
               <input value={userKCS} onChange={(e) => setUserKCS(e.target.value)} />
             </Field>
           )}
@@ -458,9 +565,9 @@ export function SerialScanWorkspacePage() {
           />
         </Field>
 
-        <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
+        <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn ghost" disabled={busy || !rawText.trim()} onClick={doParse}>
-            1. Kiểm tra &amp; Phân tích (Parse)
+            1. Kiểm tra &amp; Phân tích
           </button>
           <button
             type="button"
@@ -476,7 +583,7 @@ export function SerialScanWorkspacePage() {
       {summary && (
         <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between' }}>
-            <b>Kết quả kiểm tra dữ liệu quét</b>
+            <b>Kết quả kiểm tra dữ liệu quét (nhấn từng dòng để xem chi tiết)</b>
             <span className="pill">{summary.validCount} / {summary.count} dòng hợp lệ</span>
           </div>
           <div className="table-scroll">
@@ -490,12 +597,12 @@ export function SerialScanWorkspacePage() {
                   <th>Mã Thùng</th>
                   <th>Đại lý / Kho đích</th>
                   <th>Trạng thái</th>
-                  <th>Mã lỗi / Chi tiết</th>
+                  <th>Chi tiết / Lỗi</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={i}>
+                  <tr key={i} className="clickable" onClick={() => setDetailRow(r)}>
                     <td>{r.idx ?? i + 1}</td>
                     <td className="mono">{r.partCode || '—'}</td>
                     <td className="mono">{r.serialNo_Actual || '—'}</td>
@@ -515,6 +622,43 @@ export function SerialScanWorkspacePage() {
           </div>
         </div>
       )}
+
+      {detailRow && (
+        <DetailDrawer
+          title="Chi tiết Dòng Quét Ghép"
+          subtitle={`Quy trình: ${curMode.label}`}
+          badge={<Badge text={detailRow.inputStatus === '1' ? 'Hợp lệ' : 'Lỗi'} css={detailRow.inputStatus === '1' ? 'success' : 'danger'} />}
+          onClose={() => setDetailRow(null)}
+          footer={
+            <>
+              <button type="button" className="btn ghost sm" onClick={() => { setDetailRow(null); nav('/serial-balance') }}>
+                Mở Tồn kho Serial →
+              </button>
+              {(detailRow.serialNo_Actual || detailRow.canNo || detailRow.boxNo) && (
+                <a
+                  href={`/Trace?code=${encodeURIComponent(detailRow.serialNo_Actual || detailRow.canNo || detailRow.boxNo)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn sm"
+                >
+                  Tra cứu /Trace ↗
+                </a>
+              )}
+            </>
+          }
+        >
+          <dl className="dl">
+            <dt>Mã sản phẩm</dt><dd className="mono">{detailRow.partCode || '—'}</dd>
+            <dt>Serial thực tế</dt><dd className="mono">{detailRow.serialNo_Actual || '—'}</dd>
+            <dt>Mã hộp</dt><dd className="mono">{detailRow.boxNo || '—'}</dd>
+            <dt>Mã thùng</dt><dd className="mono">{detailRow.canNo || '—'}</dd>
+            <dt>Kho / Đại lý đích</dt><dd className="mono">{detailRow.agentCode || detailRow.invCode || '—'}</dd>
+            <dt>Kho nguồn</dt><dd className="mono">{detailRow.originalInvCode || '—'}</dd>
+            <dt>Kết quả kiểm tra</dt>
+            <dd>{detailRow.errMapCode ? <span style={{ color: 'var(--danger)' }}>{detailRow.errMapCode}: {detailRow.errMapName}</span> : 'Đạt tiêu chuẩn hợp lệ'}</dd>
+          </dl>
+        </DetailDrawer>
+      )}
     </>
   )
 }
@@ -524,6 +668,7 @@ export function CanBoxReplacePage() {
   const [rawText, setRawText] = useState('')
   const [vm, setVm] = useState(null)
   const [logs, setLogs] = useState([])
+  const [detailLog, setDetailLog] = useState(null)
   const [flash, setFlash] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -573,7 +718,7 @@ export function CanBoxReplacePage() {
 
   return (
     <>
-      <h1>Thay thế Mã thùng / Mã hộp KCS (CanBoxReplace.cshtml)</h1>
+      <h1>Thay thế Mã thùng / Mã hộp KCS</h1>
       <Flash msg={flash} onClose={() => setFlash(null)} />
 
       <div className="card">
@@ -609,7 +754,7 @@ export function CanBoxReplacePage() {
               <thead><tr><th>Mã cũ</th><th>Mã mới</th><th>Trạng thái</th><th>Lỗi</th></tr></thead>
               <tbody>
                 {(vm.lstInvInventoryCanReplaces || []).map((c, i) => (
-                  <tr key={i}>
+                  <tr key={i} className="clickable" onClick={() => setDetailLog({ replaceType: 'CAN', codeCurr: c.canNo_Curr, codeNew: c.canNo, inputStatus: c.inputStatus, errMapCode: c.errMapCode, affectedSerialCount: '—', dTimeImport: vm.dTimeImport })}>
                     <td className="mono">{c.canNo_Curr}</td>
                     <td className="mono">{c.canNo}</td>
                     <td><Badge text={c.inputStatus === '1' ? 'OK' : 'Lỗi'} css={c.inputStatus === '1' ? 'success' : 'danger'} /></td>
@@ -625,7 +770,7 @@ export function CanBoxReplacePage() {
               <thead><tr><th>Mã cũ</th><th>Mã mới</th><th>Trạng thái</th><th>Lỗi</th></tr></thead>
               <tbody>
                 {(vm.lstInvInventoryBoxReplaces || []).map((b, i) => (
-                  <tr key={i}>
+                  <tr key={i} className="clickable" onClick={() => setDetailLog({ replaceType: 'BOX', codeCurr: b.boxNo_Curr, codeNew: b.boxNo, inputStatus: b.inputStatus, errMapCode: b.errMapCode, affectedSerialCount: '—', dTimeImport: vm.dTimeImport })}>
                     <td className="mono">{b.boxNo_Curr}</td>
                     <td className="mono">{b.boxNo}</td>
                     <td><Badge text={b.inputStatus === '1' ? 'OK' : 'Lỗi'} css={b.inputStatus === '1' ? 'success' : 'danger'} /></td>
@@ -642,10 +787,10 @@ export function CanBoxReplacePage() {
         <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)' }}><b>Nhật ký thay thế gần nhất</b></div>
         <div className="table-scroll">
           <table>
-            <thead><tr><th>Đợt import</th><th>Loại</th><th>Mã cũ</th><th>Mã mới</th><th className="right">Số serial ảnh hưởng</th><th>Trạng thái</th><th>Người thực hiện</th></tr></thead>
+            <thead><tr><th>Đợt thực hiện</th><th>Loại</th><th>Mã cũ</th><th>Mã mới</th><th className="right">Số serial ảnh hưởng</th><th>Trạng thái</th><th>Người thực hiện</th></tr></thead>
             <tbody>
               {logs.map((l) => (
-                <tr key={l.id}>
+                <tr key={l.id} className="clickable" onClick={() => setDetailLog(l)}>
                   <td className="mono">{l.dTimeImport}</td>
                   <td><Badge text={l.replaceType} css="info" /></td>
                   <td className="mono">{l.codeCurr}</td>
@@ -660,20 +805,45 @@ export function CanBoxReplacePage() {
           </table>
         </div>
       </div>
+
+      {detailLog && (
+        <DetailDrawer
+          title={`Chi tiết Thay thế ${detailLog.replaceType}`}
+          subtitle={`Đợt: ${detailLog.dTimeImport || '—'}`}
+          badge={<Badge text={detailLog.inputStatus === '1' ? 'Thành công' : 'Lỗi'} css={detailLog.inputStatus === '1' ? 'success' : 'danger'} />}
+          onClose={() => setDetailLog(null)}
+          footer={detailLog.codeNew && (
+            <a href={`/Trace?code=${encodeURIComponent(detailLog.codeNew)}`} target="_blank" rel="noreferrer" className="btn sm">
+              Tra cứu mã mới /Trace ↗
+            </a>
+          )}
+        >
+          <dl className="dl">
+            <dt>Loại thay thế</dt><dd>{detailLog.replaceType}</dd>
+            <dt>Mã hiện tại (cũ)</dt><dd className="mono">{detailLog.codeCurr}</dd>
+            <dt>Mã thay thế (mới)</dt><dd className="mono"><b>{detailLog.codeNew}</b></dd>
+            <dt>Số serial ảnh hưởng</dt><dd>{detailLog.affectedSerialCount}</dd>
+            <dt>Người thực hiện</dt><dd>{detailLog.replacedBy || '—'}</dd>
+            <dt>Mã lỗi (nếu có)</dt><dd>{detailLog.errMapCode || 'Không'}</dd>
+          </dl>
+        </DetailDrawer>
+      )}
     </>
   )
 }
 
 export function SecretsAndBoxesPage() {
+  const nav = useNavigate()
   const [tab, setTab] = useState('secrets')
   const [secrets, setSecrets] = useState([])
   const [boxes, setBoxes] = useState([])
   const [canDlcs, setCanDlcs] = useState([])
   const [errMaps, setErrMaps] = useState([])
   const [q, setQ] = useState('')
+  const [drawerItem, setDrawerItem] = useState(null)
   const [flash, setFlash] = useState(null)
 
-  const [batchForm, setBatchForm] = useState({ prefix: 'http://pms.viglacera.vn/pi?qr=VGC2026', secretPrefix: 'SEC', startNo: 100, count: 5, remark: 'Sinh dải từ SPA' })
+  const [batchForm, setBatchForm] = useState({ prefix: 'http://pms.viglacera.vn/pi?qr=VGC2026', secretPrefix: 'SEC', startNo: 100, count: 5, remark: 'Sinh dải từ quản trị' })
   const [newBox, setNewBox] = useState({ boxNo: '', secretNo: '', remark: '' })
   const [newCanDlc, setNewCanDlc] = useState('')
 
@@ -724,7 +894,7 @@ export function SecretsAndBoxesPage() {
     try {
       await api.createInvCanDlc({ canNo: newCanDlc })
       setNewCanDlc('')
-      setFlash({ ok: true, text: 'Đã thêm thùng ngoại lệ DLC.' })
+      setFlash({ ok: true, text: 'Đã thêm thùng ngoại lệ.' })
       loadAll(q)
     } catch (e) {
       setFlash({ ok: false, text: e.message })
@@ -742,7 +912,7 @@ export function SecretsAndBoxesPage() {
           Kho mã hộp Sen vòi ({boxes.length})
         </button>
         <button type="button" className={`tab-btn ${tab === 'dlcs' ? 'active' : ''}`} onClick={() => setTab('dlcs')}>
-          Thùng ngoại lệ DLC ({canDlcs.length})
+          Thùng ngoại lệ ({canDlcs.length})
         </button>
         <button type="button" className={`tab-btn ${tab === 'errs' ? 'active' : ''}`} onClick={() => setTab('errs')}>
           Từ điển mã lỗi ({errMaps.length})
@@ -754,12 +924,12 @@ export function SecretsAndBoxesPage() {
       {tab === 'secrets' && (
         <>
           <div className="card">
-            <h2>Sinh dải số Serial &amp; Mã bí mật hàng loạt (Inv_InventorySecret)</h2>
+            <h2>Sinh dải số Serial &amp; Mã bí mật hàng loạt</h2>
             <div className="grid-4">
               <Field label="Tiền tố Serial">
                 <input className="mono" value={batchForm.prefix} onChange={(e) => setBatchForm({ ...batchForm, prefix: e.target.value })} />
               </Field>
-              <Field label="Tiền tố SecretNo">
+              <Field label="Tiền tố mã PIN">
                 <input className="mono" value={batchForm.secretPrefix} onChange={(e) => setBatchForm({ ...batchForm, secretPrefix: e.target.value })} />
               </Field>
               <Field label="Số bắt đầu">
@@ -777,15 +947,15 @@ export function SecretsAndBoxesPage() {
 
           <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)', display: 'flex', gap: 8 }}>
-              <input style={{ maxWidth: 260 }} placeholder="Tìm serial hoặc secret…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadAll(q)} />
+              <input style={{ maxWidth: 260 }} placeholder="Tìm serial hoặc mã PIN…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadAll(q)} />
               <button type="button" className="btn ghost sm" onClick={() => loadAll(q)}>Tìm</button>
             </div>
             <div className="table-scroll">
               <table>
-                <thead><tr><th>ID</th><th>SerialNo_Actual</th><th>SecretNo</th><th>Ghi chú</th><th>Cập nhật</th></tr></thead>
+                <thead><tr><th>ID</th><th>Mã Serial</th><th>Mã PIN bí mật</th><th>Ghi chú</th><th>Cập nhật</th></tr></thead>
                 <tbody>
                   {pgSec.pagedRows.map((s) => (
-                    <tr key={s.id}>
+                    <tr key={s.id} className="clickable" onClick={() => setDrawerItem({ kind: 'secret', item: s })}>
                       <td>{s.id}</td>
                       <td className="mono">{s.serialNo_Actual}</td>
                       <td className="mono"><b>{s.secretNo}</b></td>
@@ -805,7 +975,7 @@ export function SecretsAndBoxesPage() {
         <>
           <div className="card">
             <div className="row" style={{ alignItems: 'flex-end' }}>
-              <Field label="Mã hộp (BoxNo) *"><input className="mono" value={newBox.boxNo} onChange={(e) => setNewBox({ ...newBox, boxNo: e.target.value })} placeholder="http://pms.viglacera.vn/BOX?QR=B0099" /></Field>
+              <Field label="Mã hộp *"><input className="mono" value={newBox.boxNo} onChange={(e) => setNewBox({ ...newBox, boxNo: e.target.value })} placeholder="http://pms.viglacera.vn/BOX?QR=B0099" /></Field>
               <Field label="Mã bí mật hộp"><input className="mono" value={newBox.secretNo} onChange={(e) => setNewBox({ ...newBox, secretNo: e.target.value })} /></Field>
               <Field label="Ghi chú"><input value={newBox.remark} onChange={(e) => setNewBox({ ...newBox, remark: e.target.value })} /></Field>
               <div style={{ flex: 'none' }}><button type="button" className="btn" onClick={addBox}>+ Thêm hộp</button></div>
@@ -814,10 +984,12 @@ export function SecretsAndBoxesPage() {
           <div className="card" style={{ padding: 0 }}>
             <div className="table-scroll">
               <table>
-                <thead><tr><th>ID</th><th>BoxNo</th><th>SecretNo</th><th>Ghi chú</th><th>LogLUDTime</th></tr></thead>
+                <thead><tr><th>ID</th><th>Mã hộp</th><th>Mã bí mật</th><th>Ghi chú</th><th>Cập nhật</th></tr></thead>
                 <tbody>
                   {pgBox.pagedRows.map((b) => (
-                    <tr key={b.id}><td>{b.id}</td><td className="mono">{b.boxNo}</td><td className="mono">{b.secretNo || '—'}</td><td>{b.remark || '—'}</td><td>{b.logLUDTime || '—'}</td></tr>
+                    <tr key={b.id} className="clickable" onClick={() => setDrawerItem({ kind: 'box', item: b })}>
+                      <td>{b.id}</td><td className="mono">{b.boxNo}</td><td className="mono">{b.secretNo || '—'}</td><td>{b.remark || '—'}</td><td>{b.logLUDTime || '—'}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -830,13 +1002,17 @@ export function SecretsAndBoxesPage() {
       {tab === 'dlcs' && (
         <div className="card">
           <div className="row" style={{ alignItems: 'flex-end', marginBottom: 14 }}>
-            <Field label="Mã thùng ngoại lệ DLC (CanNo) *"><input className="mono" value={newCanDlc} onChange={(e) => setNewCanDlc(e.target.value)} placeholder="VD: THU-DLC-001" /></Field>
+            <Field label="Mã thùng ngoại lệ *"><input className="mono" value={newCanDlc} onChange={(e) => setNewCanDlc(e.target.value)} placeholder="VD: THU-DLC-001" /></Field>
             <div style={{ flex: 'none' }}><button type="button" className="btn" onClick={addCanDlc}>+ Thêm ngoại lệ</button></div>
           </div>
           <table>
-            <thead><tr><th>ID</th><th>CanNo</th><th>LogLUDTime</th><th>LogLUBy</th></tr></thead>
+            <thead><tr><th>ID</th><th>Mã thùng</th><th>Thời gian cập nhật</th><th>Người cập nhật</th></tr></thead>
             <tbody>
-              {canDlcs.map((c) => <tr key={c.id}><td>{c.id}</td><td className="mono">{c.canNo}</td><td>{c.logLUDTime}</td><td>{c.logLUBy || '—'}</td></tr>)}
+              {canDlcs.map((c) => (
+                <tr key={c.id} className="clickable" onClick={() => setDrawerItem({ kind: 'dlc', item: c })}>
+                  <td>{c.id}</td><td className="mono">{c.canNo}</td><td>{c.logLUDTime}</td><td>{c.logLUBy || '—'}</td>
+                </tr>
+              ))}
               {canDlcs.length === 0 && <tr><td colSpan={4} className="muted center">Chưa có mã thùng ngoại lệ.</td></tr>}
             </tbody>
           </table>
@@ -847,13 +1023,74 @@ export function SecretsAndBoxesPage() {
         <div className="card" style={{ padding: 0 }}>
           <div className="table-scroll">
             <table>
-              <thead><tr><th>ErrMapCode</th><th>ErrMapName</th><th>Ghi chú</th></tr></thead>
+              <thead><tr><th>Mã lỗi</th><th>Mô tả lỗi</th><th>Ghi chú</th></tr></thead>
               <tbody>
-                {errMaps.map((e) => <tr key={e.id}><td className="mono"><b>{e.errMapCode}</b></td><td>{e.errMapName}</td><td className="muted">{e.remark || '—'}</td></tr>)}
+                {errMaps.map((e) => (
+                  <tr key={e.id} className="clickable" onClick={() => setDrawerItem({ kind: 'err', item: e })}>
+                    <td className="mono"><b>{e.errMapCode}</b></td><td>{e.errMapName}</td><td className="muted">{e.remark || '—'}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         </div>
+      )}
+
+      {drawerItem && (
+        <DetailDrawer
+          title={
+            drawerItem.kind === 'secret' ? 'Chi tiết Tem Serial & Mã PIN' :
+            drawerItem.kind === 'box' ? 'Chi tiết Mã Hộp Sen vòi' :
+            drawerItem.kind === 'dlc' ? 'Chi tiết Thùng ngoại lệ' : 'Chi tiết Mã lỗi quét kho'
+          }
+          onClose={() => setDrawerItem(null)}
+          footer={
+            drawerItem.kind === 'secret' ? (
+              <>
+                <button type="button" className="btn ghost sm" onClick={() => { setDrawerItem(null); nav('/pin-verify') }}>Kiểm tra PIN &amp; Bảo hành →</button>
+                <a href={`/Trace?code=${encodeURIComponent(drawerItem.item.serialNo_Actual)}`} target="_blank" rel="noreferrer" className="btn sm">Tra cứu /Trace ↗</a>
+              </>
+            ) : drawerItem.kind === 'box' ? (
+              <a href={`/Trace?code=${encodeURIComponent(drawerItem.item.boxNo)}`} target="_blank" rel="noreferrer" className="btn sm">Tra cứu /Trace ↗</a>
+            ) : drawerItem.kind === 'dlc' ? (
+              <a href={`/Trace?code=${encodeURIComponent(drawerItem.item.canNo)}`} target="_blank" rel="noreferrer" className="btn sm">Tra cứu /Trace ↗</a>
+            ) : null
+          }
+        >
+          {drawerItem.kind === 'secret' && (
+            <dl className="dl">
+              <dt>ID</dt><dd>{drawerItem.item.id}</dd>
+              <dt>Mã Serial</dt><dd className="mono">{drawerItem.item.serialNo_Actual}</dd>
+              <dt>Mã PIN bí mật</dt><dd className="mono"><b>{drawerItem.item.secretNo}</b></dd>
+              <dt>Ghi chú</dt><dd>{drawerItem.item.remark || '—'}</dd>
+              <dt>Cập nhật</dt><dd>{drawerItem.item.logLUDTime || '—'}</dd>
+            </dl>
+          )}
+          {drawerItem.kind === 'box' && (
+            <dl className="dl">
+              <dt>ID</dt><dd>{drawerItem.item.id}</dd>
+              <dt>Mã hộp</dt><dd className="mono">{drawerItem.item.boxNo}</dd>
+              <dt>Mã bí mật</dt><dd className="mono">{drawerItem.item.secretNo || '—'}</dd>
+              <dt>Ghi chú</dt><dd>{drawerItem.item.remark || '—'}</dd>
+              <dt>Cập nhật</dt><dd>{drawerItem.item.logLUDTime || '—'}</dd>
+            </dl>
+          )}
+          {drawerItem.kind === 'dlc' && (
+            <dl className="dl">
+              <dt>ID</dt><dd>{drawerItem.item.id}</dd>
+              <dt>Mã thùng ngoại lệ</dt><dd className="mono">{drawerItem.item.canNo}</dd>
+              <dt>Thời gian</dt><dd>{drawerItem.item.logLUDTime || '—'}</dd>
+              <dt>Người cập nhật</dt><dd>{drawerItem.item.logLUBy || '—'}</dd>
+            </dl>
+          )}
+          {drawerItem.kind === 'err' && (
+            <dl className="dl">
+              <dt>Mã lỗi</dt><dd className="mono"><b>{drawerItem.item.errMapCode}</b></dd>
+              <dt>Tên / Mô tả lỗi</dt><dd>{drawerItem.item.errMapName}</dd>
+              <dt>Ghi chú</dt><dd>{drawerItem.item.remark || '—'}</dd>
+            </dl>
+          )}
+        </DetailDrawer>
       )}
     </>
   )

@@ -36,7 +36,7 @@ const NAV_MODULES = [
     items: [
       { to: '/units', label: 'Đơn vị & Lô truy xuất', icon: 'layers' },
       { to: '/products', label: 'Sản phẩm GS1 & PIM', icon: 'package' },
-      { to: '/mst-part', label: 'Danh mục Mst_Part', icon: 'warehouse' },
+      { to: '/mst-part', label: 'Danh mục Hàng hóa', icon: 'warehouse' },
       { to: '/mst-org', label: 'Đơn vị · Đại lý · Kho · Địa bàn', icon: 'building' }
     ]
   },
@@ -60,7 +60,7 @@ const NAV_MODULES = [
       { to: '/trace', label: 'Tra cứu QR công khai', icon: 'qr' },
       { to: '/pin-verify', label: 'Xác thực PIN & Bảo hành', icon: 'shield' },
       { to: '/secrets-boxes', label: 'Kho sinh số & Mã hộp', icon: 'lock' },
-      { to: '/media-library', label: 'Thư viện ảnh (Pickup)', icon: 'image' }
+      { to: '/media-library', label: 'Thư viện Ảnh & Tài liệu', icon: 'image' }
     ]
   },
   {
@@ -245,8 +245,7 @@ function Layout({ currentUser }) {
               <strong>{matched.item.label}</strong>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <a href="/Trace" target="_blank" rel="noreferrer" className="pill">Tra cứu NTD ↗</a>
-              <a href="/swagger" target="_blank" rel="noreferrer" className="pill">Swagger ↗</a>
+              <a href="/Trace" target="_blank" rel="noreferrer" className="pill">Cổng Tra cứu NTD ↗</a>
             </div>
           </div>
 

@@ -1,11 +1,10 @@
 /**
- * TracePages.jsx — Quản lý Đơn vị truy xuất (TraceUnits), Sản phẩm GS1 và Tra cứu công khai QR.
- * Tích hợp WorkflowStepper 8 chặng chuẩn GS1 CTE/KDE.
+ * TracePages.jsx — Quản lý Đơn vị truy xuất, Sản phẩm GS1 và Tra cứu công khai QR.
  */
 import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, STAGES } from '../api'
-import { Badge, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 import { WorkflowStepper } from '../components/EnterprisePrimitives'
 
 const GS1_STEPS = ['Sản xuất', 'Kiểm định', 'Đóng gói', 'Nhập kho', 'Vận chuyển', 'Đại lý', 'Bày bán', 'Đã bán']
@@ -13,7 +12,7 @@ const GS1_STEPS = ['Sản xuất', 'Kiểm định', 'Đóng gói', 'Nhập kho'
 function ProductPickerModal({ products, onSelect, onClose }) {
   return (
     <PickerModal
-      title="Chọn Sản phẩm truy xuất (Product)"
+      title="Chọn Sản phẩm truy xuất (GS1)"
       items={products}
       searchPlaceholder="Tìm theo mã GTIN, tên sản phẩm, xuất xứ..."
       rowKey={(p) => p.id}
@@ -30,16 +29,13 @@ function ProductPickerModal({ products, onSelect, onClose }) {
   )
 }
 
-/**
- * Màn hình Quản lý Đơn vị & Lô truy xuất (GS1 CTE/KDE).
- * @returns {JSX.Element}
- */
 export function TraceUnitsPage() {
   const nav = useNavigate()
   const [rows, setRows] = useState([])
   const [products, setProducts] = useState([])
   const [q, setQ] = useState('')
   const [stageFilter, setStageFilter] = useState('')
+  const [recallOnly, setRecallOnly] = useState(false)
   const [openId, setOpenId] = useState(null)
   const [showCreate, setShowCreate] = useState(false)
   const [showBatch, setShowBatch] = useState(false)
@@ -58,32 +54,39 @@ export function TraceUnitsPage() {
   useEffect(() => { load('') }, [])
 
   const filtered = useMemo(() => {
-    if (!stageFilter) return rows
-    return rows.filter((r) => String(r.lastStageIndex ?? '') === stageFilter)
-  }, [rows, stageFilter])
+    return rows.filter((r) => {
+      if (stageFilter && String(r.lastStageIndex ?? '') !== stageFilter) return false
+      if (recallOnly && r.flagRecall !== '1') return false
+      return true
+    })
+  }, [rows, stageFilter, recallOnly])
 
   const pg = usePagination(filtered, 10)
 
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Đơn vị &amp; Lô truy xuất (GS1 CTE/KDE)</h1>
+        <h1 style={{ margin: 0 }}>Đơn vị &amp; Lô truy xuất GS1</h1>
         <div className="sp" />
         <input
-          style={{ maxWidth: 230 }}
+          style={{ maxWidth: 220 }}
           placeholder="Tìm mã QR, số lô, tên SP…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && load(q)}
         />
         <select
-          style={{ maxWidth: 170 }}
+          style={{ maxWidth: 165 }}
           value={stageFilter}
           onChange={(e) => { setStageFilter(e.target.value); pg.setPage(1) }}
         >
           <option value="">Tất cả giai đoạn</option>
           {STAGES.map((s) => <option key={s.id} value={String(s.id)}>{s.text}</option>)}
         </select>
+        <label style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+          <input type="checkbox" checked={recallOnly} onChange={(e) => { setRecallOnly(e.target.checked); pg.setPage(1) }} />
+          Chỉ lô thu hồi
+        </label>
         <button type="button" className="btn ghost sm" onClick={() => load(q)}>Tìm</button>
         <button type="button" className="btn ghost sm" onClick={() => setShowBatch(true)} data-testid="btn-open-batch-units">
           + Sinh hàng loạt Lô/Serial
@@ -105,39 +108,45 @@ export function TraceUnitsPage() {
                 <th>Số lô (LotNo)</th>
                 <th className="right">Số sự kiện</th>
                 <th>Giai đoạn hiện tại</th>
+                <th>Cảnh báo</th>
                 <th>Ngày tạo</th>
                 <th className="right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {pg.pagedRows.map((u) => (
-                <tr key={u.id} style={{ cursor: 'pointer' }} onClick={() => setOpenId(u.id)}>
-                  <td className="mono">{u.code}</td>
+                <tr key={u.id} className="clickable" onClick={() => setOpenId(u.id)}>
+                  <td className="mono"><b>{u.code}</b></td>
                   <td>
                     <b>{u.product}</b>
                     {u.productCode && <div className="muted mono" style={{ fontSize: 11.5 }}>{u.productCode}</div>}
                   </td>
-                  <td>{u.lotNo || '—'}</td>
-                  <td className="right">{u.events}</td>
+                  <td className="mono">{u.lotNo || '—'}</td>
+                  <td className="right tnum">{u.events}</td>
                   <td>
                     {u.lastStage ? (
                       <Badge text={u.lastStage} css={u.lastStage === 'Đã bán' ? 'success' : 'info'} />
                     ) : '—'}
                   </td>
+                  <td>
+                    {u.flagRecall === '1'
+                      ? <Badge text="Thu hồi" css="danger" />
+                      : <Badge text="Bình thường" css="secondary" />}
+                  </td>
                   <td>{fmtDate(u.createdAt)}</td>
                   <td className="right" onClick={(e) => e.stopPropagation()}>
                     <button type="button" className="btn xs ghost" onClick={() => setOpenId(u.id)} style={{ marginRight: 6 }}>
-                      Hành trình
+                      Chi tiết
                     </button>
                     <button type="button" className="btn xs gray" onClick={() => nav(`/trace?code=${encodeURIComponent(u.code)}`)}>
-                      QR Public
+                      Xem QR
                     </button>
                   </td>
                 </tr>
               ))}
               {pg.pagedRows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="muted center" style={{ padding: 24 }}>
+                  <td colSpan={8} className="muted center" style={{ padding: 24 }}>
                     Chưa có đơn vị truy xuất phù hợp.
                   </td>
                 </tr>
@@ -149,10 +158,11 @@ export function TraceUnitsPage() {
       </div>
 
       {openId && (
-        <UnitDetailModal
+        <UnitDetailDrawer
           id={openId}
           onClose={() => setOpenId(null)}
           onChanged={() => load(q)}
+          onPreviewInternal={(code) => nav(`/trace?code=${encodeURIComponent(code)}`)}
         />
       )}
 
@@ -183,8 +193,8 @@ export function TraceUnitsPage() {
   )
 }
 
-function UnitCreateModal({ products, onClose, onSaved }) {
-  const [pickedProd, setPickedProd] = useState(() => products[0] || null)
+function UnitCreateModal({ products, initialProduct, onClose, onSaved }) {
+  const [pickedProd, setPickedProd] = useState(() => initialProduct || products[0] || null)
   const [showPicker, setShowPicker] = useState(false)
   const [lotNo, setLotNo] = useState(`LOT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-01`)
   const [extraEvents, setExtraEvents] = useState([])
@@ -221,7 +231,7 @@ function UnitCreateModal({ products, onClose, onSaved }) {
     <Modal title="Tạo đơn vị truy xuất mới" onClose={onClose} wide>
       {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="grid-2">
-        <Field label="Sản phẩm (Popup Picker) *">
+        <Field label="Sản phẩm *">
           <PickerInput
             readOnly
             value={pickedProd ? `${pickedProd.code} · ${pickedProd.name}` : ''}
@@ -326,7 +336,7 @@ function BatchUnitsModal({ products, onClose, onSaved }) {
     <Modal title="Sinh hàng loạt Lô / Serial truy xuất" onClose={onClose} wide>
       {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="grid-2">
-        <Field label="Sản phẩm (Popup Picker) *">
+        <Field label="Sản phẩm *">
           <PickerInput
             readOnly
             value={pickedProd ? `${pickedProd.code} · ${pickedProd.name}` : ''}
@@ -335,7 +345,7 @@ function BatchUnitsModal({ products, onClose, onSaved }) {
             testId="batch-product-picker"
           />
         </Field>
-        <Field label="Tiền tố số lô (LotPrefix)">
+        <Field label="Tiền tố số lô">
           <input value={lotPrefix} onChange={(e) => setLotPrefix(e.target.value)} data-testid="batch-lot-prefix" />
         </Field>
       </div>
@@ -349,7 +359,7 @@ function BatchUnitsModal({ products, onClose, onSaved }) {
       </div>
 
       <div className="card-header-row" style={{ marginTop: 14 }}>
-        <span className="section-t" style={{ margin: 0 }}>Chuỗi sự kiện CTE áp dụng cho cả lô (sau Sản xuất)</span>
+        <span className="section-t" style={{ margin: 0 }}>Chuỗi sự kiện áp dụng cho cả lô (sau Sản xuất)</span>
         <button type="button" className="btn ghost xs" onClick={addLine}>+ Thêm sự kiện</button>
       </div>
       {events.map((ev, idx) => (
@@ -392,18 +402,21 @@ function BatchUnitsModal({ products, onClose, onSaved }) {
   )
 }
 
-function UnitDetailModal({ id, onClose, onChanged }) {
+function UnitDetailDrawer({ id, onClose, onChanged, onPreviewInternal }) {
   const [u, setU] = useState(null)
   const [msg, setMsg] = useState(null)
   const [lines, setLines] = useState([])
+  const [selectedEvent, setSelectedEvent] = useState(null)
+  const [recallReason, setRecallReason] = useState('')
   const [busy, setBusy] = useState(false)
 
   const load = async () => {
     const r = await api.unit(id)
     setU(r.data)
+    setRecallReason(r.data.recallReason || '')
     const next = (r.data.lastStage ?? -1) + 1
     if (next < 8) {
-      setLines([{ type: next, actor: '', location: '', note: '' }])
+      setLines([{ type: next, actor: 'Kho trung tâm Hưng Yên', location: 'Hưng Yên', note: '' }])
     } else {
       setLines([])
     }
@@ -411,9 +424,7 @@ function UnitDetailModal({ id, onClose, onChanged }) {
 
   useEffect(() => { load() }, [id])
 
-  if (!u) return <Modal title="Chi tiết đơn vị" onClose={onClose}><p className="muted">Đang tải…</p></Modal>
-
-  const curStage = u.lastStage ?? -1
+  const curStage = u?.lastStage ?? -1
   const addLine = () => {
     const lastType = lines.length > 0 ? lines[lines.length - 1].type : curStage
     const next = Math.min(7, lastType + 1)
@@ -440,91 +451,164 @@ function UnitDetailModal({ id, onClose, onChanged }) {
     }
   }
 
+  const toggleRecall = async (recall) => {
+    setBusy(true); setMsg(null)
+    try {
+      const r = await api.toggleUnitRecall(id, {
+        flagRecall: recall ? '1' : '0',
+        recallReason: recall ? (recallReason || 'Lô đang được kiểm tra chất lượng / thu hồi.') : '',
+        actor: 'admin'
+      })
+      setMsg({ ok: true, text: r.data.msg })
+      await load()
+      onChanged()
+    } catch (e) {
+      setMsg({ ok: false, text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <Modal title={`Hành trình truy xuất — ${u.code}`} onClose={onClose} wide>
-      <Flash msg={msg} onClose={() => setMsg(null)} />
-      <dl className="dl">
-        <dt>Sản phẩm</dt><dd><b>{u.product}</b></dd>
-        <dt>Số lô</dt><dd>{u.lotNo || '—'}</dd>
-        <dt>Mã QR Public</dt>
-        <dd>
-          <span className="mono">{u.code}</span>{' '}
-          <a href={`/Trace?code=${encodeURIComponent(u.code)}`} target="_blank" rel="noreferrer" className="pill">
-            Mở trang NTD ↗
+    <DetailDrawer
+      title={u ? `Hành trình truy xuất — ${u.code}` : 'Chi tiết đơn vị'}
+      subtitle={u ? `${u.product} · Số lô: ${u.lotNo || '—'}` : ''}
+      badge={u ? (u.flagRecall === '1' ? <Badge text="Thu hồi" css="danger" /> : <Badge text={u.events.length + ' sự kiện'} css="primary" />) : null}
+      onClose={onClose}
+      wide
+      footer={u && (
+        <>
+          <button type="button" className="btn ghost sm" onClick={() => onPreviewInternal(u.code)}>
+            Xem trong Tra cứu nội bộ
+          </button>
+          <a href={`/Trace?code=${encodeURIComponent(u.code)}`} target="_blank" rel="noreferrer" className="btn sm" data-testid="btn-open-public-trace">
+            Mở Cổng Công khai /Trace ↗
           </a>
-        </dd>
-      </dl>
+        </>
+      )}
+    >
+      {!u ? <p className="muted">Đang tải…</p> : (
+        <>
+          <Flash msg={msg} onClose={() => setMsg(null)} />
 
-      <WorkflowStepper steps={GS1_STEPS} currentIdx={curStage >= 0 ? curStage : 0} />
-
-      <div className="section-t">Lịch sử sự kiện ({u.events.length} chặng)</div>
-      <div className="timeline">
-        {u.events.map((e, i) => (
-          <div key={i} className="timeline-item">
-            <div className={`timeline-dot ${e.stage === 7 ? 'ok' : ''}`} />
-            <b>{e.stageText}</b> <span className="muted" style={{ fontSize: 12 }}>{fmtDateTime(e.occurredAt)}</span>
-            <div className="muted" style={{ fontSize: 13 }}>
-              {e.actor || '—'} · {e.location || '—'}{e.note ? ` — ${e.note}` : ''}
+          {u.flagRecall === '1' && (
+            <div className="recall-alert">
+              <div className="recall-alert-title">CẢNH BÁO THU HỒI ĐANG BẬT</div>
+              <div>{u.recallReason}</div>
+              {u.recalledAt && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Cập nhật: {fmtDateTime(u.recalledAt)} · {u.recalledBy || 'admin'}</div>}
             </div>
-          </div>
-        ))}
-      </div>
+          )}
 
-      {curStage < 7 ? (
-        <div className="card" style={{ background: '#f8fafc', marginTop: 14, marginBottom: 0 }}>
-          <div className="card-header-row">
-            <h3 style={{ margin: 0 }}>Ghi tiếp chuỗi sự kiện (Multi-event Timeline)</h3>
-            <button type="button" className="btn ghost xs" onClick={addLine}>+ Thêm chặng kế tiếp</button>
+          <dl className="dl">
+            <dt>Sản phẩm</dt><dd><b>{u.product}</b> {u.productCode && <span className="muted mono">({u.productCode})</span>}</dd>
+            <dt>Xuất xứ / Nhà SX</dt><dd>{u.origin || '—'} · {u.manufacturer || '—'}</dd>
+            <dt>Số lô</dt><dd className="mono">{u.lotNo || '—'}</dd>
+            <dt>Mã QR công khai</dt><dd className="mono">{u.code}</dd>
+          </dl>
+
+          <WorkflowStepper steps={GS1_STEPS} currentIdx={curStage >= 0 ? curStage : 0} />
+
+          <div className="section-t">Lịch sử sự kiện chuỗi cung ứng ({u.events.length} chặng — nhấn để xem chi tiết)</div>
+          <div className="table-scroll" style={{ marginBottom: 14 }}>
+            <table>
+              <thead>
+                <tr><th>Chặng</th><th>Thời gian</th><th>Đơn vị thực hiện</th><th>Địa điểm</th></tr>
+              </thead>
+              <tbody>
+                {u.events.map((e, i) => (
+                  <tr
+                    key={i}
+                    className={`clickable ${selectedEvent === e ? 'selected' : ''}`}
+                    onClick={() => setSelectedEvent(selectedEvent === e ? null : e)}
+                  >
+                    <td><Badge text={e.stageText} css={e.stage === 7 ? 'success' : 'primary'} /></td>
+                    <td className="mono" style={{ fontSize: 12 }}>{fmtDateTime(e.occurredAt)}</td>
+                    <td><b>{e.actor || '—'}</b></td>
+                    <td>{e.location || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          {lines.map((ev, idx) => (
-            <div className="row" key={idx} style={{ marginBottom: 8 }}>
-              <Field label="Giai đoạn">
-                <select value={ev.type} onChange={(e) => updateLine(idx, { type: Number(e.target.value) })}>
-                  {STAGES.filter((s) => s.id > curStage).map((s) => (
-                    <option key={s.id} value={s.id}>{s.text}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Đơn vị thực hiện">
-                <input value={ev.actor} onChange={(e) => updateLine(idx, { actor: e.target.value })} placeholder="VD: Kho Hưng Yên" />
-              </Field>
-              <Field label="Địa điểm">
-                <input value={ev.location} onChange={(e) => updateLine(idx, { location: e.target.value })} placeholder="VD: Phố Nối, HY" />
-              </Field>
-              <Field label="Ghi chú">
-                <input value={ev.note} onChange={(e) => updateLine(idx, { note: e.target.value })} />
-              </Field>
-              {lines.length > 1 && (
-                <div style={{ flex: 'none', alignSelf: 'flex-end' }}>
-                  <button type="button" className="btn danger xs" onClick={() => setLines(lines.filter((_, i) => i !== idx))}>×</button>
+
+          {selectedEvent && (
+            <div className="card" style={{ background: '#f8fafc', padding: 12, marginBottom: 14 }}>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>Chi tiết Sự kiện: {selectedEvent.stageText}</div>
+              <div className="muted">Thời gian: {fmtDateTime(selectedEvent.occurredAt)} · Thực hiện: <b>{selectedEvent.actor || '—'}</b> · Địa điểm: <b>{selectedEvent.location || '—'}</b></div>
+              <div style={{ marginTop: 4 }}>Ghi chú: {selectedEvent.note || 'Không có ghi chú bổ sung.'}</div>
+            </div>
+          )}
+
+          {curStage < 7 ? (
+            <div className="card" style={{ background: '#f8fafc', marginTop: 8 }}>
+              <div className="card-header-row">
+                <h3 style={{ margin: 0 }}>Ghi tiếp sự kiện chuỗi cung ứng</h3>
+                <button type="button" className="btn ghost xs" onClick={addLine}>+ Thêm chặng kế tiếp</button>
+              </div>
+              {lines.map((ev, idx) => (
+                <div className="row" key={idx} style={{ marginBottom: 8 }}>
+                  <Field label="Giai đoạn">
+                    <select value={ev.type} onChange={(e) => updateLine(idx, { type: Number(e.target.value) })}>
+                      {STAGES.filter((s) => s.id > curStage).map((s) => (
+                        <option key={s.id} value={s.id}>{s.text}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Đơn vị thực hiện">
+                    <input value={ev.actor} onChange={(e) => updateLine(idx, { actor: e.target.value })} placeholder="VD: Kho Hưng Yên" />
+                  </Field>
+                  <Field label="Địa điểm">
+                    <input value={ev.location} onChange={(e) => updateLine(idx, { location: e.target.value })} placeholder="VD: Phố Nối, HY" />
+                  </Field>
+                  <Field label="Ghi chú">
+                    <input value={ev.note} onChange={(e) => updateLine(idx, { note: e.target.value })} />
+                  </Field>
+                  {lines.length > 1 && (
+                    <div style={{ flex: 'none', alignSelf: 'flex-end' }}>
+                      <button type="button" className="btn danger xs" onClick={() => setLines(lines.filter((_, i) => i !== idx))}>×</button>
+                    </div>
+                  )}
                 </div>
+              ))}
+              <div style={{ textAlign: 'right', marginTop: 8 }}>
+                <button type="button" className="btn sm" disabled={busy} onClick={submitEvents} data-testid="btn-submit-unit-events">
+                  {busy ? 'Đang lưu…' : `Ghi ${lines.length} sự kiện`}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flash ok" style={{ marginTop: 10 }}>
+              Đơn vị đã hoàn tất toàn bộ chuỗi truy xuất (Đã bán tới người tiêu dùng).
+            </div>
+          )}
+
+          <div className="card" style={{ background: '#fffafa', borderColor: '#fecaca', marginBottom: 0 }}>
+            <h3 style={{ margin: '0 0 8px', color: '#991b1b' }}>Quản lý Thu hồi &amp; Cảnh báo sản phẩm</h3>
+            <Field label="Lý do cảnh báo thu hồi (hiển thị trực tiếp cho người tiêu dùng)">
+              <input value={recallReason} onChange={(e) => setRecallReason(e.target.value)} placeholder="Nhập lý do thu hồi hoặc hướng dẫn đổi trả…" />
+            </Field>
+            <div style={{ marginTop: 10, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              {u.flagRecall === '1' ? (
+                <button type="button" className="btn ghost sm" disabled={busy} onClick={() => toggleRecall(false)}>Gỡ cảnh báo thu hồi</button>
+              ) : (
+                <button type="button" className="btn danger sm" disabled={busy} onClick={() => toggleRecall(true)} data-testid="btn-recall-unit">Phát lệnh Thu hồi</button>
               )}
             </div>
-          ))}
-          <div style={{ textAlign: 'right', marginTop: 8 }}>
-            <button type="button" className="btn sm" disabled={busy} onClick={submitEvents}>
-              {busy ? 'Đang lưu…' : `Ghi ${lines.length} sự kiện`}
-            </button>
           </div>
-        </div>
-      ) : (
-        <div className="flash ok" style={{ marginTop: 12, marginBottom: 0 }}>
-          Đơn vị đã hoàn tất toàn bộ chuỗi truy xuất (Đã bán tới người tiêu dùng).
-        </div>
+        </>
       )}
-    </Modal>
+    </DetailDrawer>
   )
 }
 
-/**
- * Màn hình Quản lý Sản phẩm truy xuất (GS1) & Đồng bộ MiniPIM.
- * @returns {JSX.Element}
- */
 export function TraceProductsPage() {
+  const nav = useNavigate()
   const [rows, setRows] = useState([])
   const [q, setQ] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [showImport, setShowImport] = useState(false)
+  const [detailProd, setDetailProd] = useState(null)
+  const [createLotForProd, setCreateLotForProd] = useState(null)
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState(null)
 
@@ -565,7 +649,7 @@ export function TraceProductsPage() {
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Sản phẩm truy xuất (GS1)</h1>
+        <h1 style={{ margin: 0 }}>Sản phẩm truy xuất GS1</h1>
         <div className="sp" />
         <input style={{ maxWidth: 220 }} placeholder="Tìm GTIN, tên SP…" value={q} onChange={(e) => { setQ(e.target.value); pg.setPage(1) }} />
         <button type="button" className="btn ghost sm" onClick={() => setShowImport(true)}>↑ Import hàng loạt</button>
@@ -587,26 +671,49 @@ export function TraceProductsPage() {
                 <th>Tên sản phẩm</th>
                 <th>Xuất xứ</th>
                 <th>Nhà sản xuất</th>
+                <th className="right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {pg.pagedRows.map((p) => (
-                <tr key={p.id}>
+                <tr key={p.id} className="clickable" onClick={() => setDetailProd(p)}>
                   <td>{p.id}</td>
                   <td className="mono">{p.code}</td>
                   <td><b>{p.name}</b></td>
                   <td>{p.origin || '—'}</td>
                   <td>{p.manufacturer || '—'}</td>
+                  <td className="right" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" className="btn xs ghost" onClick={() => setDetailProd(p)}>Chi tiết</button>
+                  </td>
                 </tr>
               ))}
               {pg.pagedRows.length === 0 && (
-                <tr><td colSpan={5} className="muted center" style={{ padding: 20 }}>Chưa có sản phẩm.</td></tr>
+                <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Chưa có sản phẩm.</td></tr>
               )}
             </tbody>
           </table>
         </div>
         <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} />
       </div>
+
+      {detailProd && (
+        <ProductDetailDrawer
+          product={detailProd}
+          onClose={() => setDetailProd(null)}
+          onSaved={(msg) => { setDetailProd(null); setFlash({ ok: true, text: msg }); load() }}
+          onCreateLot={() => { const p = detailProd; setDetailProd(null); setCreateLotForProd(p) }}
+          onViewLots={() => { setDetailProd(null); nav('/units') }}
+        />
+      )}
+
+      {createLotForProd && (
+        <UnitCreateModal
+          products={rows}
+          initialProduct={createLotForProd}
+          onClose={() => setCreateLotForProd(null)}
+          onSaved={(msg) => { setCreateLotForProd(null); setFlash({ ok: true, text: msg }) }}
+        />
+      )}
 
       {showAdd && (
         <ProductCreateModal
@@ -631,6 +738,65 @@ export function TraceProductsPage() {
         />
       )}
     </>
+  )
+}
+
+function ProductDetailDrawer({ product, onClose, onSaved, onCreateLot, onViewLots }) {
+  const [f, setF] = useState({ name: product.name || '', code: product.code || '', origin: product.origin || '', manufacturer: product.manufacturer || '' })
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const save = async () => {
+    setBusy(true); setErr('')
+    try {
+      const r = await api.updateProduct(product.id, f)
+      onSaved(r.data.msg || 'Đã cập nhật sản phẩm.')
+    } catch (e) {
+      setErr(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    setBusy(true); setErr('')
+    try {
+      const r = await api.deleteProduct(product.id)
+      onSaved(r.data.msg || 'Đã xóa sản phẩm.')
+    } catch (e) {
+      setErr(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <DetailDrawer
+      title={product.name}
+      subtitle={`Mã GTIN: ${product.code} · ID #${product.id}`}
+      badge={<Badge text="Sản phẩm GS1" css="primary" />}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn danger sm" disabled={busy} onClick={remove}>Xóa sản phẩm</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn ghost sm" onClick={onViewLots}>Danh sách Lô</button>
+            <button type="button" className="btn sm" onClick={onCreateLot}>+ Tạo Lô truy xuất mới</button>
+          </div>
+        </>
+      }
+    >
+      {err && <Flash msg={{ ok: false, text: err }} />}
+      <div className="grid-2">
+        <Field label="Tên sản phẩm *"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="Mã GTIN *"><input className="mono" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></Field>
+        <Field label="Xuất xứ"><input value={f.origin} onChange={(e) => setF({ ...f, origin: e.target.value })} /></Field>
+        <Field label="Nhà sản xuất"><input value={f.manufacturer} onChange={(e) => setF({ ...f, manufacturer: e.target.value })} /></Field>
+      </div>
+      <div style={{ marginTop: 14, textAlign: 'right' }}>
+        <button type="button" className="btn sm" disabled={busy} onClick={save}>{busy ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
+      </div>
+    </DetailDrawer>
   )
 }
 
@@ -719,14 +885,14 @@ function BulkImportTraceModal({ products, onClose, onDone }) {
   }
 
   return (
-    <Modal title="Bulk Import Sản phẩm & Lô truy xuất (/api/import/*)" onClose={onClose} wide>
+    <Modal title="Nhập hàng loạt Sản phẩm & Lô truy xuất" onClose={onClose} wide>
       {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="tabs">
         <button type="button" className={`tab-btn ${mode === 'products' ? 'active' : ''}`} onClick={() => switchMode('products')}>
-          1. Import Sản phẩm (Code,Name,Origin,Manufacturer)
+          1. Nhập Sản phẩm (Mã, Tên, Xuất xứ, Nhà SX)
         </button>
         <button type="button" className={`tab-btn ${mode === 'units' ? 'active' : ''}`} onClick={() => switchMode('units')}>
-          2. Import Lô/Đơn vị (ProductCode,LotNo,Dealer)
+          2. Nhập Lô/Đơn vị (Mã SP, Số lô, Đại lý)
         </button>
       </div>
       <Field label="Dữ liệu CSV (mỗi dòng 1 bản ghi)">
@@ -734,7 +900,7 @@ function BulkImportTraceModal({ products, onClose, onDone }) {
       </Field>
       <div style={{ marginTop: 14, textAlign: 'right' }}>
         <button type="button" className="btn" disabled={busy} onClick={runImport}>
-          {busy ? 'Đang import…' : 'Thực hiện Import'}
+          {busy ? 'Đang nhập…' : 'Thực hiện Nhập dữ liệu'}
         </button>
       </div>
     </Modal>
@@ -760,13 +926,10 @@ function QrBadgeSvg({ code }) {
   )
 }
 
-/**
- * Trang Tra cứu nguồn gốc công khai theo mã QR & Thông báo khuyến mãi.
- * @returns {JSX.Element}
- */
 export function PublicTracePage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const [code, setCode] = useState(searchParams.get('code') || '89DEMO0001AB')
+  const [code, setCode] = useState(searchParams.get('code') || '89VGC2026001')
+  const [samples, setSamples] = useState([])
   const [res, setRes] = useState(null)
   const [notifs, setNotifs] = useState([])
   const [err, setErr] = useState('')
@@ -787,7 +950,8 @@ export function PublicTracePage() {
   }
 
   useEffect(() => {
-    const initial = searchParams.get('code') || '89DEMO0001AB'
+    api.traceSamples().then((r) => setSamples(r.data || [])).catch(() => {})
+    const initial = searchParams.get('code') || '89VGC2026001'
     setCode(initial)
     doTrace(initial)
   }, [])
@@ -797,12 +961,12 @@ export function PublicTracePage() {
       <h1>Tra cứu nguồn gốc công khai &amp; Tem QR</h1>
       <div className="card">
         <div className="row" style={{ alignItems: 'flex-end' }}>
-          <Field label="Mã truy xuất trên bao bì / QR">
+          <Field label="Mã truy xuất trên bao bì / Serial / Mã thùng">
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && doTrace(code)}
-              placeholder="VD: 89DEMO0001AB"
+              placeholder="VD: 89VGC2026001"
             />
           </Field>
           <div style={{ flex: 'none' }}>
@@ -810,68 +974,97 @@ export function PublicTracePage() {
           </div>
           <div style={{ flex: 'none' }}>
             <a href={`/Trace?code=${encodeURIComponent(code)}`} target="_blank" rel="noreferrer" className="btn ghost">
-              Mở Razor Public /Trace ↗
+              Mở Cổng Công khai /Trace ↗
             </a>
           </div>
         </div>
+        {samples.length > 0 && (
+          <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            <span className="muted" style={{ fontSize: 12 }}>Mã mẫu thật:</span>
+            {samples.map((s) => (
+              <button
+                key={s.code}
+                type="button"
+                className={`btn xs ${s.isRecall ? 'danger' : 'ghost'}`}
+                onClick={() => { setCode(s.code); doTrace(s.code) }}
+              >
+                <span className="mono">{s.code}</span> ({s.subLabel})
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}
 
       {res && (
-        <div className="grid-2">
-          <div className="card" style={{ borderLeft: '5px solid var(--success)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center', marginBottom: 14 }}>
-              <div>
-                <span className="badge success" style={{ marginBottom: 6 }}>✓ Xác thực nguồn gốc hợp lệ</span>
-                <h2 style={{ margin: 0, fontSize: 20 }}>{res.product}</h2>
-                <div className="muted mono" style={{ marginTop: 3 }}>{res.code}</div>
+        <>
+          {res.flagRecall === '1' && (
+            <div className="recall-alert">
+              <div className="recall-alert-title">CẢNH BÁO THU HỒI SẢN PHẨM</div>
+              <div>{res.recallReason || 'Sản phẩm thuộc lô đang được kiểm tra thu hồi.'}</div>
+            </div>
+          )}
+
+          <div className="grid-2">
+            <div className="card" style={{ borderLeft: `5px solid ${res.flagRecall === '1' ? 'var(--danger)' : 'var(--success)'}` }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center', marginBottom: 14 }}>
+                <div>
+                  <span className={`badge ${res.flagRecall === '1' ? 'danger' : 'success'}`} style={{ marginBottom: 6 }}>
+                    {res.flagRecall === '1' ? '! Đang áp dụng cảnh báo thu hồi' : '✓ Xác thực nguồn gốc hợp lệ'}
+                  </span>
+                  <h2 style={{ margin: 0, fontSize: 20 }}>{res.product}</h2>
+                  <div className="muted mono" style={{ marginTop: 3 }}>{res.code}</div>
+                </div>
+                <QrBadgeSvg code={res.code} />
               </div>
-              <QrBadgeSvg code={res.code} />
+
+              <dl className="dl" style={{ marginBottom: 14 }}>
+                <dt>Mã GTIN</dt><dd className="mono">{res.gtin || '—'}</dd>
+                <dt>Xuất xứ</dt><dd>{res.origin || '—'}</dd>
+                <dt>Nhà sản xuất</dt><dd>{res.manufacturer || '—'}</dd>
+                <dt>Số lô</dt><dd className="mono">{res.lotNo || '—'}</dd>
+                {res.serialNo && <><dt>Serial tem</dt><dd className="mono">{res.serialNo}</dd></>}
+                {res.boxNo && <><dt>Mã hộp</dt><dd className="mono">{res.boxNo}</dd></>}
+                {res.canNo && <><dt>Mã thùng</dt><dd className="mono">{res.canNo}</dd></>}
+              </dl>
+
+              <WorkflowStepper
+                steps={GS1_STEPS}
+                currentIdx={res.lastStageIndex ?? Math.max(0, Math.min(7, (res.journey?.length || 1) - 1))}
+              />
+
+              <div className="section-t">Hành trình chuỗi cung ứng ({res.journey?.length || 0} chặng)</div>
+              <div className="timeline">
+                {(res.journey || []).map((e, i) => (
+                  <div key={i} className="timeline-item">
+                    <div className={`timeline-dot ${i === res.journey.length - 1 ? 'ok' : ''}`} />
+                    <b>{e.stage}</b> <span className="muted" style={{ fontSize: 12 }}>{fmtDateTime(e.occurredAt)}</span>
+                    <div className="muted" style={{ fontSize: 13 }}>
+                      {e.actor || '—'} · {e.location || '—'}{e.note ? ` — ${e.note}` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            <dl className="dl" style={{ marginBottom: 14 }}>
-              <dt>Mã GTIN</dt><dd className="mono">{res.gtin || '—'}</dd>
-              <dt>Xuất xứ</dt><dd>{res.origin || '—'}</dd>
-              <dt>Nhà sản xuất</dt><dd>{res.manufacturer || '—'}</dd>
-              <dt>Số lô</dt><dd>{res.lotNo || '—'}</dd>
-            </dl>
-
-            <WorkflowStepper
-              steps={GS1_STEPS}
-              currentIdx={Math.max(0, Math.min(7, (res.journey?.length || 1) - 1))}
-            />
-
-            <div className="section-t">Hành trình chuỗi cung ứng ({res.journey?.length || 0} chặng)</div>
-            <div className="timeline">
-              {(res.journey || []).map((e, i) => (
-                <div key={i} className="timeline-item">
-                  <div className={`timeline-dot ${i === res.journey.length - 1 ? 'ok' : ''}`} />
-                  <b>{e.stage}</b> <span className="muted" style={{ fontSize: 12 }}>{fmtDateTime(e.occurredAt)}</span>
-                  <div className="muted" style={{ fontSize: 13 }}>
-                    {e.actor || '—'} · {e.location || '—'}{e.note ? ` — ${e.note}` : ''}
+            <div className="card">
+              <h2>Thông báo khuyến mãi khi quét tem</h2>
+              <p className="muted" style={{ marginTop: 0 }}>Các chương trình ưu đãi chính hãng đang áp dụng cho người tiêu dùng.</p>
+              {notifs.map((n) => (
+                <div key={n.id} style={{ padding: 12, borderRadius: 10, background: '#fefce8', border: '1px solid #fde047', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <b className="mono">{n.notiFSNo}</b>
+                    <span className="pill">{n.effDateStart} → {n.effDateEnd}</span>
                   </div>
+                  <div style={{ marginTop: 6, fontWeight: 600 }}>{n.notifyDesc}</div>
+                  {n.remark && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{n.remark}</div>}
                 </div>
               ))}
+              {notifs.length === 0 && <p className="muted">Không có chương trình khuyến mãi đang hoạt động.</p>}
             </div>
           </div>
-
-          <div className="card">
-            <h2>Thông báo khuyến mãi khi quét tem (port 1:1 ShowPopupKhuyenmai)</h2>
-            <p className="muted" style={{ marginTop: 0 }}>Hiển thị các chương trình khuyến mãi đang hiệu lực từ bảng <code>Mst_NotifyForSearch</code>.</p>
-            {notifs.map((n) => (
-              <div key={n.id} style={{ padding: 12, borderRadius: 10, background: '#fefce8', border: '1px solid #fde047', marginBottom: 10 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <b className="mono">{n.notiFSNo}</b>
-                  <span className="pill">{n.effDateStart} → {n.effDateEnd}</span>
-                </div>
-                <div style={{ marginTop: 6, fontWeight: 600 }}>{n.notifyDesc}</div>
-                {n.remark && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{n.remark}</div>}
-              </div>
-            ))}
-            {notifs.length === 0 && <p className="muted">Không có chương trình khuyến mãi đang hoạt động.</p>}
-          </div>
-        </div>
+        </>
       )}
     </>
   )

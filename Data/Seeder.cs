@@ -140,6 +140,31 @@ public static class Seeder
             });
         }
         await db.SaveChangesAsync();
+
+        // Lô mẫu có trạng thái cảnh báo thu hồi (FlagRecall = "1") phục vụ kiểm định quy trình thu hồi & cảnh báo người tiêu dùng
+        if (!await db.Units.AnyAsync(u => u.Code == "89VGC2026016") && prodByCode.TryGetValue("893501110002", out var recallProd))
+        {
+            db.Units.Add(new TraceUnit
+            {
+                ProductId = recallProd.Id,
+                LotNo = "LOT-VG514-RC",
+                Code = "89VGC2026016",
+                CreatedAt = DateTime.Now.AddDays(-12),
+                FlagRecall = "1",
+                RecallReason = "Thu hồi kiểm tra van ổn nhiệt lô 04/2026 — Quý khách vui lòng ngừng sử dụng và liên hệ điểm bán hoặc hotline để đổi mới miễn phí.",
+                RecalledAt = DateTime.Now.AddDays(-1),
+                RecalledBy = "kcs01",
+                Events =
+                [
+                    new TraceEvent { Type = EventType.Produced, Location = recallProd.Origin ?? "Hưng Yên", Actor = recallProd.Manufacturer ?? "Viglacera Sen Vòi", OccurredAt = DateTime.Now.AddDays(-12), Note = "Xuất xưởng dây chuyền mạ PVD" },
+                    new TraceEvent { Type = EventType.QualityChecked, Location = "Phòng Lab KCS", Actor = "TT Kiểm định chất lượng", OccurredAt = DateTime.Now.AddDays(-11), Note = "Kiểm tra thông số ban đầu" },
+                    new TraceEvent { Type = EventType.Warehoused, Location = "Kho Trung tâm Hưng Yên", Actor = "Thủ kho thành phẩm", OccurredAt = DateTime.Now.AddDays(-9), Note = "Nhập kho thành phẩm" },
+                    new TraceEvent { Type = EventType.Shipped, Location = "Tuyến Hưng Yên - Hà Nội", Actor = "Đội xe Logistics", OccurredAt = DateTime.Now.AddDays(-6), Note = "Vận chuyển tới đại lý" },
+                    new TraceEvent { Type = EventType.Received, Location = "Đại lý Cường Quốc Hà Nội", Actor = "Hệ thống Đại lý ủy quyền", OccurredAt = DateTime.Now.AddDays(-4), Note = "Đã thông báo cách ly & thu hồi lô" }
+                ]
+            });
+            await db.SaveChangesAsync();
+        }
     }
 
     /// <summary>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 
 export function Badge({ text, css }) {
   return <span className={`badge ${css || 'secondary'}`}>{text}</span>
@@ -13,6 +13,33 @@ export function Flash({ msg, onClose }) {
       {onClose && (
         <button type="button" className="btn xs gray" onClick={onClose}>×</button>
       )}
+    </div>
+  )
+}
+
+export function DetailDrawer({ title, subtitle, badge, onClose, wide, children, footer }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose?.() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="drawer-bg" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={wide ? 'drawer wide' : 'drawer'} onClick={(e) => e.stopPropagation()} data-testid="detail-drawer">
+        <div className="drawer-head">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <h2>{title}</h2>
+              {badge}
+            </div>
+            {subtitle && <div className="drawer-sub">{subtitle}</div>}
+          </div>
+          <button type="button" className="btn gray sm" onClick={onClose} aria-label="Đóng ngăn chi tiết">Đóng</button>
+        </div>
+        <div className="drawer-body">{children}</div>
+        {footer && <div className="drawer-foot">{footer}</div>}
+      </div>
     </div>
   )
 }

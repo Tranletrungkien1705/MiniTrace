@@ -115,9 +115,10 @@ public class TraceController(ITraceService svc) : Controller
     [HttpGet]
     public async Task<IActionResult> Index(string? code)
     {
-        if (string.IsNullOrWhiteSpace(code)) return View((TraceUnit?)null);
-        ViewBag.Code = code;
-        return View(await svc.PublicLookupAsync(code));
+        ViewBag.Samples = await svc.GetPublicSamplesAsync();
+        if (string.IsNullOrWhiteSpace(code)) return View((UnifiedTraceResult?)null);
+        ViewBag.Code = code.Trim();
+        return View(await svc.PublicUnifiedLookupAsync(code));
     }
 }
 

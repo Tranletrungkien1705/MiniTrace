@@ -43,6 +43,10 @@ public class TraceUnit : IOrgOwned
     public int ProductId { get; set; }
     public string LotNo { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public string FlagRecall { get; set; } = "0";        // Cờ thu hồi / cảnh báo sản phẩm (1: thu hồi, 0: bình thường)
+    public string? RecallReason { get; set; }             // Lý do thu hồi / cảnh báo
+    public DateTime? RecalledAt { get; set; }             // Thời điểm phát lệnh thu hồi
+    public string? RecalledBy { get; set; }               // Người phát lệnh thu hồi
 
     public Product Product { get; set; } = null!;
     public List<TraceEvent> Events { get; set; } = [];
@@ -292,6 +296,10 @@ public class InvInventoryBalanceSerial : IOrgOwned
     public string? OriginalInvCode { get; set; }          // Mã kho gốc ban đầu
     public DateTime CreateDTime { get; set; } = DateTime.Now; // Ngày tạo bản ghi
     public DateTime UpdateDTime { get; set; } = DateTime.Now; // Ngày cập nhật bản ghi
+    public string FlagRecall { get; set; } = "0";        // Cờ thu hồi / cảnh báo (1: thu hồi, 0: bình thường)
+    public string? RecallReason { get; set; }             // Lý do thu hồi / cảnh báo
+    public string? RecalledAt { get; set; }               // Thời điểm phát lệnh thu hồi
+    public string? RecalledBy { get; set; }               // Người phát lệnh thu hồi
 }
 
 /// <summary>Phiếu nhập kho thành phẩm — port 1:1 bảng InvF_InventoryInFG.</summary>
