@@ -23,6 +23,10 @@ builder.Services.AddScoped<ITraceService, TraceService>();
 builder.Services.AddScoped<IInventoryReportAndSerialService, InventoryReportAndSerialService>();
 builder.Services.AddScoped<IMasterCatalogService, MasterCatalogService>();
 builder.Services.AddScoped<ISystemAndGeoService, SystemAndGeoService>();
+builder.Services.AddScoped<IMediaLibraryService, MediaLibraryService>();
+builder.Services.AddScoped<IContactInquiryService, ContactInquiryService>();
+builder.Services.AddScoped<IAccountAuthService, AccountAuthService>();
+builder.Services.AddScoped<IBrandPinService, BrandPinService>();
 builder.Services.AddHttpClient();   // đồng bộ danh mục từ MiniPIM
 builder.Services.AddFleetObs();
 builder.Services.AddControllersWithViews();

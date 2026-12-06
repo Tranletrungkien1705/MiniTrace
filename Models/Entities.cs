@@ -1236,3 +1236,248 @@ public class MstNotifyForSearchSaveReq
     public string? Remark { get; set; }
     public string? Actor { get; set; }
 }
+
+// ============================================================================
+// WAVE 7 (100% COVERAGE) — PORT 1:1 4 MÀN HÌNH CUỐI (Pickup, Contact, Login, Scripts)
+// ============================================================================
+
+/// <summary>Thư mục quản lý tài nguyên ảnh/tài liệu — port 1:1 NetAdvImage/Pickup.aspx.</summary>
+[Table("NetAdv_MediaFolder")]
+public class NetAdvMediaFolder : IOrgOwned
+{
+    /// <summary>Khóa chính tự tăng.</summary>
+    public int Id { get; set; }
+    /// <summary>Mã định danh tổ chức sở hữu dữ liệu (Multi-tenant).</summary>
+    public Guid OrgId { get; set; }
+    /// <summary>Mã thư mục duy nhất trong tenant.</summary>
+    public string FolderCode { get; set; } = "";
+    /// <summary>Tên hiển thị của thư mục.</summary>
+    public string FolderName { get; set; } = "";
+    /// <summary>Mã thư mục cha (rỗng nếu là thư mục gốc).</summary>
+    public string? ParentFolderCode { get; set; }
+    /// <summary>Mã đơn vị gắn với thư mục upload (DLCodeFolder).</summary>
+    public string? DLCode { get; set; }
+    /// <summary>Đánh dấu thư mục gốc không được phép xóa/đổi tên.</summary>
+    public bool IsRoot { get; set; }
+    /// <summary>Cờ trạng thái hoạt động (1/0).</summary>
+    public string FlagActive { get; set; } = "1";
+    /// <summary>Thời điểm tạo thư mục.</summary>
+    public DateTime CreateDTime { get; set; } = DateTime.Now;
+    /// <summary>Người tạo thư mục.</summary>
+    public string? CreateBy { get; set; }
+    /// <summary>Người cập nhật cuối.</summary>
+    public string? UpdateBy { get; set; }
+}
+
+/// <summary>Tệp hình ảnh / tài liệu đính kèm — port 1:1 NetAdvImage/Pickup.aspx.</summary>
+[Table("NetAdv_MediaFile")]
+public class NetAdvMediaFile : IOrgOwned
+{
+    /// <summary>Khóa chính tự tăng.</summary>
+    public int Id { get; set; }
+    /// <summary>Mã định danh tổ chức sở hữu dữ liệu (Multi-tenant).</summary>
+    public Guid OrgId { get; set; }
+    /// <summary>Mã thư mục chứa tệp.</summary>
+    public string FolderCode { get; set; } = "";
+    /// <summary>Tên tệp gốc kèm phần mở rộng.</summary>
+    public string FileName { get; set; } = "";
+    /// <summary>Tiêu đề / mô tả thay thế (alt text).</summary>
+    public string? Title { get; set; }
+    /// <summary>Loại nội dung MIME (image/png, image/svg+xml...).</summary>
+    public string MimeType { get; set; } = "image/png";
+    /// <summary>Dung lượng tệp tính theo byte.</summary>
+    public long SizeBytes { get; set; }
+    /// <summary>Đường dẫn hoặc URL truy cập ảnh.</summary>
+    public string Url { get; set; } = "";
+    /// <summary>Nội dung Data URI / Base64 phục vụ lưu trữ bền vững trên Neon Postgres &amp; SQLite.</summary>
+    public string? DataBase64 { get; set; }
+    /// <summary>Cờ trạng thái hoạt động (1/0).</summary>
+    public string FlagActive { get; set; } = "1";
+    /// <summary>Thời điểm tải lên.</summary>
+    public DateTime CreateDTime { get; set; } = DateTime.Now;
+    /// <summary>Người tải lên.</summary>
+    public string? CreateBy { get; set; }
+}
+
+/// <summary>Phiếu liên hệ &amp; hỗ trợ khách hàng — port 1:1 Home/Contact.cshtml.</summary>
+[Table("Home_ContactInquiry")]
+public class HomeContactInquiry : IOrgOwned
+{
+    /// <summary>Khóa chính tự tăng.</summary>
+    public int Id { get; set; }
+    /// <summary>Mã định danh tổ chức sở hữu dữ liệu (Multi-tenant).</summary>
+    public Guid OrgId { get; set; }
+    /// <summary>Mã phiếu yêu cầu hỗ trợ.</summary>
+    public string TicketNo { get; set; } = "";
+    /// <summary>Họ tên người liên hệ.</summary>
+    public string FullName { get; set; } = "";
+    /// <summary>Địa chỉ email phản hồi.</summary>
+    public string Email { get; set; } = "";
+    /// <summary>Số điện thoại liên hệ.</summary>
+    public string? PhoneNo { get; set; }
+    /// <summary>Tên doanh nghiệp / đại lý.</summary>
+    public string? Company { get; set; }
+    /// <summary>Chủ đề yêu cầu hỗ trợ.</summary>
+    public string Subject { get; set; } = "";
+    /// <summary>Nội dung chi tiết yêu cầu.</summary>
+    public string Message { get; set; } = "";
+    /// <summary>Trạng thái xử lý (NEW / PROCESSING / RESOLVED).</summary>
+    public string Status { get; set; } = "NEW";
+    /// <summary>Thời điểm gửi yêu cầu.</summary>
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    /// <summary>Tài khoản gửi yêu cầu.</summary>
+    public string? CreateBy { get; set; }
+}
+
+/// <summary>Nhật ký kiểm tra mã PIN và kích hoạt bảo hành điện tử — port 1:1 pi/Scripts.cshtml.</summary>
+[Table("Inv_WarrantyActivationLog")]
+public class InvWarrantyActivationLog : IOrgOwned
+{
+    /// <summary>Khóa chính tự tăng.</summary>
+    public int Id { get; set; }
+    /// <summary>Mã định danh tổ chức sở hữu dữ liệu (Multi-tenant).</summary>
+    public Guid OrgId { get; set; }
+    /// <summary>Số serial thực tế trên tem xác thực.</summary>
+    public string SerialNo_Actual { get; set; } = "";
+    /// <summary>Mã PIN bí mật đã đối chiếu.</summary>
+    public string SecretNo { get; set; } = "";
+    /// <summary>Mã sản phẩm tương ứng (Mst_Part).</summary>
+    public string? PartCode { get; set; }
+    /// <summary>Tên khách hàng kích hoạt bảo hành.</summary>
+    public string CustomerName { get; set; } = "";
+    /// <summary>Số điện thoại khách hàng (đã kiểm định dạng VN).</summary>
+    public string CustomerPhoneNo { get; set; } = "";
+    /// <summary>Địa chỉ khách hàng.</summary>
+    public string? CustomerAddress { get; set; }
+    /// <summary>Địa chỉ IP khách hàng khi quét tem.</summary>
+    public string? IPAddress { get; set; }
+    /// <summary>Khu vực suy ra từ IP.</summary>
+    public string? IPLocation { get; set; }
+    /// <summary>Vĩ độ GPS trình duyệt ghi nhận.</summary>
+    public string? MapLatitude { get; set; }
+    /// <summary>Kinh độ GPS trình duyệt ghi nhận.</summary>
+    public string? MapLongitude { get; set; }
+    /// <summary>Độ lệch múi giờ client (UTC offset).</summary>
+    public string? UTCOffset { get; set; }
+    /// <summary>Trạng thái tem khuyến mãi (ZERO.0 / OK / SUCCESS...).</summary>
+    public string PrizeStampStatus { get; set; } = InvConst.ClientPrizeStampStatus.Ok;
+    /// <summary>Thông điệp kết quả kích hoạt trả về cho người dùng.</summary>
+    public string WarrantyResult { get; set; } = "";
+    /// <summary>Thời điểm kích hoạt bảo hành.</summary>
+    public DateTime ActivatedAt { get; set; } = DateTime.Now;
+    /// <summary>Người / kênh thực hiện kích hoạt.</summary>
+    public string? CreateBy { get; set; }
+}
+
+/// <summary>DTO yêu cầu tạo hoặc đổi tên thư mục ảnh (NetAdvImage/Pickup).</summary>
+public class MediaFolderSaveReq
+{
+    /// <summary>Tên thư mục mới.</summary>
+    public string? FolderName { get; set; }
+    /// <summary>Mã thư mục cha.</summary>
+    public string? ParentFolderCode { get; set; }
+    /// <summary>Mã đơn vị gắn với thư mục.</summary>
+    public string? DLCode { get; set; }
+    /// <summary>Người thao tác.</summary>
+    public string? Actor { get; set; }
+}
+
+/// <summary>DTO yêu cầu lưu tệp ảnh vào thư viện (NetAdvImage/Pickup).</summary>
+public class MediaFileSaveReq
+{
+    /// <summary>Mã thư mục đích.</summary>
+    public string? FolderCode { get; set; }
+    /// <summary>Tên tệp gốc.</summary>
+    public string? FileName { get; set; }
+    /// <summary>Tiêu đề mô tả ảnh.</summary>
+    public string? Title { get; set; }
+    /// <summary>Loại MIME của tệp.</summary>
+    public string? MimeType { get; set; }
+    /// <summary>Dung lượng tệp (byte).</summary>
+    public long SizeBytes { get; set; }
+    /// <summary>URL ảnh (nếu liên kết ngoài hoặc đường dẫn tĩnh).</summary>
+    public string? Url { get; set; }
+    /// <summary>Dữ liệu Base64 / Data URI của tệp.</summary>
+    public string? DataBase64 { get; set; }
+    /// <summary>Người tải lên.</summary>
+    public string? Actor { get; set; }
+}
+
+/// <summary>DTO gửi yêu cầu liên hệ hỗ trợ (Home/Contact).</summary>
+public class ContactInquiryReq
+{
+    /// <summary>Họ và tên người gửi.</summary>
+    public string? FullName { get; set; }
+    /// <summary>Email người gửi.</summary>
+    public string? Email { get; set; }
+    /// <summary>Số điện thoại.</summary>
+    public string? PhoneNo { get; set; }
+    /// <summary>Tên công ty / đơn vị.</summary>
+    public string? Company { get; set; }
+    /// <summary>Chủ đề liên hệ.</summary>
+    public string? Subject { get; set; }
+    /// <summary>Nội dung chi tiết.</summary>
+    public string? Message { get; set; }
+    /// <summary>Người tạo.</summary>
+    public string? Actor { get; set; }
+}
+
+/// <summary>DTO đăng nhập hệ thống (Account/Login).</summary>
+public class AccountLoginReq
+{
+    /// <summary>Tên đăng nhập (SysUser.Code).</summary>
+    public string? UserName { get; set; }
+    /// <summary>Mật khẩu đăng nhập.</summary>
+    public string? Password { get; set; }
+    /// <summary>Ghi nhớ phiên đăng nhập.</summary>
+    public bool RememberMe { get; set; }
+    /// <summary>Đường dẫn quay lại sau khi đăng nhập.</summary>
+    public string? ReturnUrl { get; set; }
+}
+
+/// <summary>DTO đổi mật khẩu người dùng (Account/ChangePassword).</summary>
+public class AccountChangePasswordReq
+{
+    /// <summary>Mã người dùng cần đổi mật khẩu.</summary>
+    public string? UserCode { get; set; }
+    /// <summary>Mật khẩu mới.</summary>
+    public string? NewPassword { get; set; }
+    /// <summary>Xác nhận mật khẩu mới.</summary>
+    public string? ConfirmPassword { get; set; }
+}
+
+/// <summary>DTO kiểm tra mã PIN bí mật của tem chống giả (pi/Scripts PINChecked).</summary>
+public class CheckPinReq
+{
+    /// <summary>Mã serial thực tế hoặc URL QR trên tem.</summary>
+    public string? SerialOrCode { get; set; }
+    /// <summary>Mã PIN bí mật cào từ tem.</summary>
+    public string? Pin { get; set; }
+}
+
+/// <summary>DTO kích hoạt bảo hành điện tử bằng mã PIN (pi/Scripts ActivePIN).</summary>
+public class ActivatePinReq
+{
+    /// <summary>Mã serial thực tế hoặc URL QR trên tem.</summary>
+    public string? SerialOrCode { get; set; }
+    /// <summary>Mã PIN bí mật cào từ tem.</summary>
+    public string? Pin { get; set; }
+    /// <summary>Họ tên khách hàng.</summary>
+    public string? CustomerName { get; set; }
+    /// <summary>Số điện thoại khách hàng.</summary>
+    public string? CustomerPhoneNo { get; set; }
+    /// <summary>Địa chỉ khách hàng.</summary>
+    public string? CustomerAddress { get; set; }
+    /// <summary>Địa chỉ IP client.</summary>
+    public string? IPAddress { get; set; }
+    /// <summary>Vị trí thành phố theo IP.</summary>
+    public string? IPLocation { get; set; }
+    /// <summary>Vĩ độ GPS.</summary>
+    public string? MapLatitude { get; set; }
+    /// <summary>Kinh độ GPS.</summary>
+    public string? MapLongitude { get; set; }
+    /// <summary>Độ lệch múi giờ UTC.</summary>
+    public string? UTCOffset { get; set; }
+    /// <summary>Người thực hiện.</summary>
+    public string? Actor { get; set; }
+}

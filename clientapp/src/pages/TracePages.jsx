@@ -1,7 +1,14 @@
+/**
+ * TracePages.jsx — Quản lý Đơn vị truy xuất (TraceUnits), Sản phẩm GS1 và Tra cứu công khai QR.
+ * Tích hợp WorkflowStepper 8 chặng chuẩn GS1 CTE/KDE.
+ */
 import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, STAGES } from '../api'
 import { Badge, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { WorkflowStepper } from '../components/EnterprisePrimitives'
+
+const GS1_STEPS = ['Sản xuất', 'Kiểm định', 'Đóng gói', 'Nhập kho', 'Vận chuyển', 'Đại lý', 'Bày bán', 'Đã bán']
 
 function ProductPickerModal({ products, onSelect, onClose }) {
   return (
@@ -23,6 +30,10 @@ function ProductPickerModal({ products, onSelect, onClose }) {
   )
 }
 
+/**
+ * Màn hình Quản lý Đơn vị & Lô truy xuất (GS1 CTE/KDE).
+ * @returns {JSX.Element}
+ */
 export function TraceUnitsPage() {
   const nav = useNavigate()
   const [rows, setRows] = useState([])
@@ -444,17 +455,7 @@ function UnitDetailModal({ id, onClose, onChanged }) {
         </dd>
       </dl>
 
-      <div className="stepper">
-        {STAGES.map((s) => {
-          const isDone = s.id < curStage
-          const isCur = s.id === curStage
-          return (
-            <span key={s.id} className={`step-chip ${isDone ? 'done' : isCur ? 'current' : ''}`}>
-              {isDone ? '✓' : isCur ? '●' : '○'} {s.text}
-            </span>
-          )
-        })}
-      </div>
+      <WorkflowStepper steps={GS1_STEPS} currentIdx={curStage >= 0 ? curStage : 0} />
 
       <div className="section-t">Lịch sử sự kiện ({u.events.length} chặng)</div>
       <div className="timeline">
@@ -515,6 +516,10 @@ function UnitDetailModal({ id, onClose, onChanged }) {
   )
 }
 
+/**
+ * Màn hình Quản lý Sản phẩm truy xuất (GS1) & Đồng bộ MiniPIM.
+ * @returns {JSX.Element}
+ */
 export function TraceProductsPage() {
   const [rows, setRows] = useState([])
   const [q, setQ] = useState('')
@@ -755,6 +760,10 @@ function QrBadgeSvg({ code }) {
   )
 }
 
+/**
+ * Trang Tra cứu nguồn gốc công khai theo mã QR & Thông báo khuyến mãi.
+ * @returns {JSX.Element}
+ */
 export function PublicTracePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [code, setCode] = useState(searchParams.get('code') || '89DEMO0001AB')
@@ -827,6 +836,11 @@ export function PublicTracePage() {
               <dt>Nhà sản xuất</dt><dd>{res.manufacturer || '—'}</dd>
               <dt>Số lô</dt><dd>{res.lotNo || '—'}</dd>
             </dl>
+
+            <WorkflowStepper
+              steps={GS1_STEPS}
+              currentIdx={Math.max(0, Math.min(7, (res.journey?.length || 1) - 1))}
+            />
 
             <div className="section-t">Hành trình chuỗi cung ứng ({res.journey?.length || 0} chặng)</div>
             <div className="timeline">

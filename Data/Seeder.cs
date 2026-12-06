@@ -4,8 +4,12 @@ using MiniTrace.Models;
 
 namespace MiniTrace.Data;
 
+/// <summary>
+/// Khởi tạo và đồng bộ lược đồ + dữ liệu mẫu cho SQLite &amp; Neon PostgreSQL (idempotent).
+/// </summary>
 public static class Seeder
 {
+    /// <summary>Chạy di trú lược đồ và nạp dữ liệu mẫu chuẩn GS1 / iNOS InBrand.</summary>
     public static async Task SeedAsync(AppDbContext db)
     {
         await db.Database.EnsureCreatedAsync();
@@ -14,28 +18,128 @@ public static class Seeder
 
         if (!await db.Orgs.AnyAsync(o => o.Id == TenantContext.DefaultOrgId))
         {
-            db.Orgs.Add(new Org { Id = TenantContext.DefaultOrgId, Name = "Demo Trace", ApiKey = TenantContext.DefaultApiKey });
+            db.Orgs.Add(new Org { Id = TenantContext.DefaultOrgId, Name = "Viglacera × InBrand Trace", ApiKey = TenantContext.DefaultApiKey });
             await db.SaveChangesAsync();
         }
-        if (!await db.Products.AnyAsync())
-        {
-            var p = new Product { Code = "8930001001", Name = "Gạo ST25 túi 5kg", Origin = "Sóc Trăng", Manufacturer = "HTX Lúa gạo ST" };
-            db.Products.Add(p); await db.SaveChangesAsync();
-
-            // 1 đơn vị truy xuất mẫu đã đi qua vài bước
-            var unit = new TraceUnit { ProductId = p.Id, LotNo = "L2026-001", Code = "89DEMO0001AB",
-                Events = [
-                    new TraceEvent { Type = EventType.Produced, Location = "Sóc Trăng", Actor = "HTX Lúa gạo ST", OccurredAt = DateTime.Now.AddDays(-20), Note = "Thu hoạch + xay xát" },
-                    new TraceEvent { Type = EventType.QualityChecked, Location = "PTN Cần Thơ", Actor = "TT Kiểm định NN", OccurredAt = DateTime.Now.AddDays(-18), Note = "Đạt VietGAP" },
-                    new TraceEvent { Type = EventType.Packed, Location = "Nhà máy Sóc Trăng", Actor = "HTX Lúa gạo ST", OccurredAt = DateTime.Now.AddDays(-15) },
-                    new TraceEvent { Type = EventType.Shipped, Location = "Sóc Trăng → TP.HCM", Actor = "GHTK", OccurredAt = DateTime.Now.AddDays(-10) },
-                    new TraceEvent { Type = EventType.Received, Location = "Siêu thị Q.1 TP.HCM", Actor = "Co.opmart", OccurredAt = DateTime.Now.AddDays(-8) },
-                ] };
-            db.Units.Add(unit);
-            await db.SaveChangesAsync();
-        }
+        await SeedTraceProductsAndUnitsAsync(db);
 
         await SeedInventoryInBrandAsync(db);
+        await SeedWave7EnterpriseDataAsync(db);
+    }
+
+    /// <summary>Nạp 14 sản phẩm GS1 và 16 đơn vị truy xuất phủ đủ 8 giai đoạn CTE/KDE.</summary>
+    private static async Task SeedTraceProductsAndUnitsAsync(AppDbContext db)
+    {
+        var catalog = new (string Code, string Name, string Origin, string Manufacturer)[]
+        {
+            ("8930001001", "Gạo ST25 túi 5kg", "Sóc Trăng", "HTX Lúa gạo ST"),
+            ("893501110001", "Vòi chậu nóng lạnh Viglacera VG111", "Hưng Yên", "Viglacera Sen Vòi"),
+            ("893501110002", "Sen tắm cây nhiệt độ VG514", "Hưng Yên", "Viglacera Sen Vòi"),
+            ("893501110003", "Bàn cầu 1 khối Viglacera V199 Men Nano", "Hải Phòng", "Viglacera Sứ Thủy Nguyên"),
+            ("893501110004", "Chậu rửa đặt bàn Viglacera V50", "Bắc Ninh", "Viglacera Sứ Tiên Sơn"),
+            ("893501110005", "Gạch Granite Eurotile 60x60cm", "Bà Rịa - Vũng Tàu", "Viglacera Eurotile"),
+            ("893600210001", "Cà phê Arabica Cầu Đất rang mộc 500g", "Lâm Đồng", "Nông trại Cầu Đất Farm"),
+            ("893600210002", "Nước mắm nhĩ Phú Quốc 40° đạm 500ml", "Kiên Giang", "Nhà thùng Khải Hoàn"),
+            ("893600210003", "Chè Tân Cương đặc biệt 250g", "Thái Nguyên", "HTX Chè Hảo Đạt"),
+            ("893600210004", "Hồ tiêu đen hữu cơ Chư Sê 200g", "Gia Lai", "HTX Tiêu Chư Sê"),
+            ("893600210005", "Mật ong hoa nhãn Hưng Yên 500ml", "Hưng Yên", "HTX Ong Phố Hiến"),
+            ("893600210006", "Vải thiều Lục Ngạn GlobalGAP hộp 2kg", "Bắc Giang", "HTX Nông sản Lục Ngạn"),
+            ("893600210007", "Tôm sú sinh thái Cà Mau IQF 1kg", "Cà Mau", "Thủy sản Minh Phú"),
+            ("893600210008", "Yến sào Khánh Hòa tinh chế 100g", "Khánh Hòa", "Sanest Khánh Hòa")
+        };
+
+        var existingCodes = (await db.Products.AsNoTracking().Select(p => p.Code).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (code, name, origin, mfg) in catalog)
+        {
+            if (!existingCodes.Contains(code))
+                db.Products.Add(new Product { Code = code, Name = name, Origin = origin, Manufacturer = mfg });
+        }
+        await db.SaveChangesAsync();
+
+        var prodByCode = (await db.Products.AsNoTracking().ToListAsync()).ToDictionary(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+
+        if (!await db.Units.AnyAsync(u => u.Code == "89DEMO0001AB") && prodByCode.TryGetValue("8930001001", out var p0))
+        {
+            db.Units.Add(new TraceUnit
+            {
+                ProductId = p0.Id, LotNo = "L2026-001", Code = "89DEMO0001AB",
+                Events =
+                [
+                    new TraceEvent { Type = EventType.Produced, Location = "Sóc Trăng", Actor = "HTX Lúa gạo ST", OccurredAt = DateTime.Now.AddDays(-20), Note = "Thu hoạch + xay xát" },
+                    new TraceEvent { Type = EventType.QualityChecked, Location = "PTN Cần Thơ", Actor = "TT Kiểm định NN", OccurredAt = DateTime.Now.AddDays(-18), Note = "Đạt VietGAP" },
+                    new TraceEvent { Type = EventType.Packed, Location = "Nhà máy Sóc Trăng", Actor = "HTX Lúa gạo ST", OccurredAt = DateTime.Now.AddDays(-15), Note = "Đóng túi hút chân không 5kg" },
+                    new TraceEvent { Type = EventType.Warehoused, Location = "Kho Trung tâm Cần Thơ", Actor = "Kho Nông sản ĐBSCL", OccurredAt = DateTime.Now.AddDays(-12), Note = "Nhập kho thành phẩm" },
+                    new TraceEvent { Type = EventType.Shipped, Location = "Sóc Trăng → TP.HCM", Actor = "GHTK Logistics", OccurredAt = DateTime.Now.AddDays(-10), Note = "Xe lạnh chuyên dụng" },
+                    new TraceEvent { Type = EventType.Received, Location = "Siêu thị Q.1 TP.HCM", Actor = "Co.opmart", OccurredAt = DateTime.Now.AddDays(-8), Note = "Đại lý đã kiểm nhận đủ lô" },
+                ]
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // 15 đơn vị truy xuất bổ sung phủ đủ 8 giai đoạn GS1 (Produced -> Sold)
+        var unitSpecs = new (string Code, string ProdCode, string Lot, int MaxStage, string Note)[]
+        {
+            ("89VGC2026001", "893501110001", "LOT-VG111-01", 7, "Đã kích hoạt bảo hành cho khách hàng"),
+            ("89VGC2026002", "893501110002", "LOT-VG514-01", 7, "Đã bán tại Showroom Hải Linh"),
+            ("89VGC2026003", "893501110003", "LOT-V199-01",  6, "Đang bày bán tại Showroom Q.10"),
+            ("89VGC2026004", "893501110004", "LOT-V50-01",   6, "Trưng bày đại lý Cường Quốc"),
+            ("89VGC2026005", "893501110005", "LOT-EUR-01",   5, "Đã giao tới Đại lý Minh Khai"),
+            ("89VGC2026006", "893600210001", "LOT-CDF-02",   5, "Đã nhận tại Chuỗi bán lẻ WinMart"),
+            ("89VGC2026007", "893600210002", "LOT-PQ-04",    4, "Đang vận chuyển tuyến Kiên Giang - HN"),
+            ("89VGC2026008", "893600210003", "LOT-TC-03",    4, "Đang giao vận đến Kho Hưng Yên"),
+            ("89VGC2026009", "893600210004", "LOT-CS-01",    3, "Lưu kho trung tâm Hưng Yên"),
+            ("89VGC2026010", "893600210005", "LOT-HY-02",    3, "Đã nhập kho đạt chuẩn OCOP 4 sao"),
+            ("89VGC2026011", "893600210006", "LOT-LN-05",    2, "Đóng thùng carton GlobalGAP 2kg"),
+            ("89VGC2026012", "893600210007", "LOT-CM-02",    2, "Đóng gói IQF gắn tem truy xuất QR"),
+            ("89VGC2026013", "893600210008", "LOT-KH-01",    1, "Đã kiểm định hàm lượng dinh dưỡng"),
+            ("89VGC2026014", "893501110001", "LOT-VG111-02", 1, "Kiểm tra áp lực thủy tĩnh KCS đạt"),
+            ("89VGC2026015", "893501110003", "LOT-V199-02",  0, "Mới xuất xưởng dây chuyền nung Nano")
+        };
+
+        var existingUnitCodes = (await db.Units.AsNoTracking().Select(u => u.Code).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var stageMeta = new (string Loc, string Actor, string Note)[]
+        {
+            ("Nhà máy sản xuất", "Tổ SX & Dây chuyền", "Khởi tạo lô sản xuất chuẩn GS1"),
+            ("Phòng Lab KCS", "TT Kiểm định chất lượng", "Đạt chứng nhận QCVN & VietGAP"),
+            ("Xưởng Đóng gói", "Tổ Đóng gói InBrand", "Gắn tem QR & đóng thùng tiêu chuẩn"),
+            ("Kho Trung tâm Hưng Yên", "Thủ kho thành phẩm", "Nhập kho quản lý tồn theo Serial"),
+            ("Tuyến Bắc - Nam", "Đội xe Logistics InBrand", "Xuất kho vận chuyển theo đơn"),
+            ("Đại lý cấp 1", "Hệ thống Đại lý ủy quyền", "Đại lý kiểm đếm và nhận hàng"),
+            ("Showroom / Siêu thị", "Điểm bán lẻ chính hãng", "Niêm yết bày bán trên kệ"),
+            ("Người tiêu dùng", "Khách hàng cuối", "Quét tem QR & kích hoạt bảo hành")
+        };
+
+        var unitIndex = 0;
+        foreach (var spec in unitSpecs)
+        {
+            unitIndex++;
+            if (existingUnitCodes.Contains(spec.Code) || !prodByCode.TryGetValue(spec.ProdCode, out var prod))
+                continue;
+
+            var events = new List<TraceEvent>();
+            var baseDay = -25 - unitIndex;
+            for (var st = 0; st <= spec.MaxStage; st++)
+            {
+                var meta = stageMeta[st];
+                events.Add(new TraceEvent
+                {
+                    Type = (EventType)st,
+                    Location = st == 0 ? (prod.Origin ?? meta.Loc) : meta.Loc,
+                    Actor = st == 0 ? (prod.Manufacturer ?? meta.Actor) : meta.Actor,
+                    OccurredAt = DateTime.Now.AddDays(baseDay + st * 2).AddHours(st),
+                    Note = st == spec.MaxStage ? spec.Note : meta.Note
+                });
+            }
+            db.Units.Add(new TraceUnit
+            {
+                ProductId = prod.Id,
+                LotNo = spec.Lot,
+                Code = spec.Code,
+                CreatedAt = DateTime.Now.AddDays(baseDay),
+                Events = events
+            });
+        }
+        await db.SaveChangesAsync();
     }
 
     /// <summary>
@@ -679,6 +783,212 @@ public static class Seeder
                 }
             );
         }
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Nạp bổ sung dữ liệu doanh nghiệp Việt Nam phong phú cho Đại lý, Serial, Chứng từ kho
+    /// và 4 màn hình cuối (Pickup, Contact, Login, Scripts) mà vẫn bảo toàn toàn bộ 34+ xUnit tests.
+    /// </summary>
+    private static async Task SeedWave7EnterpriseDataAsync(AppDbContext db)
+    {
+        var nowStr = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        var today = DateTime.Now.ToString("yyyy-MM-dd");
+
+        // 1. Mở rộng Mst_Agent lên 10 đại lý (cùng 3 Mst_Dealer = 13 đơn vị/đại lý)
+        var extraAgents = new (string Code, string Prov, string Dist, string Name, string Addr)[]
+        {
+            ("DL-HN02", "HN", "DD", "Đại lý Minh Khai Hà Nội", "218 Tây Sơn, Đống Đa, Hà Nội"),
+            ("DL-HN03", "HN", "TX", "Showroom Viglacera Thanh Xuân", "105 Khuất Duy Tiến, Thanh Xuân, Hà Nội"),
+            ("DL-HCM01", "HCM", "Q1", "Tổng đại lý Miền Nam Sài Gòn", "88 Nguyễn Huệ, Q.1, TP.HCM"),
+            ("DL-HY01", "HY", "MH", "Nhà phân phối Phố Nối Hưng Yên", "Km28 Quốc lộ 5, Mỹ Hào, Hưng Yên"),
+            ("DL-HY02", "HY", "VG", "Đại lý Nội thất Ecopark Văn Giang", "KĐT Ecopark, Văn Giang, Hưng Yên"),
+            ("DL-HP01", "HP", "TN", "Đại lý Sứ Vệ Sinh Đất Cảng", "36 Đà Nẵng, Thủy Nguyên, Hải Phòng"),
+            ("DL-BN01", "BN", "TS", "Trung tâm Vật liệu Xây dựng Kinh Bắc", "Lý Thái Tổ, Từ Sơn, Bắc Ninh"),
+            ("DL-BN02", "BN", "TS", "Đại lý Thiết bị Vệ sinh Tiên Sơn", "KCN Tiên Sơn, Từ Sơn, Bắc Ninh")
+        };
+        var existAgents = (await db.MstAgents.AsNoTracking().Select(a => a.AgentCode).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var ag in extraAgents)
+        {
+            if (!existAgents.Contains(ag.Code))
+            {
+                db.MstAgents.Add(new MstAgent
+                {
+                    AgentCode = ag.Code, ProvinceCode = ag.Prov, DistrictCode = ag.Dist,
+                    AgentName = ag.Name, AgentAddress = ag.Addr, FlagActive = "1",
+                    CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+                });
+            }
+        }
+        await db.SaveChangesAsync();
+
+        // 2. Bổ sung 8 dòng Serial balance ở kho TIENSON (dải VGC20260031..0038, giữ nguyên 0009..0024 cho tests)
+        var existSecrets = (await db.InvSecrets.AsNoTracking().Select(s => s.SerialNo_Actual).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var existBoxes = (await db.InvBoxes.AsNoTracking().Select(b => b.BoxNo).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var existSerials = (await db.InvBalanceSerials.AsNoTracking().Select(s => s.SerialNo_Actual).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = 31; i <= 38; i++)
+        {
+            var sAct = $"{InvConst.PrefixSerial}VGC2026{i:0000}";
+            var bNo = $"{InvConst.PrefixBox}B{i:0000}";
+            if (!existSecrets.Contains(sAct))
+                db.InvSecrets.Add(new InvInventorySecret { SerialNo_Actual = sAct, SecretNo = $"SEC{20260000 + i}", Remark = "Dải serial nhà máy Tiên Sơn", CreateBy = "system", LogLUDTime = nowStr });
+            if (!existBoxes.Contains(bNo))
+                db.InvBoxes.Add(new InvInventoryBox { BoxNo = bNo, SecretNo = $"BSEC{20260000 + i}", Remark = "Dải hộp nhà máy Tiên Sơn", LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system" });
+
+            if (!existSerials.Contains(sAct))
+            {
+                var isSold = i <= 34;
+                db.InvBalanceSerials.Add(new InvInventoryBalanceSerial
+                {
+                    InvCode = "TIENSON", OriginalInvCode = "TIENSON", DLCode = "TIENSON",
+                    PartCode = i % 2 == 0 ? "SV-VG514" : "SU-C108",
+                    PMType = i % 2 == 0 ? "SV" : "SU",
+                    SerialNo = sAct, SerialNo_Actual = sAct,
+                    SecretNo = $"SEC{20260000 + i}",
+                    BoxNo = i % 2 == 0 ? bNo : "",
+                    CanNo = $"THU-TS-{20260000 + ((i - 31) / 2) + 1}",
+                    AgentCode = isSold ? "DL-BN01" : "",
+                    UserBox = "kcs02", UserCan = "kcs02", UserKCS = "kcs02",
+                    ProductionDate = today, PackageDate = today,
+                    WarrantyDateStart = i == 31 ? today : null,
+                    FlagMap = "0", FlagUI = "1",
+                    FlagBox = i % 2 == 0 ? "1" : "0",
+                    FlagCan = "1",
+                    FlagSales = isSold ? "1" : "0",
+                    FormInType = InvConst.FormInType.Auto,
+                    IF_InvInFGNo = "IN20260003",
+                    FormOutType = isSold ? InvConst.FormOutType.MaVach : null,
+                    IF_InvOutFGNo = isSold ? "OUT20260003" : null,
+                    CreateDTimeSv = nowStr, InvDTime = nowStr, BoxDTime = nowStr, CanDTime = nowStr,
+                    OutDTime = isSold ? nowStr : null,
+                    CreateBySv = "minitrace", InvBy = "minitrace", BoxBy = "minitrace", CanBy = "minitrace",
+                    OutBy = isSold ? "minitrace" : null,
+                    LUDTime = nowStr, LUBy = "minitrace", LogLUDTime = nowStr, LogLUBy = "minitrace", CreateBy = "system", UpdateBy = "system"
+                });
+            }
+        }
+
+        if (!await db.InvBalances.AnyAsync(b => b.InvCode == "TIENSON" && b.PartCode == "SU-C108"))
+        {
+            db.InvBalances.AddRange(
+                new InvInventoryBalance { InvCode = "TIENSON", PartCode = "SU-C108", QtyTotalOK = 24, QtyAvailOK = 24, QtyPlanTotal = 24, QtyPlanAvail = 24, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" },
+                new InvInventoryBalance { InvCode = "TIENSON", PartCode = "SV-VG514", QtyTotalOK = 16, QtyAvailOK = 16, QtyPlanTotal = 16, QtyPlanAvail = 16, LogLUDTime = nowStr, LogLUBy = "system", CreateBy = "system", UpdateBy = "system" }
+            );
+        }
+        await db.SaveChangesAsync();
+
+        // 3. Bổ sung 6 phiếu nhập/xuất kho thành phẩm (tổng >= 10 phiếu InFG/OutFG)
+        var extraInDocs = new (string No, string Inv, string Dl, string Pm, string Status, string Part, double Qty, string Remark)[]
+        {
+            ("IN20260003", "TIENSON", "TIENSON", "SU", InvConst.DocStatus.Approve, "SU-C108", 24, "Nhập kho Sứ vệ sinh Tiên Sơn đợt 1"),
+            ("IN20260004", "THUYNGUYEN", "THUYNGUYEN", "SU", InvConst.DocStatus.Approve, "SU-C108", 18, "Nhập kho Sứ Thủy Nguyên lô Q2"),
+            ("IN20260005", "TIENSON", "TIENSON", "SV", InvConst.DocStatus.Finish, "SV-VG514", 16, "Hoàn tất nhập kho Sen vòi Tiên Sơn")
+        };
+        foreach (var d in extraInDocs)
+        {
+            if (!await db.InvInFGs.AnyAsync(x => x.IF_InvInFGNo == d.No))
+            {
+                db.InvInFGs.Add(new InvFInventoryInFG
+                {
+                    IF_InvInFGNo = d.No, FormInType = InvConst.FormInType.Auto, InvInType = "FG",
+                    DLCode = d.Dl, InvCode = d.Inv, PMType = d.Pm,
+                    CreateDTimeSv = nowStr, CreateBySv = "kcs02", ApprDTime = nowStr, ApprBy = "admin",
+                    LUDTime = nowStr, LUBy = "admin", IF_InvInFGStatus = d.Status, Remark = d.Remark,
+                    CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+                });
+                db.InvInFGDtls.Add(new InvFInventoryInFGDtl
+                {
+                    IF_InvInFGNo = d.No, PartCode = d.Part, Qty = d.Qty, ProductionDate = today,
+                    IF_InvInFGStatusDtl = d.Status, CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+                });
+            }
+        }
+
+        var extraOutDocs = new (string No, string Inv, string Dl, string Pm, string Status, string Part, double Qty, string Remark)[]
+        {
+            ("OUT20260003", "TIENSON", "TIENSON", "SU", InvConst.DocStatus.Approve, "SU-C108", 4, "Xuất kho đại lý Kinh Bắc theo mã vạch"),
+            ("OUT20260004", "THUYNGUYEN", "THUYNGUYEN", "SU", InvConst.DocStatus.Approve, "SU-C108", 6, "Xuất hàng đại lý Đất Cảng Hải Phòng"),
+            ("OUT20260005", "TIENSON", "TIENSON", "SV", InvConst.DocStatus.Cancel, "SV-VG514", 2, "Phiếu xuất nháp hủy điều chỉnh")
+        };
+        foreach (var d in extraOutDocs)
+        {
+            if (!await db.InvOutFGs.AnyAsync(x => x.IF_InvOutFGNo == d.No))
+            {
+                db.InvOutFGs.Add(new InvFInventoryOutFG
+                {
+                    IF_InvOutFGNo = d.No, FormOutType = InvConst.FormOutType.MaVach, InvOutType = "FG",
+                    InvCode = d.Inv, DLCode = d.Dl, PMType = d.Pm,
+                    CreateDTimeSv = nowStr, CreateBySv = "kcs02",
+                    ApprDTime = d.Status == InvConst.DocStatus.Approve ? nowStr : null,
+                    ApprBy = d.Status == InvConst.DocStatus.Approve ? "admin" : null,
+                    LUDTime = nowStr, LUBy = "admin", IF_InvOutFGStatus = d.Status, Remark = d.Remark,
+                    CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+                });
+                db.InvOutFGDtls.Add(new InvFInventoryOutFGDtl
+                {
+                    IF_InvOutFGNo = d.No, PartCode = d.Part, Qty = d.Qty,
+                    IF_InvOutFGStatusDtl = d.Status, CreateBy = "system", UpdateBy = "system", LogLUDTime = nowStr, LogLUBy = "system"
+                });
+            }
+        }
+
+        // 4. Đảm bảo mật khẩu mặc định cho SysUser phục vụ Account/Login
+        var users = await db.SysUsers.Where(u => u.Password == null || u.Password == "").ToListAsync();
+        foreach (var u in users)
+        {
+            u.Password = u.Code.Equals("admin", StringComparison.OrdinalIgnoreCase) ? "Admin@123"
+                : u.Code.StartsWith("kcs", StringComparison.OrdinalIgnoreCase) ? "Kcs@123"
+                : "User@123";
+        }
+
+        // 5. Thư viện ảnh NetAdvImage (Pickup.aspx)
+        if (!await db.NetAdvMediaFolders.AnyAsync())
+        {
+            db.NetAdvMediaFolders.AddRange(
+                new NetAdvMediaFolder { FolderCode = "ROOT", FolderName = "Uploads / FilesUpload (HUNGYEN)", ParentFolderCode = "", DLCode = "HUNGYEN", IsRoot = true, FlagActive = "1", CreateBy = "system", UpdateBy = "system" },
+                new NetAdvMediaFolder { FolderCode = "FLD_SP", FolderName = "Hình ảnh Sản phẩm", ParentFolderCode = "ROOT", DLCode = "HUNGYEN", IsRoot = false, FlagActive = "1", CreateBy = "system", UpdateBy = "system" },
+                new NetAdvMediaFolder { FolderCode = "FLD_CN", FolderName = "Chứng nhận GS1 & VietGAP", ParentFolderCode = "ROOT", DLCode = "HUNGYEN", IsRoot = false, FlagActive = "1", CreateBy = "system", UpdateBy = "system" },
+                new NetAdvMediaFolder { FolderCode = "FLD_TEM", FolderName = "Mẫu Tem QR Chống giả", ParentFolderCode = "ROOT", DLCode = "HUNGYEN", IsRoot = false, FlagActive = "1", CreateBy = "system", UpdateBy = "system" }
+            );
+            await db.SaveChangesAsync();
+        }
+        if (!await db.NetAdvMediaFiles.AnyAsync())
+        {
+            static string SvgUri(string bg, string label)
+            {
+                var svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='240' height='160'><rect width='240' height='160' rx='12' fill='{bg}'/><text x='120' y='86' font-family='sans-serif' font-size='15' font-weight='bold' text-anchor='middle' fill='#ffffff'>{label}</text></svg>";
+                return "data:image/svg+xml;utf8," + Uri.EscapeDataString(svg);
+            }
+            db.NetAdvMediaFiles.AddRange(
+                new NetAdvMediaFile { FolderCode = "FLD_SP", FileName = "vg111-basin-mixer.svg", Title = "Vòi chậu nóng lạnh VG111", MimeType = "image/svg+xml", SizeBytes = 1240, Url = SvgUri("#065f46", "Viglacera VG111"), FlagActive = "1", CreateBy = "system" },
+                new NetAdvMediaFile { FolderCode = "FLD_SP", FileName = "vg514-shower.svg", Title = "Sen tắm cây nhiệt độ VG514", MimeType = "image/svg+xml", SizeBytes = 1280, Url = SvgUri("#047857", "Sen tam VG514"), FlagActive = "1", CreateBy = "system" },
+                new NetAdvMediaFile { FolderCode = "FLD_SP", FileName = "su-v199-toilet.svg", Title = "Bàn cầu 1 khối V199 Nano", MimeType = "image/svg+xml", SizeBytes = 1310, Url = SvgUri("#0f766e", "Ban cau V199"), FlagActive = "1", CreateBy = "system" },
+                new NetAdvMediaFile { FolderCode = "FLD_CN", FileName = "gs1-vietnam-cert.svg", Title = "Chứng nhận mã số mã vạch GS1", MimeType = "image/svg+xml", SizeBytes = 980, Url = SvgUri("#064e3b", "GS1 Certificate"), FlagActive = "1", CreateBy = "system" },
+                new NetAdvMediaFile { FolderCode = "FLD_CN", FileName = "vietgap-st25.svg", Title = "Chứng nhận VietGAP ST25", MimeType = "image/svg+xml", SizeBytes = 990, Url = SvgUri("#15803d", "VietGAP ST25"), FlagActive = "1", CreateBy = "system" },
+                new NetAdvMediaFile { FolderCode = "FLD_TEM", FileName = "inbrand-qr-pin.svg", Title = "Mẫu tem QR phủ cào PIN", MimeType = "image/svg+xml", SizeBytes = 1120, Url = SvgUri("#1e293b", "Tem QR + PIN"), FlagActive = "1", CreateBy = "system" }
+            );
+        }
+
+        // 6. Yêu cầu liên hệ mẫu (Home/Contact.cshtml)
+        if (!await db.HomeContactInquiries.AnyAsync())
+        {
+            db.HomeContactInquiries.AddRange(
+                new HomeContactInquiry { TicketNo = "CSKH-260401", FullName = "Nguyễn Minh Tuấn", Email = "tuan.nm@dailychienluoc.vn", PhoneNo = "0912345678", Company = "Đại lý Cường Quốc Hà Nội", Subject = "Yêu cầu cấp thêm dải tem QR lô Q2/2026", Message = "Đề nghị phòng kỹ thuật InBrand cấp bổ sung 5.000 mã Serial & Secret PIN cho nhóm Sen vòi VG111.", Status = "PROCESSING", CreatedAt = DateTime.Now.AddDays(-2), CreateBy = "admin" },
+                new HomeContactInquiry { TicketNo = "CSKH-260402", FullName = "Trần Thu Hà", Email = "ha.tt@hailinhgroup.vn", PhoneNo = "0987654321", Company = "Đại lý Hải Linh TP.HCM", Subject = "Hướng dẫn tích hợp máy quét Zebra DS2208", Message = "Nhờ bộ phận vận hành gửi tài liệu cấu hình quét mã ghép Thùng - Hộp tại kho miền Nam.", Status = "RESOLVED", CreatedAt = DateTime.Now.AddDays(-1), CreateBy = "kcs01" },
+                new HomeContactInquiry { TicketNo = "CSKH-260403", FullName = "Lê Hoàng Nam", Email = "nam.lh@khachhang.vn", PhoneNo = "0905112233", Company = "Người tiêu dùng", Subject = "Xác nhận bảo hành điện tử sản phẩm V199", Message = "Tôi đã quét tem và kích hoạt thành công bảo hành 60 tháng, cần tra cứu lại lịch sử bảo hành.", Status = "NEW", CreatedAt = DateTime.Now.AddHours(-4), CreateBy = "guest" }
+            );
+        }
+
+        // 7. Nhật ký kích hoạt bảo hành điện tử bằng mã PIN (pi/Scripts.cshtml)
+        if (!await db.InvWarrantyActivationLogs.AnyAsync())
+        {
+            db.InvWarrantyActivationLogs.AddRange(
+                new InvWarrantyActivationLog { SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260001", SecretNo = "SEC20260001", PartCode = "SV-VG111", CustomerName = "Phạm Quốc Hưng", CustomerPhoneNo = "0912888999", CustomerAddress = "Q. Cầu Giấy, Hà Nội", IPAddress = "14.177.224.10", IPLocation = "Hanoi", MapLatitude = "21.0285", MapLongitude = "105.8542", UTCOffset = "+07.00", PrizeStampStatus = InvConst.ClientPrizeStampStatus.Success, WarrantyResult = "Kích hoạt bảo hành thành công 36 tháng & đủ điều kiện dự thưởng.", ActivatedAt = DateTime.Now.AddDays(-3), CreateBy = "pi-scripts" },
+                new InvWarrantyActivationLog { SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260002", SecretNo = "SEC20260002", PartCode = "SV-VG111", CustomerName = "Nguyễn Thị Mai", CustomerPhoneNo = "0988777666", CustomerAddress = "Q.10, TP. Hồ Chí Minh", IPAddress = "113.161.72.45", IPLocation = "Ho Chi Minh City", MapLatitude = "10.7769", MapLongitude = "106.7009", UTCOffset = "+07.00", PrizeStampStatus = InvConst.ClientPrizeStampStatus.Ok, WarrantyResult = "Kích hoạt bảo hành thành công 36 tháng.", ActivatedAt = DateTime.Now.AddDays(-1), CreateBy = "pi-scripts" }
+            );
+        }
+
         await db.SaveChangesAsync();
     }
 

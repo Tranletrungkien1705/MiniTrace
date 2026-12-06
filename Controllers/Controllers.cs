@@ -15,6 +15,24 @@ public class HomeController(ISystemAndGeoService sysSvc) : Controller
     [HttpGet]
     public IActionResult About() => View();
 
+    /// <summary>Port 1:1 Views/Home/Contact.cshtml — Thông tin liên hệ &amp; gửi yêu cầu hỗ trợ.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Contact([FromServices] IContactInquiryService contactSvc)
+    {
+        ViewBag.Message = "Kênh tiếp nhận hỗ trợ doanh nghiệp & người tiêu dùng MiniTrace × iNOS InBrand.";
+        ViewBag.Inquiries = await contactSvc.ListInquiriesAsync();
+        return View();
+    }
+
+    /// <summary>Tiếp nhận yêu cầu hỗ trợ từ trang Contact.</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Contact(ContactInquiryReq req, [FromServices] IContactInquiryService contactSvc)
+    {
+        var (ok, msg, _) = await contactSvc.SubmitInquiryAsync(req, User?.Identity?.Name ?? "web");
+        TempData[ok ? "Success" : "Error"] = msg;
+        return RedirectToAction(nameof(Contact));
+    }
+
     // Port 1:1 Views/Home/LoadDistrict.cshtml (Mst_District theo Mst_Province)
     [HttpGet]
     public async Task<IActionResult> LoadDistrict(string? provincecode = null, bool partial = false)

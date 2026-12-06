@@ -49,6 +49,15 @@ public class AppDbContext : DbContext
     public DbSet<MstProvince> MstProvinces => Set<MstProvince>();
     public DbSet<MstDistrict> MstDistricts => Set<MstDistrict>();
     public DbSet<MstNotifyForSearch> MstNotifyForSearches => Set<MstNotifyForSearch>();
+    // Bảng bổ sung Wave 7 (100% Coverage) — NetAdvImage/Pickup, Home/Contact, pi/Scripts
+    /// <summary>Thư mục quản lý ảnh/tài liệu (Pickup.aspx).</summary>
+    public DbSet<NetAdvMediaFolder> NetAdvMediaFolders => Set<NetAdvMediaFolder>();
+    /// <summary>Tệp ảnh/tài liệu (Pickup.aspx).</summary>
+    public DbSet<NetAdvMediaFile> NetAdvMediaFiles => Set<NetAdvMediaFile>();
+    /// <summary>Phiếu liên hệ hỗ trợ (Contact.cshtml).</summary>
+    public DbSet<HomeContactInquiry> HomeContactInquiries => Set<HomeContactInquiry>();
+    /// <summary>Nhật ký kích hoạt bảo hành điện tử bằng mã PIN (pi/Scripts.cshtml).</summary>
+    public DbSet<InvWarrantyActivationLog> InvWarrantyActivationLogs => Set<InvWarrantyActivationLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -111,6 +120,10 @@ public class AppDbContext : DbContext
         b.Entity<MstProvince>(e => { e.HasIndex(x => new { x.OrgId, x.ProvinceCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<MstDistrict>(e => { e.HasIndex(x => new { x.OrgId, x.ProvinceCode, x.DistrictCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<MstNotifyForSearch>(e => { e.HasIndex(x => new { x.OrgId, x.NotiFSNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<NetAdvMediaFolder>(e => { e.HasIndex(x => new { x.OrgId, x.FolderCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<NetAdvMediaFile>(e => { e.HasIndex(x => new { x.OrgId, x.FolderCode, x.FileName }); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<HomeContactInquiry>(e => { e.HasIndex(x => new { x.OrgId, x.TicketNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvWarrantyActivationLog>(e => { e.HasIndex(x => new { x.OrgId, x.SerialNo_Actual }); e.HasQueryFilter(x => x.OrgId == _orgId); });
     }
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }

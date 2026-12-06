@@ -156,7 +156,31 @@ export const api = {
 
   orgs: () => req(`${v1}/orgs`),
   registerOrg: (name) => req('/api/orgs/register', { method: 'POST', body: { name } }),
-  switchOrg: (apiKey) => req(`${v1}/orgs/switch`, { method: 'POST', body: { apiKey } })
+  switchOrg: (apiKey) => req(`${v1}/orgs/switch`, { method: 'POST', body: { apiKey } }),
+
+  // Media Library (port 1:1 NetAdvImage/Pickup.aspx)
+  mediaDirectories: (dlCode) => req(`${v1}/media/directories${qs({ dlCode })}`),
+  createMediaDirectory: (b) => req(`${v1}/media/directories`, { method: 'POST', body: b }),
+  renameMediaDirectory: (id, b) => req(`${v1}/media/directories/${id}`, { method: 'PUT', body: b }),
+  deleteMediaDirectory: (id) => req(`${v1}/media/directories/${id}`, { method: 'DELETE' }),
+  mediaFiles: (params) => req(`${v1}/media/files${qs(params)}`),
+  saveMediaFile: (b) => req(`${v1}/media/files`, { method: 'POST', body: b }),
+  deleteMediaFile: (id) => req(`${v1}/media/files/${id}`, { method: 'DELETE' }),
+
+  // Contact & Support (port 1:1 Home/Contact.cshtml)
+  contactInfo: (q) => req(`${v1}/system/contact${qs({ q })}`),
+  submitContact: (b) => req(`${v1}/system/contact`, { method: 'POST', body: b }),
+
+  // Auth & Session (port 1:1 Account/Login.cshtml)
+  authMe: () => req(`${v1}/auth/me`),
+  authLogin: (b) => req(`${v1}/auth/login`, { method: 'POST', body: b }),
+  authLogout: () => req(`${v1}/auth/logout`, { method: 'POST' }),
+  authChangePassword: (b) => req(`${v1}/auth/change-password`, { method: 'POST', body: b }),
+
+  // BrandPositioning PIN & Warranty Scripts (port 1:1 pi/Scripts.cshtml)
+  checkPin: (b) => req(`${v1}/pi/check-pin`, { method: 'POST', body: b }),
+  activatePin: (b) => req(`${v1}/pi/activate-pin`, { method: 'POST', body: b }),
+  pinActivations: (q) => req(`${v1}/pi/activations${qs({ q })}`)
 }
 
 export const fmtDate = (s) => {

@@ -1,0 +1,69 @@
+@{
+    ViewData["Title"] = "Liên hệ & Hỗ trợ";
+    var inquiries = ViewBag.Inquiries as List<MiniTrace.Models.HomeContactInquiry> ?? [];
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h5 fw-bold mb-0">
+        Liên hệ &amp; Trung tâm Hỗ trợ Doanh nghiệp
+        <small class="text-muted fw-normal fs-6">(port 1:1 Contact.cshtml — Home_ContactInquiry)</small>
+    </h1>
+    <span class="badge bg-primary">@inquiries.Count yêu cầu</span>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-5">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold"><i class="bi bi-building me-1"></i>Thông tin liên hệ iNOS InBrand</div>
+            <div class="card-body">
+                <p class="text-muted small">@ViewBag.Message</p>
+                <address class="small mb-3">
+                    <strong>Công ty Cổ phần Thương mại Viglacera</strong><br />
+                    Tầng 16-17 Tòa nhà Viglacera, Số 1 Đại lộ Thăng Long, Nam Từ Liêm, Hà Nội<br />
+                    <abbr title="Hotline">Hotline:</abbr> 1900 6888 · (024) 3553 6666
+                </address>
+                <div class="small">
+                    <div><strong>Hỗ trợ kỹ thuật:</strong> <a href="mailto:support@inbrand.vn">support@inbrand.vn</a></div>
+                    <div><strong>Hợp tác thương hiệu:</strong> <a href="mailto:brand@viglacera.vn">brand@viglacera.vn</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-header bg-white fw-semibold"><i class="bi bi-envelope-paper me-1"></i>Gửi yêu cầu hỗ trợ</div>
+            <div class="card-body">
+                <form method="post" action="@Url.Action("Contact", "Home")" class="row g-2">
+                    @Html.AntiForgeryToken()
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Họ tên *</label>
+                        <input name="FullName" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Email *</label>
+                        <input name="Email" type="email" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Số điện thoại</label>
+                        <input name="PhoneNo" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Đơn vị / Đại lý</label>
+                        <input name="Company" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Tiêu đề *</label>
+                        <input name="Subject" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Nội dung *</label>
+                        <textarea name="Message" rows="3" class="form-control form-control-sm" required></textarea>
+                    </div>
+                    <div class="col-12 text-end">
+                        <button type="submit" class="btn btn-primary btn-sm">Gửi yêu cầu</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
