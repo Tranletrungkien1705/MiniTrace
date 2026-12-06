@@ -1,5 +1,5 @@
 /**
- * EnterprisePrimitives.jsx — Bộ thành phần UI thương mại dùng chung cho hệ sản phẩm idocNet.
+ * EnterprisePrimitives.jsx — Bộ thành phần UI thương mại dùng chung cho hệ sản phẩm VinaCore.
  * Bao gồm: Icon SVG nét mảnh (Lucide-style), Biểu đồ SVG (EnterpriseBarChart, EnterpriseDonutChart),
  * WorkflowStepper, CommandPalette (Ctrl+K), và SkeletonRows.
  */
