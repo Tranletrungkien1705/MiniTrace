@@ -12,10 +12,12 @@ builder.Host.UseSerilog();
 builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PORT") ?? "8080"}");
 
 var conn = Environment.GetEnvironmentVariable("CONNECTION_STRING")
+    ?? Environment.GetEnvironmentVariable("DATABASE_URL")
     ?? builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=minitrace.db";
+var usePostgres = DbUtil.IsPostgres(conn);
 builder.Services.AddDbContext<AppDbContext>(o =>
 {
-    if (DbUtil.IsPostgres(conn)) o.UseNpgsql(DbUtil.ToNpgsql(conn));
+    if (usePostgres) o.UseNpgsql(DbUtil.ToNpgsql(conn));
     else o.UseSqlite(conn);
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
@@ -32,22 +34,60 @@ builder.Services.AddFleetObs();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
-using (var scope = app.Services.CreateScope())
+
+static async Task InitializeDatabaseAsync(IServiceProvider services, Microsoft.Extensions.Logging.ILogger logger)
+{
+    using var scope = services.CreateScope();
     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    logger.LogInformation("Khởi tạo cơ sở dữ liệu MiniTrace hoàn tất.");
+}
+
+if (usePostgres && !app.Environment.IsEnvironment("Testing"))
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        _ = Task.Run(async () =>
+        {
+            for (var attempt = 1; attempt <= 2; attempt++)
+            {
+                try
+                {
+                    await InitializeDatabaseAsync(app.Services, app.Logger);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    app.Logger.LogError(ex, "Lỗi khi seed dữ liệu PostgreSQL trên nền (lần {Attempt}/2).", attempt);
+                    if (attempt < 2)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(3));
+                    }
+                }
+            }
+        });
+    });
+}
+else
+{
+    await InitializeDatabaseAsync(app.Services, app.Logger);
+}
 
 app.UseFleetObs();
 FleetObs.ReportLicense(Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com", "minitrace");
 
 app.Use(async (ctx, next) =>
 {
-    var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
-    if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
-    if (!string.IsNullOrWhiteSpace(key))
+    if (!ctx.Request.Path.StartsWithSegments("/healthz"))
     {
-        using var lookup = app.Services.CreateScope();
-        var ldb = lookup.ServiceProvider.GetRequiredService<AppDbContext>();
-        var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key);
-        if (org != null) ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
+        var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            using var lookup = app.Services.CreateScope();
+            var ldb = lookup.ServiceProvider.GetRequiredService<AppDbContext>();
+            var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key);
+            if (org != null) ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
+        }
     }
     await next();
 });
