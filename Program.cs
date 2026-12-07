@@ -52,6 +52,16 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.Equals("/index.html", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Response.Redirect("/" + ctx.Request.QueryString.Value, permanent: true);
+        return;
+    }
+    await next();
+});
+app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok");
 
@@ -149,6 +159,7 @@ app.MapPost("/api/import/units", async (List<ImportTraceUnitDto> rows, AppDbCont
 });
 
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapFallbackToFile("index.html");
 app.Run();
 
 record RegisterOrgDto(string Name);

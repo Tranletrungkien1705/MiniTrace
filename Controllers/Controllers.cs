@@ -8,8 +8,9 @@ namespace MiniTrace.Controllers;
 
 public class HomeController(ISystemAndGeoService sysSvc) : Controller
 {
-    // SPA React (admin) ở "/". Trang tra cứu công khai /Trace (Razor) giữ nguyên cho người tiêu dùng.
-    public IActionResult Index() => Redirect("/index.html");
+    // SPA React (admin) trực tiếp ở "/" (không redirect /index.html). Trang tra cứu công khai /Trace (Razor) giữ nguyên cho người tiêu dùng.
+    public IActionResult Index([FromServices] IWebHostEnvironment env)
+        => PhysicalFile(Path.Combine(env.WebRootPath, "index.html"), "text/html; charset=utf-8");
 
     // Port 1:1 Views/Home/About.cshtml
     [HttpGet]
