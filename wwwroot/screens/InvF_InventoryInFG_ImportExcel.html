@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- port 1:1 ImportExcel.cshtml | source: InvF_InventoryInFG/ImportExcel.cshtml -->
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="legacy-source" content="port 1:1 ImportExcel.cshtml (InvF_InventoryInFG/ImportExcel.cshtml)" />
+  <title>Import Excel / CSV Phiếu Nhập kho Thành phẩm (ImportExcel) — port 1:1 ImportExcel.cshtml | MiniTrace</title>
+  <link rel="stylesheet" href="/screens/screen-common.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand-mark" href="/">MiniTrace</a>
+      <span class="prov-badge">port 1:1 ImportExcel.cshtml</span>
+      <span style="font-size:13px;opacity:.9;">InvF_InventoryInFG/ImportExcel.cshtml</span>
+    </div>
+    <nav class="topbar-links">
+      <a href="/screens/index.html">Danh mục 38 màn hình</a>
+      <a href="/inv-in?tab=import">Mở trong React SPA ↗</a>
+      <a href="/">Trang chủ</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <h1>Import Excel / CSV Phiếu Nhập kho Thành phẩm (ImportExcel)</h1>
+        <div class="legacy-path">Provenance: port 1:1 ImportExcel.cshtml · Legacy: InvF_InventoryInFG/ImportExcel.cshtml</div>
+      </div>
+      <div class="actions" id="page-actions">
+        <button type="button" class="btn ghost sm" id="btn-xlsx">Xuất Excel (.xlsx)</button>
+        <button type="button" class="btn ghost sm" id="btn-pdf">In / Tải PDF</button>
+      </div>
+    </div>
+    <div id="flash"></div>
+    
+            <div class="card">
+              <h2>Nhập hàng loạt chi tiết Phiếu Nhập kho Thành phẩm FG</h2>
+              <div class="grid-3">
+                <div><label>Kho nhận</label><select id="invCode"></select></div>
+                <div><label>Ghi chú phiếu</label><input id="remark" value="Import Excel phiếu nhập kho TP" /></div>
+                <div><label>Tải file .xlsx / .csv</label><input type="file" id="excelFile" accept=".xlsx,.csv,.tsv,.txt" /></div>
+              </div>
+              <div style="margin-top:8px;"><label>Hoặc dữ liệu CSV (PartCode, Qty, ProductionDate)</label>
+                <textarea id="rawCsv" rows="4" class="mono">PartCode,Qty,ProductionDate
+SV-VG111,10,2026-04-01
+SV-VG514,5,2026-04-01</textarea>
+              </div>
+              <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn ghost" id="btn-prev">1. Kiểm tra dữ liệu CSV</button>
+                <button type="button" class="btn success" id="btn-commit">2. Import &amp; Tạo phiếu PENDING</button>
+                <button type="button" class="btn" id="btn-file">Upload file Excel/CSV tạo phiếu</button>
+              </div>
+            </div>
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <h2 style="margin:0;">Kết quả kiểm tra &amp; Phiếu nhập kho</h2>
+                <input id="q" style="max-width:230px;" placeholder="Tìm mã SP, số phiếu..." />
+              </div>
+              <div class="table-wrap" id="tbl-wrap"></div>
+              <div class="pager" id="tbl-pager"></div>
+            </div>
+  </main>
+  <script src="/screens/screen-common.js"></script>
+  <script>
+
+            let rows = [];
+            const st = { page: 1 };
+            function render() {
+              const q = (document.getElementById('q').value || '').trim().toLowerCase();
+              const filtered = !q ? rows : rows.filter(r => Object.values(r).some(v => String(v ?? '').toLowerCase().includes(q)));
+              MT.renderPagedTable({
+                containerId: 'tbl-wrap', pagerId: 'tbl-pager', state: st, pageSize: 10,
+                headers: ['#', 'PartCode', 'Tên SP', 'Số lượng', 'Ngày SX', 'Hợp lệ', 'Ghi chú'],
+                rows: filtered.map((r, i) => [r.idx ?? (i + 1), r.partCode, r.partName || '—', r.qty, r.productionDate, r.isValid ? 'OK' : 'Lỗi', r.errorMessage || 'Hợp lệ'])
+              });
+            }
+            async function init() {
+              const invs = await MT.apiFetch('/api/v1/mst/inventories');
+              document.getElementById('invCode').innerHTML = invs.map(i => `<option value="${MT.esc(i.invCode)}">${MT.esc(i.invCode)} — ${MT.esc(i.invName)}</option>`).join('');
+            }
+            document.getElementById('q').addEventListener('input', () => { st.page = 1; render(); });
+            document.getElementById('btn-prev').addEventListener('click', async () => {
+              try {
+                const r = await MT.apiFetch('/api/v1/inv/in-fg/import-preview', { method: 'POST', body: { rawCsv: document.getElementById('rawCsv').value } });
+                rows = r.rows || []; MT.showFlash('flash', true, r.msg); render();
+              } catch (e) { MT.showFlash('flash', false, e.message); }
+            });
+            document.getElementById('btn-commit').addEventListener('click', async () => {
+              try {
+                const r = await MT.apiFetch('/api/v1/inv/in-fg/import-excel', { method: 'POST', body: { rawCsv: document.getElementById('rawCsv').value, invCode: document.getElementById('invCode').value, remark: document.getElementById('remark').value, autoApprove: false, actor: 'web-screen' } });
+                rows = r.rows || []; MT.showFlash('flash', true, r.msg); render();
+              } catch (e) { MT.showFlash('flash', false, e.message); }
+            });
+            document.getElementById('btn-file').addEventListener('click', async () => {
+              try {
+                const f = document.getElementById('excelFile').files[0];
+                if (!f) throw new Error('Vui lòng chọn file .xlsx hoặc .csv.');
+                const fd = new FormData(); fd.append('file', f); fd.append('invCode', document.getElementById('invCode').value); fd.append('remark', document.getElementById('remark').value); fd.append('actor', 'web-screen');
+                const r = await MT.apiFetch('/api/v1/inv/in-fg/import-excel-file', { method: 'POST', isForm: true, body: fd });
+                rows = r.rows || []; MT.showFlash('flash', true, r.msg); render();
+              } catch (e) { MT.showFlash('flash', false, e.message); }
+            });
+            function payload() { return { title: 'Import Nhập kho Thành phẩm', fileName: 'MiniTrace-ImportInFG', headers: ['PartCode', 'Tên SP', 'SL', 'Ngày SX'], rows: rows.map(r => [r.partCode, r.partName || '', r.qty, r.productionDate]) }; }
+            document.getElementById('btn-xlsx').addEventListener('click', () => MT.exportTable('xlsx', payload()));
+            document.getElementById('btn-pdf').addEventListener('click', () => MT.exportTable('pdf', payload()));
+            init().catch(e => MT.showFlash('flash', false, e.message));
+            
+  </script>
+</body>
+</html>

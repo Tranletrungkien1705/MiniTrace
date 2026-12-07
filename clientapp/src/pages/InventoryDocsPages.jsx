@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtNum } from '../api'
-import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 
 const statusCss = (s) => (s === 'APPROVE' ? 'success' : s === 'PENDING' ? 'warning' : s === 'CANCEL' ? 'danger' : 'secondary')
 
 export function InvInFGPage() {
   const nav = useNavigate()
-  const [tab, setTab] = useState('list') // 'list' | 'import'
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab') === 'import' ? 'import' : 'list'
+  const [tab, setTab] = useState(urlTab) // 'list' | 'import'
   const [rows, setRows] = useState([])
   const [parts, setParts] = useState([])
   const [invs, setInvs] = useState([])
@@ -40,8 +42,20 @@ export function InvInFGPage() {
   }
 
   useEffect(() => { load(filters) }, [])
+  useEffect(() => { setTab(urlTab) }, [urlTab])
 
-  const pg = usePagination(rows, 10)
+  const switchTab = (t) => {
+    setTab(t)
+    setSearchParams(t === 'import' ? { tab: 'import' } : {})
+  }
+
+  const filteredOutRows = useMemo(() => {
+    const t = q.trim().toLowerCase()
+    if (!t) return rows
+    return rows.filter((h) => [h.iF_InvOutFGNo, h.invCode, h.dlCode, h.pmType, h.remark].some((v) => String(v || '').toLowerCase().includes(t)))
+  }, [rows, q])
+
+  const pg = usePagination(filteredOutRows, 10)
 
   const openDetail = async (docNo) => {
     try {
@@ -104,21 +118,45 @@ export function InvInFGPage() {
     }
   }
 
+  const handleExcelFileUpload = async (ev) => {
+    const file = ev.target.files?.[0]
+    if (!file) return
+    try {
+      const r = await api.importInvInFGExcelFile(file, importInv, `Import file ${file.name}`, false)
+      setFlash({ ok: true, text: r.data.msg })
+      switchTab('list')
+      load(filters)
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    } finally {
+      ev.target.value = ''
+    }
+  }
+
   return (
     <>
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Phiếu nhập kho thành phẩm</h1>
         <div className="sp" />
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => ({
+            title: 'Danh sách Phiếu nhập kho Thành phẩm FG',
+            fileName: 'MiniTrace-InvInFG',
+            headers: ['Số phiếu', 'Hình thức', 'Kho nhập', 'Đơn vị', 'Nhóm VL', 'Ngày tạo', 'Trạng thái', 'Ghi chú'],
+            rows: rows.map((h) => [h.iF_InvInFGNo, h.formInType, h.invCode, h.dlCode, h.pmType, h.createDTimeSv, h.iF_InvInFGStatus, h.remark || ''])
+          })}
+        />
         <button type="button" className="btn sm" onClick={() => setShowCreate(true)} data-testid="btn-open-create-in">
           + Lập phiếu nhập mới
         </button>
       </div>
 
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'list' ? 'active' : ''}`} onClick={() => setTab('list')}>
+        <button type="button" className={`tab-btn ${tab === 'list' ? 'active' : ''}`} onClick={() => switchTab('list')}>
           Danh sách phiếu nhập ({rows.length})
         </button>
-        <button type="button" className={`tab-btn ${tab === 'import' ? 'active' : ''}`} onClick={() => setTab('import')}>
+        <button type="button" className={`tab-btn ${tab === 'import' ? 'active' : ''}`} onClick={() => switchTab('import')}>
           Import CSV / Excel chi tiết
         </button>
       </div>
@@ -197,7 +235,10 @@ export function InvInFGPage() {
       ) : (
         <div className="card">
           <h2>Import chi tiết phiếu nhập kho TP (PartCode, Qty, ProductionDate)</h2>
-          <Field label="Dữ liệu CSV / TSV">
+          <Field label="Chọn trực tiếp tệp .xlsx / .csv / .tsv (tạo phiếu PENDING ngay)" style={{ marginBottom: 10 }}>
+            <input type="file" accept=".xlsx,.csv,.tsv,.txt" onChange={handleExcelFileUpload} />
+          </Field>
+          <Field label="Hoặc dán dữ liệu CSV / TSV">
             <textarea rows={5} className="mono" value={rawCsv} onChange={(e) => setRawCsv(e.target.value)} />
           </Field>
           <div className="row" style={{ marginTop: 10, alignItems: 'flex-end' }}>
@@ -525,6 +566,7 @@ function InFGDetailDrawer({ doc, invs, onClose, onApprove, onDelete, onUpdated, 
 export function InvOutFGPage() {
   const nav = useNavigate()
   const [rows, setRows] = useState([])
+  const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [parts, setParts] = useState([])
   const [agents, setAgents] = useState([])
@@ -555,7 +597,13 @@ export function InvOutFGPage() {
 
   useEffect(() => { load('') }, [])
 
-  const pg = usePagination(rows, 10)
+  const filteredOutRows = useMemo(() => {
+    const t = q.trim().toLowerCase()
+    if (!t) return rows
+    return rows.filter((h) => [h.iF_InvOutFGNo, h.invCode, h.dlCode, h.pmType, h.remark].some((v) => String(v || '').toLowerCase().includes(t)))
+  }, [rows, q])
+
+  const pg = usePagination(filteredOutRows, 10)
 
   const openDetail = async (docNo) => {
     try {
@@ -593,6 +641,7 @@ export function InvOutFGPage() {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Phiếu xuất kho thành phẩm</h1>
         <div className="sp" />
+        <input style={{ maxWidth: 200 }} placeholder="Tìm số phiếu, kho, ghi chú…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select
           style={{ maxWidth: 190 }}
           value={statusFilter}
@@ -602,6 +651,15 @@ export function InvOutFGPage() {
           <option value="PENDING">PENDING (Chờ duyệt)</option>
           <option value="APPROVE">APPROVE (Đã duyệt)</option>
         </select>
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => ({
+            title: 'Danh sách Phiếu xuất kho Thành phẩm FG',
+            fileName: 'MiniTrace-InvOutFG',
+            headers: ['Số phiếu', 'Hình thức', 'Kho xuất', 'Đơn vị', 'Nhóm VL', 'Ngày tạo', 'Trạng thái', 'Ghi chú'],
+            rows: filteredOutRows.map((h) => [h.iF_InvOutFGNo, h.formOutType, h.invCode, h.dlCode, h.pmType, h.createDTimeSv, h.iF_InvOutFGStatus, h.remark || ''])
+          })}
+        />
         <button type="button" className="btn ghost sm" onClick={() => setCreateMode('noserial')}>+ Xuất Không mã vạch (PENDING)</button>
         <button type="button" className="btn sm" onClick={() => setCreateMode('serial')}>+ Xuất theo Serial → Đại lý</button>
       </div>

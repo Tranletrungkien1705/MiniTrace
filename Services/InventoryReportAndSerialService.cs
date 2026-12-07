@@ -181,6 +181,28 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         });
     }
 
+    private void RecordSerialMapHistory(
+        string flowCode, string screenName, string? docNo, string? invCode, string? partCode,
+        string? serialActual, string? boxNo, string? canNo, string? agentCode, string actor, string? note = null)
+    {
+        db.InvSerialMapHistories.Add(new InvSerialMapHistory
+        {
+            FlowCode = flowCode,
+            ScreenName = screenName,
+            DocNo = docNo,
+            InvCode = string.IsNullOrWhiteSpace(invCode) ? InvConst.DefaultInvCode : invCode.Trim().ToUpperInvariant(),
+            PartCode = partCode,
+            SerialNo_Actual = serialActual,
+            BoxNo = boxNo,
+            CanNo = canNo,
+            AgentCode = agentCode,
+            InputStatus = "1",
+            Actor = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim(),
+            CreatedAt = DateTime.Now,
+            Note = note
+        });
+    }
+
     // =========================================================================
     // WAVE 2 — MÀN 5: Báo cáo tồn kho hiện tại (RptInvBalanceSerial.cshtml)
     // Nguồn canonical: ReportsController.cs:263-380 (Inv_InventoryBalance INNER JOIN Mst_Part)
@@ -789,6 +811,8 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             await AdjustInventoryBalanceAsync(firstInv, grp.Key, cnt, who);
             RecordInventoryTx(firstInv, grp.Key, cnt, "InvInventoryBalanceSerial_CreateMultiMapSerialPartBoxCan", "INVF_INVENTORYINFG", inDocNo, $"Ghép Serial-SP-Hộp-Thùng ({cnt} tem)", who, nowStr);
         }
+        foreach (var s in saved)
+            RecordSerialMapHistory("SerialNoPartBoxCan", "MapSerialNoPartBoxCan.cshtml", inDocNo, s.InvCode, s.PartCode, s.SerialNo_Actual, s.BoxNo, s.CanNo, null, who, "Ghép Serial - SP - Hộp - Thùng");
 
         await db.SaveChangesAsync();
         return (true, $"Kết nối Serial No - MTT Sản phẩm - Mã hộp - Mã thùng thành công! (Phiếu {inDocNo}, {saved.Count} tem)", inDocNo, saved);
@@ -1050,6 +1074,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             };
             db.InvCanBoxReplaceLogs.Add(log);
             logs.Add(log);
+            RecordSerialMapHistory("CanBoxReplace", "MapCanBoxReplace.cshtml", dtimeImport, targets.First().InvCode, targets.First().PartCode, targets.First().SerialNo_Actual, null, next, null, who, $"Thay thế thùng {currUpper} -> {next} ({targets.Count} tem)");
         }
 
         foreach (var pair in boxPairs)
@@ -1097,6 +1122,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             };
             db.InvCanBoxReplaceLogs.Add(log);
             logs.Add(log);
+            RecordSerialMapHistory("CanBoxReplace", "MapCanBoxReplace.cshtml", dtimeImport, targets.First().InvCode, targets.First().PartCode, targets.First().SerialNo_Actual, next, targets.First().CanNo, null, who, $"Thay thế hộp {pair.BoxNo_Curr.Trim()} -> {next} ({targets.Count} tem)");
         }
 
         await db.SaveChangesAsync();
@@ -1392,6 +1418,9 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                 }
             }
         }
+
+        foreach (var u in updated)
+            RecordSerialMapHistory("BoxNoCanNo", "MapBoxNoCanNo.cshtml", u.CanNo, u.InvCode, u.PartCode, u.SerialNo_Actual, u.BoxNo, u.CanNo, null, who, "Ghép Mã hộp - Mã thùng");
 
         await db.SaveChangesAsync();
         return (true, $"Map Mã hộp - Mã thùng thành công! ({updated.Count} hộp/tem đã ghép thùng)", null, updated);
@@ -1733,6 +1762,9 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             await AdjustInventoryBalanceAsync(grp.Key.InvCode, grp.Key.PartCode, -cnt, who);
             RecordInventoryTx(grp.Key.InvCode, grp.Key.PartCode, -cnt, "InvInventoryBalanceSerial_OutInv", "INVF_INVENTORYOUTFG", outDocNo, $"Xuất hàng đại lý {first.AgentCode} ({cnt} tem)", who, nowStr);
         }
+        var isSvOut = updated.Any(u => !string.IsNullOrWhiteSpace(u.BoxNo) && u.FlagBox == InvConst.Flag.Active);
+        foreach (var u in updated)
+            RecordSerialMapHistory(isSvOut ? "CanNoAgentCodeSV" : "CanNoAgentCode", isSvOut ? "MapCanNoAgentCodeSV.cshtml" : "CanNoAgentCode.cshtml", outDocNo, u.InvCode, u.PartCode, u.SerialNo_Actual, u.BoxNo, u.CanNo, u.AgentCode, who, $"Xuất kho đại lý {u.AgentCode}");
 
         await db.SaveChangesAsync();
         return (true, $"Xuất hàng thành công! (Phiếu {outDocNo}, {updated.Count} tem)", null, outDocNo, updated);
@@ -2028,6 +2060,8 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             RecordInventoryTx(grp.Key.SourceInv, grp.Key.PartCode, -cnt, "InvInventoryBalanceSerial_OutInvMove", "INVF_INVENTORYOUTFG", outDocNo, $"Xuất kho điều chuyển {grp.Key.SourceInv} → {grp.Key.DestInv} ({cnt} tem)", who, nowStr);
             RecordInventoryTx(grp.Key.DestInv, grp.Key.PartCode, cnt, "InvInventoryBalanceSerial_InInvMove", "INVF_INVENTORYINFG", inDocNo, $"Nhập kho điều chuyển từ {grp.Key.SourceInv} → {grp.Key.DestInv} ({cnt} tem)", who, nowStr);
         }
+        foreach (var u in updated)
+            RecordSerialMapHistory("CanNoAgentCodeDC", "MapCanNoAgentCodeDC.cshtml", $"{outDocNo}->{inDocNo}", u.Entity.InvCode, u.Entity.PartCode, u.Entity.SerialNo_Actual, u.Entity.BoxNo, u.Entity.CanNo, null, who, $"Điều chuyển {u.SourceInv} -> {u.DestInv}");
 
         await db.SaveChangesAsync();
         return (true, $"Xuất kho điều chuyển thành công! (Xuất {outDocNo} → Nhập {inDocNo}, {updated.Count} tem về kho {firstDest})", null, outDocNo, inDocNo, updated.Select(x => x.Entity).ToList());
@@ -2759,6 +2793,8 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             await AdjustInventoryBalanceAsync(firstInv, grp.Key, cnt, who);
             RecordInventoryTx(firstInv, grp.Key, cnt, "InvInventoryBalanceSerial_AddMultiMapSerialBoxPart", "INVF_INVENTORYINFG", inDocNo, $"Ghép Serial-Hộp-SP ({cnt} tem)", who, nowStr);
         }
+        foreach (var s in saved)
+            RecordSerialMapHistory("SerialNoBoxPartCode", "MapSerialNoBoxPartCode.cshtml", inDocNo, s.InvCode, s.PartCode, s.SerialNo_Actual, s.BoxNo, null, null, who, "Ghép Serial - Hộp - SP");
 
         await db.SaveChangesAsync();
         return (true, $"Ghép Serial - Mã hộp - Mã sản phẩm thành công! (Phiếu {inDocNo}, {saved.Count} tem)", null, inDocNo, saved);
@@ -3035,6 +3071,8 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                 "InvInventoryBalanceSerial_AddMultiMapSerialCanPart", "INV_INVENTORYBALANCESERIAL",
                 grp.First().CanNo ?? "", $"Ghép Serial-Thùng-SP ({cnt} tem)", who, nowStr);
         }
+        foreach (var s in pendingEntities)
+            RecordSerialMapHistory("SerialNoCanNoPartCode", "MapSerialNoCanNoPartCode.cshtml", s.CanNo, s.InvCode, s.PartCode, s.SerialNo_Actual, null, s.CanNo, null, who, "Ghép Serial - Thùng - SP");
 
         await db.SaveChangesAsync();
         return (true, $"Ghép thông tin sản phẩm rời (Serial - Thùng - SP) thành công! ({pendingEntities.Count} tem)", null, null, pendingEntities);
@@ -3284,6 +3322,9 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             entity.UpdateDTime = now;
         }
 
+        foreach (var u in updated)
+            RecordSerialMapHistory("SerialNoCanNo", "SerialNoCanNo.cshtml", u.CanNo, u.InvCode, u.PartCode, u.SerialNo_Actual, u.BoxNo, u.CanNo, null, who, "Ghép Serial - Mã thùng");
+
         await db.SaveChangesAsync();
         return (true, $"Map Serial No - Mã thùng thành công! ({updated.Count} tem)", null, updated);
     }
@@ -3474,6 +3515,8 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                 "Inv_InventoryBalanceSerial_AddMulti_MapSerialPart", "INV_INVENTORYBALANCESERIAL",
                 grp.First().SerialNo_Actual, $"Ghép Serial-SP ({cnt} tem)", who, nowStr);
         }
+        foreach (var s in pendingEntities)
+            RecordSerialMapHistory("SerialNoPartCode", "SerialNoPartCode.cshtml", s.SerialNo_Actual, s.InvCode, s.PartCode, s.SerialNo_Actual, null, null, null, who, "Ghép Serial - Mã SP");
 
         await db.SaveChangesAsync();
         return (true, $"Kết nối Serial No - Thông tin sản phẩm thành công! ({pendingEntities.Count} tem)", null, pendingEntities);

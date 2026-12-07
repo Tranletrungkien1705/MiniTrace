@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!-- port 1:1 Index.cshtml | source: Home/Index.cshtml -->
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="legacy-source" content="port 1:1 Index.cshtml (Home/Index.cshtml)" />
+  <title>Trang chủ Hệ thống Truy xuất Nguồn gốc (Home/Index) — port 1:1 Index.cshtml | MiniTrace</title>
+  <link rel="stylesheet" href="/screens/screen-common.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand-mark" href="/">MiniTrace</a>
+      <span class="prov-badge">port 1:1 Index.cshtml</span>
+      <span style="font-size:13px;opacity:.9;">Home/Index.cshtml</span>
+    </div>
+    <nav class="topbar-links">
+      <a href="/screens/index.html">Danh mục 38 màn hình</a>
+      <a href="/">Mở trong React SPA ↗</a>
+      <a href="/">Trang chủ</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <h1>Trang chủ Hệ thống Truy xuất Nguồn gốc (Home/Index)</h1>
+        <div class="legacy-path">Provenance: port 1:1 Index.cshtml · Legacy: Home/Index.cshtml</div>
+      </div>
+      <div class="actions" id="page-actions">
+        <button type="button" class="btn ghost sm" id="btn-xlsx">Xuất Excel (.xlsx)</button>
+        <button type="button" class="btn ghost sm" id="btn-pdf">In / Tải PDF</button>
+      </div>
+    </div>
+    <div id="flash"></div>
+    
+        <div class="kpi-row" id="kpis"></div>
+        <div class="card">
+          <h2>Tra cứu Nhanh Mã QR / Serial / Lô</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="traceCode" style="max-width:340px;" value="89VGC2026001" placeholder="Nhập mã truy xuất..." />
+            <button type="button" class="btn" id="btn-trace">Tra cứu</button>
+          </div>
+          <div id="trace-res" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h2 style="margin:0;">Danh sách Lô / Đơn vị truy xuất</h2>
+            <input id="q" style="max-width:230px;" placeholder="Tìm mã, sản phẩm, số lô..." />
+          </div>
+          <div class="table-wrap" id="tbl-wrap"></div>
+          <div class="pager" id="tbl-pager"></div>
+        </div>
+  </main>
+  <script src="/screens/screen-common.js"></script>
+  <script>
+
+        let units = [];
+        const st = { page: 1 };
+        function render() {
+          const q = (document.getElementById('q').value || '').trim().toLowerCase();
+          const rows = !q ? units : units.filter(u => [u.code, u.product, u.lotNo, u.lastStage].some(v => String(v || '').toLowerCase().includes(q)));
+          MT.renderPagedTable({
+            containerId: 'tbl-wrap', pagerId: 'tbl-pager', state: st, pageSize: 10,
+            headers: ['Mã truy xuất', 'Sản phẩm', 'Số lô', 'Số sự kiện', 'Chặng hiện tại', 'Thu hồi'],
+            rows: rows.map(u => [u.code, u.product || '—', u.lotNo || '—', u.events, u.lastStage || '—', u.flagRecall === '1' ? 'THU HỒI' : 'Bình thường'])
+          });
+        }
+        async function load() {
+          const [d, u] = await Promise.all([MT.apiFetch('/api/v1/dashboard'), MT.apiFetch('/api/v1/units')]);
+          units = u || [];
+          document.getElementById('kpis').innerHTML = `
+            <div class="kpi"><div class="v">${d.products}</div><div class="l">Sản phẩm GS1</div></div>
+            <div class="kpi"><div class="v">${d.units}</div><div class="l">Đơn vị truy xuất</div></div>
+            <div class="kpi"><div class="v">${d.events}</div><div class="l">Sự kiện CTE</div></div>
+            <div class="kpi"><div class="v">${d.completed}</div><div class="l">Hoàn tất chuỗi</div></div>`;
+          render();
+        }
+        document.getElementById('q').addEventListener('input', () => { st.page = 1; render(); });
+        document.getElementById('btn-trace').addEventListener('click', async () => {
+          try {
+            const t = await MT.apiFetch('/api/v1/trace?code=' + encodeURIComponent(document.getElementById('traceCode').value));
+            document.getElementById('trace-res').innerHTML = `<div class="flash ok"><b>${MT.esc(t.product)}</b> · Mã: <span class="mono">${MT.esc(t.code)}</span> · Chặng: <b>${MT.esc(t.lastStage)}</b> (${(t.journey || []).length} sự kiện)</div>`;
+          } catch (e) { MT.showFlash('flash', false, e.message); }
+        });
+        document.getElementById('btn-xlsx').addEventListener('click', () => { window.location.href = '/api/v1/export/trace.xlsx'; });
+        document.getElementById('btn-pdf').addEventListener('click', () => { window.location.href = '/api/v1/export/trace.pdf'; });
+        load().catch(e => MT.showFlash('flash', false, e.message));
+        
+  </script>
+</body>
+</html>

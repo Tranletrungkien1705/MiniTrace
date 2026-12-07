@@ -52,7 +52,7 @@ public class ExportTests
         db.SaveChanges();
 
         var svc = new TraceExportService(db, tenant);
-        var ctrl = new ExportController(svc);
+        var ctrl = new ExportController(svc, new InventoryReportAndSerialService(db));
         return (db, svc, ctrl, conn);
     }
 

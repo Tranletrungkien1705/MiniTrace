@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!-- port 1:1 CanBoxReplace.cshtml | source: Inv_InventoryBalanceSerial/CanBoxReplace.cshtml -->
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="legacy-source" content="port 1:1 CanBoxReplace.cshtml (Inv_InventoryBalanceSerial/CanBoxReplace.cshtml)" />
+  <title>Thay thế Mã Thùng / Mã Hộp KCS — port 1:1 CanBoxReplace.cshtml | MiniTrace</title>
+  <link rel="stylesheet" href="/screens/screen-common.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand-mark" href="/">MiniTrace</a>
+      <span class="prov-badge">port 1:1 CanBoxReplace.cshtml</span>
+      <span style="font-size:13px;opacity:.9;">Inv_InventoryBalanceSerial/CanBoxReplace.cshtml</span>
+    </div>
+    <nav class="topbar-links">
+      <a href="/screens/index.html">Danh mục 38 màn hình</a>
+      <a href="/can-box-replace">Mở trong React SPA ↗</a>
+      <a href="/">Trang chủ</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <h1>Thay thế Mã Thùng / Mã Hộp KCS</h1>
+        <div class="legacy-path">Provenance: port 1:1 CanBoxReplace.cshtml · Legacy: Inv_InventoryBalanceSerial/CanBoxReplace.cshtml</div>
+      </div>
+      <div class="actions" id="page-actions">
+        <button type="button" class="btn ghost sm" id="btn-xlsx">Xuất Excel (.xlsx)</button>
+        <button type="button" class="btn ghost sm" id="btn-pdf">In / Tải PDF</button>
+      </div>
+    </div>
+    <div id="flash"></div>
+    
+    <div class="card">
+      <h2>Quét cặp mã thay thế (Dòng 1: Mã cũ → Dòng 2: Mã mới)</h2>
+      <div style="margin-bottom:10px;"><label><input type="checkbox" id="isSenVoi" checked style="width:auto;" /> Sản phẩm Sen vòi (hỗ trợ cả Hộp &amp; Thùng)</label></div>
+      <textarea id="rawText" rows="4" class="mono" placeholder="THU-2026-0002&#10;THU|VGC-NEW-0002"></textarea>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn ghost sm" id="btn-sample">Điền mẫu</button>
+        <button type="button" class="btn ghost" id="btn-parse">1. Kiểm tra cặp mã</button>
+        <button type="button" class="btn success" id="btn-save" disabled>2. Lưu thay thế KCS</button>
+      </div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;">
+        <h2 style="margin:0;">Nhật ký Thay thế Thùng / Hộp</h2>
+        <input id="q" style="max-width:240px;" placeholder="Tìm mã cũ, mã mới..." />
+      </div>
+      <div class="table-wrap" id="tbl-wrap"></div>
+      <div class="pager" id="tbl-pager"></div>
+    </div>
+  </main>
+  <script src="/screens/screen-common.js"></script>
+  <script>
+
+    let vm = null, logs = [];
+    const st = { page: 1 };
+    function render() {
+      const q = (document.getElementById('q').value || '').trim().toLowerCase();
+      const rows = !q ? logs : logs.filter(l => [l.dTimeImport, l.replaceType, l.codeCurr, l.codeNew, l.replacedBy].some(v => String(v || '').toLowerCase().includes(q)));
+      MT.renderPagedTable({
+        containerId: 'tbl-wrap', pagerId: 'tbl-pager', state: st, pageSize: 10,
+        headers: ['Đợt', 'Loại', 'Mã cũ', 'Mã mới', 'Số serial', 'Trạng thái', 'Người thao tác'],
+        rows: rows.map(l => [l.dTimeImport, l.replaceType, l.codeCurr, l.codeNew, l.affectedSerialCount, l.inputStatus === '1' ? 'Thành công' : (l.errMapCode || 'Lỗi'), l.replacedBy || '—'])
+      });
+    }
+    async function load() {
+      logs = await MT.apiFetch('/api/v1/serial-balance/replace-logs');
+      render();
+    }
+    document.getElementById('q').addEventListener('input', () => { st.page = 1; render(); });
+    document.getElementById('btn-sample').addEventListener('click', () => { document.getElementById('rawText').value = 'THU-2026-0002\nTHU|VGC-NEW-0002'; });
+    document.getElementById('btn-parse').addEventListener('click', async () => {
+      try {
+        vm = await MT.apiFetch('/api/v1/serial-balance/parse-can-box-replace', { method: 'POST', body: { rawText: document.getElementById('rawText').value, isSenVoi: document.getElementById('isSenVoi').checked } });
+        document.getElementById('btn-save').disabled = !!vm.isDataError;
+        MT.showFlash('flash', !vm.isDataError, vm.isDataError ? 'Có lỗi kiểm tra cặp mã.' : 'Cặp mã hợp lệ, sẵn sàng lưu thay thế.');
+      } catch (e) { MT.showFlash('flash', false, e.message); }
+    });
+    document.getElementById('btn-save').addEventListener('click', async () => {
+      try {
+        const r = await MT.apiFetch('/api/v1/serial-balance/can-box-replace', {
+          method: 'POST',
+          body: {
+            dTimeImport: vm.dTimeImport, isSenVoi: vm.isSenVoi, isDataError: vm.isDataError, actor: 'web-screen',
+            canCurrents: vm.lstInvInventoryCanCurrents, canReplaces: vm.lstInvInventoryCanReplaces,
+            boxCurrents: vm.lstInvInventoryBoxCurrents, boxReplaces: vm.lstInvInventoryBoxReplaces
+          }
+        });
+        MT.showFlash('flash', true, r.msg);
+        await load();
+      } catch (e) { MT.showFlash('flash', false, e.message); }
+    });
+    function payload() { return { title: 'Thay thế Mã Thùng / Mã Hộp KCS', fileName: 'MiniTrace-CanBoxReplace', headers: ['Đợt', 'Loại', 'Mã cũ', 'Mã mới', 'Số serial', 'Trạng thái'], rows: logs.map(l => [l.dTimeImport, l.replaceType, l.codeCurr, l.codeNew, l.affectedSerialCount, l.inputStatus === '1' ? 'OK' : l.errMapCode]) }; }
+    document.getElementById('btn-xlsx').addEventListener('click', () => MT.exportTable('xlsx', payload()));
+    document.getElementById('btn-pdf').addEventListener('click', () => MT.exportTable('pdf', payload()));
+    load().catch(e => MT.showFlash('flash', false, e.message));
+    
+  </script>
+</body>
+</html>

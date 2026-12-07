@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, STAGES } from '../api'
-import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 import { WorkflowStepper } from '../components/EnterprisePrimitives'
 
 const GS1_STEPS = ['Sản xuất', 'Kiểm định', 'Đóng gói', 'Nhập kho', 'Vận chuyển', 'Đại lý', 'Bày bán', 'Đã bán']
@@ -658,6 +658,15 @@ export function TraceProductsPage() {
         <h1 style={{ margin: 0 }}>Sản phẩm truy xuất GS1</h1>
         <div className="sp" />
         <input style={{ maxWidth: 220 }} placeholder="Tìm GTIN, tên SP…" value={q} onChange={(e) => { setQ(e.target.value); pg.setPage(1) }} />
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => ({
+            title: 'Danh mục Sản phẩm GS1 MiniTrace',
+            fileName: 'MiniTrace-Products',
+            headers: ['ID', 'Mã GTIN', 'Tên sản phẩm', 'Xuất xứ', 'Nhà sản xuất'],
+            rows: filtered.map((p) => [p.id, p.code, p.name, p.origin || '', p.manufacturer || ''])
+          })}
+        />
         <button type="button" className="btn ghost sm" onClick={() => setShowImport(true)}>↑ Import hàng loạt</button>
         <button type="button" className="btn gray sm" disabled={busy} onClick={syncPim}>
           {busy ? 'Đang đồng bộ…' : '⭳ Đồng bộ MiniPIM'}

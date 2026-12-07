@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<!-- port 1:1 Login.cshtml | source: Account/Login.cshtml -->
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="legacy-source" content="port 1:1 Login.cshtml (Account/Login.cshtml)" />
+  <title>Đăng nhập & Quản lý Phiên Hệ thống (Account/Login) — port 1:1 Login.cshtml | MiniTrace</title>
+  <link rel="stylesheet" href="/screens/screen-common.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand-mark" href="/">MiniTrace</a>
+      <span class="prov-badge">port 1:1 Login.cshtml</span>
+      <span style="font-size:13px;opacity:.9;">Account/Login.cshtml</span>
+    </div>
+    <nav class="topbar-links">
+      <a href="/screens/index.html">Danh mục 38 màn hình</a>
+      <a href="/login">Mở trong React SPA ↗</a>
+      <a href="/">Trang chủ</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <h1>Đăng nhập & Quản lý Phiên Hệ thống (Account/Login)</h1>
+        <div class="legacy-path">Provenance: port 1:1 Login.cshtml · Legacy: Account/Login.cshtml</div>
+      </div>
+      <div class="actions" id="page-actions">
+        <button type="button" class="btn ghost sm" id="btn-xlsx">Xuất Excel (.xlsx)</button>
+        <button type="button" class="btn ghost sm" id="btn-pdf">In / Tải PDF</button>
+      </div>
+    </div>
+    <div id="flash"></div>
+    
+        <div class="grid-2">
+          <div class="card">
+            <h2>Đăng nhập Tài khoản SysUser</h2>
+            <div><label>Tên đăng nhập *</label><input id="userName" value="admin" /></div>
+            <div style="margin-top:8px;"><label>Mật khẩu *</label><input id="password" type="password" placeholder="Admin@123" /></div>
+            <div style="margin-top:10px;display:flex;gap:8px;">
+              <button type="button" class="btn" id="btn-login">Đăng nhập</button>
+              <button type="button" class="btn danger" id="btn-logout">Đăng xuất</button>
+            </div>
+            <div id="me-box" style="margin-top:10px;"></div>
+          </div>
+          <div class="card">
+            <h2>Danh sách Tài khoản Hệ thống</h2>
+            <input id="q" placeholder="Tìm mã user, họ tên, đơn vị..." style="margin-bottom:8px;" />
+            <div class="table-wrap" id="tbl-wrap"></div>
+            <div class="pager" id="tbl-pager"></div>
+          </div>
+        </div>
+  </main>
+  <script src="/screens/screen-common.js"></script>
+  <script>
+
+        let users = [];
+        const st = { page: 1 };
+        function render() {
+          const q = (document.getElementById('q').value || '').trim().toLowerCase();
+          const rows = !q ? users : users.filter(u => [u.code, u.fullName, u.dlCode, u.email].some(v => String(v || '').toLowerCase().includes(q)));
+          MT.renderPagedTable({
+            containerId: 'tbl-wrap', pagerId: 'tbl-pager', state: st, pageSize: 8,
+            headers: ['UserCode', 'Họ tên', 'Đơn vị', 'Email', 'Trạng thái'],
+            rows: rows.map(u => [u.code, u.fullName, u.dlCode, u.email, u.enable ? 'Hoạt động' : 'Ngừng'])
+          });
+        }
+        async function refreshMe() {
+          const m = await MT.apiFetch('/api/v1/auth/me');
+          document.getElementById('me-box').innerHTML = m.authenticated ? `<div class="flash ok">Đang đăng nhập: <b>${MT.esc(m.user.code)}</b> (${MT.esc(m.user.fullName)})</div>` : `<div class="muted">Chưa đăng nhập phiên làm việc.</div>`;
+        }
+        async function load() {
+          users = await MT.apiFetch('/api/v1/sys-users');
+          render();
+          await refreshMe();
+        }
+        document.getElementById('q').addEventListener('input', () => { st.page = 1; render(); });
+        document.getElementById('btn-login').addEventListener('click', async () => {
+          try {
+            const r = await MT.apiFetch('/api/v1/auth/login', { method: 'POST', body: { userName: document.getElementById('userName').value, password: document.getElementById('password').value, rememberMe: true } });
+            MT.showFlash('flash', true, r.msg); await refreshMe();
+          } catch (e) { MT.showFlash('flash', false, e.message); }
+        });
+        document.getElementById('btn-logout').addEventListener('click', async () => {
+          try { const r = await MT.apiFetch('/api/v1/auth/logout', { method: 'POST' }); MT.showFlash('flash', true, r.msg); await refreshMe(); }
+          catch (e) { MT.showFlash('flash', false, e.message); }
+        });
+        function payload() { return { title: 'Danh sách Tài khoản SysUser', fileName: 'MiniTrace-Users', headers: ['UserCode', 'Họ tên', 'Đơn vị', 'Email'], rows: users.map(u => [u.code, u.fullName, u.dlCode, u.email]) }; }
+        document.getElementById('btn-xlsx').addEventListener('click', () => MT.exportTable('xlsx', payload()));
+        document.getElementById('btn-pdf').addEventListener('click', () => MT.exportTable('pdf', payload()));
+        load().catch(e => MT.showFlash('flash', false, e.message));
+        
+  </script>
+</body>
+</html>

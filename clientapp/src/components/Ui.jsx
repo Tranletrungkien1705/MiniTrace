@@ -1,4 +1,26 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { api } from '../api'
+
+export function ExportButtons({ getPayload, onError }) {
+  return (
+    <>
+      <button
+        type="button"
+        className="btn ghost sm"
+        onClick={() => api.exportTableExcel(getPayload()).catch((e) => onError?.(e.message))}
+      >
+        Xuất Excel (.xlsx)
+      </button>
+      <button
+        type="button"
+        className="btn ghost sm"
+        onClick={() => api.exportTablePdf(getPayload()).catch((e) => onError?.(e.message))}
+      >
+        In / Tải PDF
+      </button>
+    </>
+  )
+}
 
 export function Badge({ text, css }) {
   return <span className={`badge ${css || 'secondary'}`}>{text}</span>

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!-- port 1:1 Approve.cshtml | source: InvF_InventoryOutFG/Approve.cshtml -->
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="legacy-source" content="port 1:1 Approve.cshtml (InvF_InventoryOutFG/Approve.cshtml)" />
+  <title>Duyệt Phiếu Xuất kho Thành phẩm FG (Approve) — port 1:1 Approve.cshtml | MiniTrace</title>
+  <link rel="stylesheet" href="/screens/screen-common.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand-mark" href="/">MiniTrace</a>
+      <span class="prov-badge">port 1:1 Approve.cshtml</span>
+      <span style="font-size:13px;opacity:.9;">InvF_InventoryOutFG/Approve.cshtml</span>
+    </div>
+    <nav class="topbar-links">
+      <a href="/screens/index.html">Danh mục 38 màn hình</a>
+      <a href="/inv-out">Mở trong React SPA ↗</a>
+      <a href="/">Trang chủ</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <h1>Duyệt Phiếu Xuất kho Thành phẩm FG (Approve)</h1>
+        <div class="legacy-path">Provenance: port 1:1 Approve.cshtml · Legacy: InvF_InventoryOutFG/Approve.cshtml</div>
+      </div>
+      <div class="actions" id="page-actions">
+        <button type="button" class="btn ghost sm" id="btn-xlsx">Xuất Excel (.xlsx)</button>
+        <button type="button" class="btn ghost sm" id="btn-pdf">In / Tải PDF</button>
+      </div>
+    </div>
+    <div id="flash"></div>
+    
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap;">
+            <h2 style="margin:0;">Danh sách Phiếu Xuất kho &amp; Duyệt trừ tồn kho</h2>
+            <div style="display:flex;gap:8px;">
+              <input id="q" style="max-width:220px;" placeholder="Tìm số phiếu, kho, ghi chú..." />
+              <select id="status" style="max-width:160px;">
+                <option value="">Tất cả</option>
+                <option value="PENDING">PENDING</option>
+                <option value="APPROVE">APPROVE</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap" id="tbl-wrap"></div>
+          <div class="pager" id="tbl-pager"></div>
+        </div>
+  </main>
+  <script src="/screens/screen-common.js"></script>
+  <script>
+
+        let docs = [];
+        const st = { page: 1 };
+        function render() {
+          const q = (document.getElementById('q').value || '').trim().toLowerCase();
+          const sf = document.getElementById('status').value;
+          const rows = docs.filter(h => (!sf || h.iF_InvOutFGStatus === sf) && (!q || [h.iF_InvOutFGNo, h.invCode, h.remark, h.formOutType].some(v => String(v || '').toLowerCase().includes(q))));
+          MT.renderPagedTable({
+            containerId: 'tbl-wrap', pagerId: 'tbl-pager', state: st, pageSize: 10,
+            headers: ['Số phiếu', 'Hình thức', 'Kho xuất', 'Nhóm', 'Ngày tạo', 'Trạng thái', 'Ghi chú', 'Duyệt'],
+            rows: rows.map(h => [
+              h.iF_InvOutFGNo, h.formOutType, h.invCode, h.pmType, h.createDTimeSv,
+              { __html: `<span class="badge ${h.iF_InvOutFGStatus === 'APPROVE' ? 'ok' : 'warn'}">${MT.esc(h.iF_InvOutFGStatus)}</span>` },
+              h.remark || '—',
+              h.iF_InvOutFGStatus === 'PENDING' ? { __html: `<button type="button" class="btn success sm" onclick="approveDoc('${MT.esc(h.iF_InvOutFGNo)}')">Duyệt phiếu</button>` } : 'Đã duyệt'
+            ])
+          });
+        }
+        window.approveDoc = async (docNo) => {
+          try {
+            const r = await MT.apiFetch('/api/v1/inv/out-fg/' + encodeURIComponent(docNo) + '/approve?actor=web-screen', { method: 'POST' });
+            MT.showFlash('flash', true, r.msg); await load();
+          } catch (e) { MT.showFlash('flash', false, e.message); }
+        };
+        async function load() {
+          docs = await MT.apiFetch('/api/v1/inv/out-fg');
+          render();
+        }
+        document.getElementById('q').addEventListener('input', () => { st.page = 1; render(); });
+        document.getElementById('status').addEventListener('change', () => { st.page = 1; render(); });
+        function payload() { return { title: 'Phiếu Xuất kho Thành phẩm', fileName: 'MiniTrace-OutFG-Approve', headers: ['Số phiếu', 'Hình thức', 'Kho', 'Trạng thái', 'Ghi chú'], rows: docs.map(h => [h.iF_InvOutFGNo, h.formOutType, h.invCode, h.iF_InvOutFGStatus, h.remark || '']) }; }
+        document.getElementById('btn-xlsx').addEventListener('click', () => MT.exportTable('xlsx', payload()));
+        document.getElementById('btn-pdf').addEventListener('click', () => MT.exportTable('pdf', payload()));
+        load().catch(e => MT.showFlash('flash', false, e.message));
+        
+  </script>
+</body>
+</html>

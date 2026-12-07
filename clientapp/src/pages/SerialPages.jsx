@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
-import { Badge, DetailDrawer, Field, Flash, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, ExportButtons, Field, Flash, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 
 export function SerialBalancePage() {
   const nav = useNavigate()
@@ -403,30 +403,70 @@ const SCAN_MODES = [
     code: 'Quy trình 9',
     desc: 'Xuất điều chuyển kho về trung tâm HUNGYEN: Mã Thùng -> HUNGYEN.',
     needs: []
+  },
+  {
+    id: 'history',
+    label: 'Lịch sử Quét & Ghép Tem',
+    code: 'Nhật ký DB',
+    desc: 'Tra cứu toàn bộ lịch sử quét & ghép nối Serial / Hộp / Thùng / Đại lý đã lưu DB.',
+    needs: []
   }
 ]
 
 export function SerialScanWorkspacePage() {
   const nav = useNavigate()
-  const [mode, setMode] = useState('part-box-can')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlMode = searchParams.get('mode') || 'part-box-can'
+  const [mode, setMode] = useState(SCAN_MODES.some((m) => m.id === urlMode) ? urlMode : 'part-box-can')
   const [rawText, setRawText] = useState('')
   const [userBox, setUserBox] = useState('kcs01')
   const [userCan, setUserCan] = useState('kcs01')
   const [userKCS, setUserKCS] = useState('kcs01')
   const [rows, setRows] = useState([])
+  const [scanFilter, setScanFilter] = useState('')
+  const [historyRows, setHistoryRows] = useState([])
+  const [historyQ, setHistoryQ] = useState('')
+  const [historyFlow, setHistoryFlow] = useState('')
   const [summary, setSummary] = useState(null)
   const [detailRow, setDetailRow] = useState(null)
   const [flash, setFlash] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const curMode = SCAN_MODES.find((m) => m.id === mode)
+  const curMode = SCAN_MODES.find((m) => m.id === mode) || SCAN_MODES[0]
+
+  const loadHistory = async (flow = historyFlow, q = historyQ) => {
+    try {
+      const r = await api.serialMapHistory({ flowCode: flow, q })
+      setHistoryRows(r.data?.items || [])
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  useEffect(() => {
+    const valid = SCAN_MODES.some((m) => m.id === urlMode) ? urlMode : 'part-box-can'
+    setMode(valid)
+    setRows([])
+    setSummary(null)
+    if (valid === 'history') loadHistory()
+  }, [urlMode])
 
   const changeMode = (id) => {
     setMode(id)
+    setSearchParams({ mode: id })
     setRows([])
     setSummary(null)
     setFlash(null)
+    if (id === 'history') loadHistory()
   }
+
+  const filteredScanRows = useMemo(() => {
+    const t = scanFilter.trim().toLowerCase()
+    if (!t) return rows
+    return rows.filter((r) => [r.partCode, r.serialNo_Actual, r.boxNo, r.canNo, r.agentCode, r.errMapCode].some((v) => String(v || '').toLowerCase().includes(t)))
+  }, [rows, scanFilter])
+  const pgScan = usePagination(filteredScanRows, 12)
+  const pgHist = usePagination(historyRows, 15)
 
   const fillSample = async () => {
     try {
@@ -527,7 +567,24 @@ export function SerialScanWorkspacePage() {
 
   return (
     <>
-      <h1>Bàn quét ghép Serial · Hộp · Thùng · Xuất kho</h1>
+      <div className="toolbar">
+        <h1 style={{ margin: 0 }}>Bàn quét ghép Serial · Hộp · Thùng · Xuất kho</h1>
+        <div className="sp" />
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => mode === 'history' ? ({
+            title: 'Lịch sử Quét & Ghép Serial',
+            fileName: 'MiniTrace-SerialMapHistory',
+            headers: ['Luồng', 'Màn hình', 'Chứng từ', 'Kho', 'Mã SP', 'Serial', 'Mã Hộp', 'Mã Thùng', 'Đại lý', 'Người thực hiện'],
+            rows: historyRows.map((h) => [h.flowCode, h.screenName, h.docNo || '', h.invCode, h.partCode || '', h.serialNo_Actual || '', h.boxNo || '', h.canNo || '', h.agentCode || '', h.actor])
+          }) : ({
+            title: `Kết quả quét: ${curMode.label}`,
+            fileName: `MiniTrace-${mode}`,
+            headers: ['#', 'Mã SP', 'Serial', 'Mã Hộp', 'Mã Thùng', 'Đại lý / Kho', 'Trạng thái', 'Lỗi'],
+            rows: filteredScanRows.map((r, i) => [r.idx ?? i + 1, r.partCode || '', r.serialNo_Actual || '', r.boxNo || '', r.canNo || '', r.agentCode || r.invCode || '', r.inputStatus === '1' ? 'Hợp lệ' : 'Lỗi', r.errMapCode || 'OK'])
+          })}
+        />
+      </div>
 
       <div className="tabs">
         {SCAN_MODES.map((m) => (
@@ -544,7 +601,51 @@ export function SerialScanWorkspacePage() {
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
 
-      <div className="card">
+      {mode === 'history' ? (
+        <div className="card" style={{ padding: 0 }}>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input style={{ maxWidth: 240 }} placeholder="Tìm serial, hộp, thùng, SP, phiếu…" value={historyQ} onChange={(e) => setHistoryQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadHistory(historyFlow, historyQ)} />
+            <select style={{ maxWidth: 220 }} value={historyFlow} onChange={(e) => { setHistoryFlow(e.target.value); loadHistory(e.target.value, historyQ) }}>
+              <option value="">Tất cả luồng ghép</option>
+              <option value="SerialNoPartBoxCan">SerialNoPartBoxCan</option>
+              <option value="SerialNoBoxPartCode">SerialNoBoxPartCode</option>
+              <option value="SerialNoCanNoPartCode">SerialNoCanNoPartCode</option>
+              <option value="BoxNoCanNo">BoxNoCanNo</option>
+              <option value="SerialNoCanNo">SerialNoCanNo</option>
+              <option value="SerialNoPartCode">SerialNoPartCode</option>
+              <option value="CanNoAgentCode">CanNoAgentCode</option>
+              <option value="CanNoAgentCodeSV">CanNoAgentCodeSV</option>
+              <option value="CanNoAgentCodeDC">CanNoAgentCodeDC</option>
+              <option value="CanBoxReplace">CanBoxReplace</option>
+            </select>
+            <button type="button" className="btn ghost sm" onClick={() => loadHistory(historyFlow, historyQ)}>Tìm kiếm</button>
+          </div>
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>Luồng</th><th>Màn hình</th><th>Chứng từ</th><th>Kho</th><th>Mã SP</th><th>Serial</th><th>Hộp / Thùng</th><th>Đại lý</th><th>Người thao tác</th></tr></thead>
+              <tbody>
+                {pgHist.pagedRows.map((h) => (
+                  <tr key={h.id}>
+                    <td className="mono"><b>{h.flowCode}</b></td>
+                    <td className="mono" style={{ fontSize: 12 }}>{h.screenName}</td>
+                    <td className="mono">{h.docNo || '—'}</td>
+                    <td className="mono">{h.invCode}</td>
+                    <td className="mono">{h.partCode || '—'}</td>
+                    <td className="mono" style={{ maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={h.serialNo_Actual || ''}>{h.serialNo_Actual || '—'}</td>
+                    <td className="mono">{[h.boxNo, h.canNo].filter(Boolean).join(' / ') || '—'}</td>
+                    <td className="mono">{h.agentCode || '—'}</td>
+                    <td>{h.actor}</td>
+                  </tr>
+                ))}
+                {pgHist.pagedRows.length === 0 && <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Chưa có lịch sử quét ghép phù hợp.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <Pagination page={pgHist.page} pageSize={pgHist.pageSize} totalCount={pgHist.totalCount} onPage={pgHist.setPage} />
+        </div>
+      ) : (
+        <>
+          <div className="card">
         <div className="card-header-row">
           <div>
             <b>{curMode.label}</b> <span className="pill">{curMode.code}</span>
@@ -598,9 +699,12 @@ export function SerialScanWorkspacePage() {
 
       {summary && (
         <div className="card" style={{ padding: 0 }}>
-          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between' }}>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
             <b>Kết quả kiểm tra dữ liệu quét (nhấn từng dòng để xem chi tiết)</b>
-            <span className="pill">{summary.validCount} / {summary.count} dòng hợp lệ</span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input style={{ maxWidth: 220 }} placeholder="Lọc kết quả…" value={scanFilter} onChange={(e) => setScanFilter(e.target.value)} />
+              <span className="pill">{summary.validCount} / {summary.count} dòng hợp lệ</span>
+            </div>
           </div>
           <div className="table-scroll">
             <table>
@@ -617,7 +721,7 @@ export function SerialScanWorkspacePage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => (
+                {pgScan.pagedRows.map((r, i) => (
                   <tr key={i} className="clickable" onClick={() => setDetailRow(r)}>
                     <td>{r.idx ?? i + 1}</td>
                     <td className="mono">{r.partCode || '—'}</td>
@@ -636,7 +740,10 @@ export function SerialScanWorkspacePage() {
               </tbody>
             </table>
           </div>
+          <Pagination page={pgScan.page} pageSize={pgScan.pageSize} totalCount={pgScan.totalCount} onPage={pgScan.setPage} />
         </div>
+      )}
+        </>
       )}
 
       {detailRow && (
@@ -685,8 +792,16 @@ export function CanBoxReplacePage() {
   const [vm, setVm] = useState(null)
   const [logs, setLogs] = useState([])
   const [detailLog, setDetailLog] = useState(null)
+  const [logFilter, setLogFilter] = useState('')
   const [flash, setFlash] = useState(null)
   const [busy, setBusy] = useState(false)
+
+  const filteredLogs = useMemo(() => {
+    const t = logFilter.trim().toLowerCase()
+    if (!t) return logs
+    return logs.filter((l) => [l.dTimeImport, l.replaceType, l.codeCurr, l.codeNew, l.replacedBy].some((v) => String(v || '').toLowerCase().includes(t)))
+  }, [logs, logFilter])
+  const pgLogs = usePagination(filteredLogs, 10)
 
   const loadLogs = async () => {
     try {
@@ -734,7 +849,20 @@ export function CanBoxReplacePage() {
 
   return (
     <>
-      <h1>Thay thế Mã thùng / Mã hộp KCS</h1>
+      <div className="toolbar">
+        <h1 style={{ margin: 0 }}>Thay thế Mã thùng / Mã hộp KCS</h1>
+        <div className="sp" />
+        <input style={{ maxWidth: 220 }} placeholder="Tìm mã cũ, mã mới…" value={logFilter} onChange={(e) => setLogFilter(e.target.value)} />
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => ({
+            title: 'Nhật ký Thay thế Thùng / Hộp KCS',
+            fileName: 'MiniTrace-CanBoxReplace',
+            headers: ['Đợt thực hiện', 'Loại', 'Mã cũ', 'Mã mới', 'Số serial', 'Trạng thái', 'Người thực hiện'],
+            rows: filteredLogs.map((l) => [l.dTimeImport, l.replaceType, l.codeCurr, l.codeNew, l.affectedSerialCount, l.inputStatus === '1' ? 'Thành công' : (l.errMapCode || 'Lỗi'), l.replacedBy || ''])
+          })}
+        />
+      </div>
       <Flash msg={flash} onClose={() => setFlash(null)} />
 
       <div className="card">
@@ -805,7 +933,7 @@ export function CanBoxReplacePage() {
           <table>
             <thead><tr><th>Đợt thực hiện</th><th>Loại</th><th>Mã cũ</th><th>Mã mới</th><th className="right">Số serial ảnh hưởng</th><th>Trạng thái</th><th>Người thực hiện</th></tr></thead>
             <tbody>
-              {logs.map((l) => (
+              {pgLogs.pagedRows.map((l) => (
                 <tr key={l.id} className="clickable" onClick={() => setDetailLog(l)}>
                   <td className="mono">{l.dTimeImport}</td>
                   <td><Badge text={l.replaceType} css="info" /></td>
@@ -816,10 +944,11 @@ export function CanBoxReplacePage() {
                   <td>{l.replacedBy || '—'}</td>
                 </tr>
               ))}
-              {logs.length === 0 && <tr><td colSpan={7} className="muted center" style={{ padding: 18 }}>Chưa có nhật ký thay thế.</td></tr>}
+              {pgLogs.pagedRows.length === 0 && <tr><td colSpan={7} className="muted center" style={{ padding: 18 }}>Chưa có nhật ký thay thế.</td></tr>}
             </tbody>
           </table>
         </div>
+        <Pagination page={pgLogs.page} pageSize={pgLogs.pageSize} totalCount={pgLogs.totalCount} onPage={pgLogs.setPage} />
       </div>
 
       {detailLog && (
@@ -883,7 +1012,9 @@ export function SecretsAndBoxesPage() {
   useEffect(() => { loadAll('') }, [])
 
   const pgSec = usePagination(secrets, 12)
-  const pgBox = usePagination(boxes, 12)
+  const pgBox = usePagination(boxes.filter((b) => !q.trim() || [b.boxNo, b.secretNo, b.remark].some((v) => String(v || '').toLowerCase().includes(q.trim().toLowerCase()))), 12)
+  const pgDlc = usePagination(canDlcs.filter((c) => !q.trim() || c.canNo.toLowerCase().includes(q.trim().toLowerCase())), 12)
+  const pgErr = usePagination(errMaps.filter((e) => !q.trim() || [e.errMapCode, e.errMapName].some((v) => String(v || '').toLowerCase().includes(q.trim().toLowerCase()))), 12)
 
   const genSecrets = async () => {
     try {
@@ -919,7 +1050,35 @@ export function SecretsAndBoxesPage() {
 
   return (
     <>
-      <h1>Kho sinh số Serial · Hộp · Thùng ngoại lệ · Mã lỗi</h1>
+      <div className="toolbar">
+        <h1 style={{ margin: 0 }}>Kho sinh số Serial · Hộp · Thùng ngoại lệ · Mã lỗi</h1>
+        <div className="sp" />
+        <input style={{ maxWidth: 210 }} placeholder="Tìm kiếm nhanh…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadAll(q)} />
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => tab === 'secrets' ? ({
+            title: 'Kho sinh số Serial & PIN',
+            fileName: 'MiniTrace-Secrets',
+            headers: ['ID', 'Serial thực tế', 'Mã PIN', 'Ghi chú', 'Cập nhật'],
+            rows: secrets.map((s) => [s.id, s.serialNo_Actual, s.secretNo, s.remark || '', s.logLUDTime || ''])
+          }) : tab === 'boxes' ? ({
+            title: 'Kho mã hộp Sen vòi',
+            fileName: 'MiniTrace-Boxes',
+            headers: ['ID', 'Mã hộp', 'Mã PIN hộp', 'Ghi chú', 'Cập nhật'],
+            rows: boxes.map((b) => [b.id, b.boxNo, b.secretNo || '', b.remark || '', b.logLUDTime || ''])
+          }) : tab === 'dlcs' ? ({
+            title: 'Danh sách Thùng ngoại lệ DLC',
+            fileName: 'MiniTrace-CanDlcs',
+            headers: ['ID', 'Mã thùng', 'Thời gian', 'Người cập nhật'],
+            rows: canDlcs.map((c) => [c.id, c.canNo, c.logLUDTime, c.logLUBy || ''])
+          }) : ({
+            title: 'Từ điển Mã lỗi Quét kho',
+            fileName: 'MiniTrace-ErrMaps',
+            headers: ['Mã lỗi', 'Mô tả lỗi', 'Ghi chú'],
+            rows: errMaps.map((e) => [e.errMapCode, e.errMapName, e.remark || ''])
+          })}
+        />
+      </div>
       <div className="tabs">
         <button type="button" className={`tab-btn ${tab === 'secrets' ? 'active' : ''}`} onClick={() => setTab('secrets')}>
           Kho sinh số Serial ({secrets.length})
@@ -1024,14 +1183,15 @@ export function SecretsAndBoxesPage() {
           <table>
             <thead><tr><th>ID</th><th>Mã thùng</th><th>Thời gian cập nhật</th><th>Người cập nhật</th></tr></thead>
             <tbody>
-              {canDlcs.map((c) => (
+              {pgDlc.pagedRows.map((c) => (
                 <tr key={c.id} className="clickable" onClick={() => setDrawerItem({ kind: 'dlc', item: c })}>
                   <td>{c.id}</td><td className="mono">{c.canNo}</td><td>{c.logLUDTime}</td><td>{c.logLUBy || '—'}</td>
                 </tr>
               ))}
-              {canDlcs.length === 0 && <tr><td colSpan={4} className="muted center">Chưa có mã thùng ngoại lệ.</td></tr>}
+              {pgDlc.pagedRows.length === 0 && <tr><td colSpan={4} className="muted center">Chưa có mã thùng ngoại lệ.</td></tr>}
             </tbody>
           </table>
+          <Pagination page={pgDlc.page} pageSize={pgDlc.pageSize} totalCount={pgDlc.totalCount} onPage={pgDlc.setPage} />
         </div>
       )}
 
@@ -1041,7 +1201,7 @@ export function SecretsAndBoxesPage() {
             <table>
               <thead><tr><th>Mã lỗi</th><th>Mô tả lỗi</th><th>Ghi chú</th></tr></thead>
               <tbody>
-                {errMaps.map((e) => (
+                {pgErr.pagedRows.map((e) => (
                   <tr key={e.id} className="clickable" onClick={() => setDrawerItem({ kind: 'err', item: e })}>
                     <td className="mono"><b>{e.errMapCode}</b></td><td>{e.errMapName}</td><td className="muted">{e.remark || '—'}</td>
                   </tr>
@@ -1049,6 +1209,7 @@ export function SecretsAndBoxesPage() {
               </tbody>
             </table>
           </div>
+          <Pagination page={pgErr.page} pageSize={pgErr.pageSize} totalCount={pgErr.totalCount} onPage={pgErr.setPage} />
         </div>
       )}
 

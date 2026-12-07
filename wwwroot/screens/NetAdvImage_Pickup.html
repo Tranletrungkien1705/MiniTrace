@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!-- port 1:1 Pickup.aspx | source: NetAdvImage/Pickup.aspx -->
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="legacy-source" content="port 1:1 Pickup.aspx (NetAdvImage/Pickup.aspx)" />
+  <title>Trình chọn Ảnh & Cây thư mục (Pickup) — port 1:1 Pickup.aspx | MiniTrace</title>
+  <link rel="stylesheet" href="/screens/screen-common.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand-mark" href="/">MiniTrace</a>
+      <span class="prov-badge">port 1:1 Pickup.aspx</span>
+      <span style="font-size:13px;opacity:.9;">NetAdvImage/Pickup.aspx</span>
+    </div>
+    <nav class="topbar-links">
+      <a href="/screens/index.html">Danh mục 38 màn hình</a>
+      <a href="/media-library">Mở trong React SPA ↗</a>
+      <a href="/">Trang chủ</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <h1>Trình chọn Ảnh & Cây thư mục (Pickup)</h1>
+        <div class="legacy-path">Provenance: port 1:1 Pickup.aspx · Legacy: NetAdvImage/Pickup.aspx</div>
+      </div>
+      <div class="actions" id="page-actions">
+        <button type="button" class="btn ghost sm" id="btn-xlsx">Xuất Excel (.xlsx)</button>
+        <button type="button" class="btn ghost sm" id="btn-pdf">In / Tải PDF</button>
+      </div>
+    </div>
+    <div id="flash"></div>
+    
+        <div class="grid-2">
+          <div class="card">
+            <h2>Cây thư mục Media</h2>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+              <input id="folderName" placeholder="Tên thư mục mới..." />
+              <button type="button" class="btn sm" id="btn-add-dir">+ Tạo</button>
+            </div>
+            <div id="dir-list"></div>
+          </div>
+          <div class="card">
+            <h2>Upload tệp ảnh / tài liệu</h2>
+            <div class="grid-2">
+              <div><label>Thư mục đích</label><input id="folderCode" value="ROOT" /></div>
+              <div><label>Tiêu đề</label><input id="title" placeholder="Ảnh sản phẩm..." /></div>
+            </div>
+            <div style="margin-top:8px;"><label>Chọn tệp ảnh (.png, .jpg, .svg, .webp)</label><input type="file" id="fileInput" accept="image/*" /></div>
+            <div style="margin-top:8px;"><label>Hoặc URL ảnh</label><input id="fileUrl" placeholder="https://..." /></div>
+            <div style="margin-top:10px;"><button type="button" class="btn" id="btn-upload">Tải lên &amp; Lưu</button></div>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;">
+            <h2 style="margin:0;">Danh sách Tệp Ảnh</h2>
+            <input id="q" style="max-width:240px;" placeholder="Tìm tên tệp, tiêu đề..." />
+          </div>
+          <div class="table-wrap" id="tbl-wrap"></div>
+          <div class="pager" id="tbl-pager"></div>
+        </div>
+  </main>
+  <script src="/screens/screen-common.js"></script>
+  <script>
+
+        let files = [], dirs = [];
+        const st = { page: 1 };
+        function render() {
+          const q = (document.getElementById('q').value || '').trim().toLowerCase();
+          const rows = !q ? files : files.filter(f => [f.fileName, f.title, f.folderCode].some(v => String(v || '').toLowerCase().includes(q)));
+          MT.renderPagedTable({
+            containerId: 'tbl-wrap', pagerId: 'tbl-pager', state: st, pageSize: 8,
+            headers: ['ID', 'Thư mục', 'Tên tệp', 'Tiêu đề', 'Định dạng', 'KB'],
+            rows: rows.map(f => [f.id, f.folderCode, f.fileName, f.title || '—', f.mimeType || '—', Math.max(1, Math.round((f.sizeBytes || 0) / 1024))])
+          });
+        }
+        async function load() {
+          dirs = await MT.apiFetch('/api/v1/media/directories');
+          document.getElementById('dir-list').innerHTML = dirs.map(d => `<div style="padding:6px 8px;border-bottom:1px solid #e2e8f0;cursor:pointer;" onclick="document.getElementById('folderCode').value='${d.folderCode}'"><b>${MT.esc(d.folderName)}</b> <span class="mono muted">(${MT.esc(d.folderCode)})</span></div>`).join('');
+          files = await MT.apiFetch('/api/v1/media/files?folderCode=' + encodeURIComponent(document.getElementById('folderCode').value));
+          render();
+        }
+        document.getElementById('q').addEventListener('input', () => { st.page = 1; render(); });
+        document.getElementById('btn-add-dir').addEventListener('click', async () => {
+          try {
+            const r = await MT.apiFetch('/api/v1/media/directories', { method: 'POST', body: { folderName: document.getElementById('folderName').value || 'Thư mục mới', parentFolderCode: 'ROOT', actor: 'web-screen' } });
+            MT.showFlash('flash', true, r.msg); await load();
+          } catch (e) { MT.showFlash('flash', false, e.message); }
+        });
+        document.getElementById('btn-upload').addEventListener('click', async () => {
+          try {
+            const fi = document.getElementById('fileInput').files[0];
+            if (fi) {
+              const fd = new FormData(); fd.append('file', fi); fd.append('folderCode', document.getElementById('folderCode').value || 'ROOT'); fd.append('title', document.getElementById('title').value); fd.append('actor', 'web-screen');
+              const r = await MT.apiFetch('/api/v1/media/upload', { method: 'POST', isForm: true, body: fd });
+              MT.showFlash('flash', true, r.msg);
+            } else {
+              const url = document.getElementById('fileUrl').value;
+              const r = await MT.apiFetch('/api/v1/media/files', { method: 'POST', body: { folderCode: document.getElementById('folderCode').value || 'ROOT', fileName: 'link-image.png', title: document.getElementById('title').value || 'Ảnh liên kết', url, actor: 'web-screen' } });
+              MT.showFlash('flash', true, r.msg);
+            }
+            await load();
+          } catch (e) { MT.showFlash('flash', false, e.message); }
+        });
+        function payload() { return { title: 'Trình chọn Ảnh & Cây thư mục (Pickup)', fileName: 'MiniTrace-Media', headers: ['ID', 'Thư mục', 'Tên tệp', 'Tiêu đề', 'Định dạng'], rows: files.map(f => [f.id, f.folderCode, f.fileName, f.title || '', f.mimeType || '']) }; }
+        document.getElementById('btn-xlsx').addEventListener('click', () => MT.exportTable('xlsx', payload()));
+        document.getElementById('btn-pdf').addEventListener('click', () => MT.exportTable('pdf', payload()));
+        load().catch(e => MT.showFlash('flash', false, e.message));
+        
+  </script>
+</body>
+</html>

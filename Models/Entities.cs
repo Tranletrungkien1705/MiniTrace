@@ -1489,3 +1489,36 @@ public class ActivatePinReq
     /// <summary>Người thực hiện.</summary>
     public string? Actor { get; set; }
 }
+
+/// <summary>Nhật ký quét &amp; ghép nối Serial / Hộp / Thùng / Đại lý (port 1:1 13+ luồng Inv_InventoryBalanceSerial).</summary>
+[Table("Inv_SerialMapHistory")]
+public class InvSerialMapHistory : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string FlowCode { get; set; } = "";
+    public string ScreenName { get; set; } = "";
+    public string? DocNo { get; set; }
+    public string InvCode { get; set; } = "";
+    public string? PartCode { get; set; }
+    public string? SerialNo_Actual { get; set; }
+    public string? BoxNo { get; set; }
+    public string? CanNo { get; set; }
+    public string? AgentCode { get; set; }
+    public string InputStatus { get; set; } = "1";
+    public string? ErrorCode { get; set; }
+    public string Actor { get; set; } = "api";
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public string? Note { get; set; }
+}
+
+/// <summary>DTO import Excel / CSV tạo phiếu nhập kho TP hàng loạt (InvF_InventoryInFG/ImportExcel).</summary>
+public class InvInFGImportCommitReq
+{
+    public string? RawCsv { get; set; }
+    public string? InvCode { get; set; }
+    public string? DLCode { get; set; }
+    public string? Remark { get; set; }
+    public bool AutoApprove { get; set; }
+    public string? Actor { get; set; }
+}

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, fmtNum } from '../api'
-import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal } from '../components/Ui'
+import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, usePagination } from '../components/Ui'
 
 export function MstPartPage() {
   const [data, setData] = useState({ items: [], totalCount: 0, totalAll: 0, totalActive: 0, totalInactive: 0, page: 1, pageSize: 10 })
@@ -44,6 +45,15 @@ export function MstPartPage() {
         <h1 style={{ margin: 0 }}>Danh mục Hàng hóa &amp; Sản phẩm InBrand</h1>
         <div className="sp" />
         <span className="pill">Tổng: {data.totalAll} · Hoạt động: {data.totalActive} · Ngừng: {data.totalInactive}</span>
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => ({
+            title: 'Danh mục Hàng hóa Mst_Part',
+            fileName: 'MiniTrace-MstPart',
+            headers: ['PartCode', 'PartBarCode', 'Tên SP', 'Loại', 'Nhóm VL', 'Thương hiệu', 'Giá nhập', 'Giá xuất', 'Trạng thái'],
+            rows: (data.items || []).map((p) => [p.partCode, p.partBarCode, p.partName, p.partTypeName || p.partType, p.pmType, p.brandCode, p.upIn, p.upOut, p.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+          })}
+        />
         <button type="button" className="btn sm" onClick={() => setEditItem({ __isNew: true })} data-testid="btn-open-create-mstpart">
           + Thêm Hàng hóa
         </button>
@@ -268,8 +278,11 @@ function MstPartFormModal({ initial, lookups, onClose, onSaved }) {
   )
 }
 
-export function MstOrgMasterPage() {
-  const [tab, setTab] = useState('dealers') // 'dealers' | 'agents' | 'invs' | 'geo'
+export function MstOrgMasterPage({ initialTab = 'dealers' }) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab') || initialTab
+  const [tab, setTab] = useState(urlTab) // 'dealers' | 'agents' | 'invs' | 'geo'
+  const [q, setQ] = useState('')
   const [dealersData, setDealersData] = useState({ items: [], totalCount: 0, page: 1, pageSize: 10 })
   const [agents, setAgents] = useState([])
   const [invs, setInvs] = useState([])
@@ -309,6 +322,27 @@ export function MstOrgMasterPage() {
   }
 
   useEffect(() => { loadAll() }, [])
+  useEffect(() => { setTab(urlTab || initialTab) }, [urlTab, initialTab])
+
+  const switchOrgTab = (t) => {
+    setTab(t)
+    setSearchParams({ tab: t })
+  }
+
+  const filterList = (list) => {
+    const t = q.trim().toLowerCase()
+    if (!t) return list
+    return list.filter((x) => Object.values(x).some((v) => String(v ?? '').toLowerCase().includes(t)))
+  }
+  const filteredDealers = useMemo(() => filterList(dealersData.items || []), [dealersData.items, q])
+  const filteredAgents = useMemo(() => filterList(agents), [agents, q])
+  const filteredInvs = useMemo(() => filterList(invs), [invs, q])
+  const filteredProvs = useMemo(() => filterList(provinces), [provinces, q])
+  const filteredDists = useMemo(() => filterList(districts), [districts, q])
+  const pgDealers = usePagination(filteredDealers, 10)
+  const pgAgents = usePagination(filteredAgents, 10)
+  const pgInvs = usePagination(filteredInvs, 10)
+  const pgDists = usePagination(filteredDists, 10)
 
   const loadDistricts = async (prov) => {
     setSelectedProv(prov)
@@ -355,12 +389,40 @@ export function MstOrgMasterPage() {
 
   return (
     <>
-      <h1>Danh mục Đơn vị · Đại lý · Kho hàng · Địa bàn</h1>
+      <div className="toolbar">
+        <h1 style={{ margin: 0 }}>Danh mục Đơn vị · Đại lý · Kho hàng · Địa giới Quận/Huyện</h1>
+        <div className="sp" />
+        <input style={{ maxWidth: 220 }} placeholder="Tìm mã, tên, địa chỉ…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => tab === 'dealers' ? ({
+            title: 'Danh mục Đơn vị Mst_Dealer',
+            fileName: 'MiniTrace-Dealers',
+            headers: ['DLCode', 'Tên đơn vị', 'ĐV cha', 'Kho', 'PMType', 'Cấp', 'Trạng thái'],
+            rows: filteredDealers.map((d) => [d.dlCode, d.dlName, d.dlCodeParent || '', d.invCode || '', d.pmType || '', d.dlLevel, d.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+          }) : tab === 'agents' ? ({
+            title: 'Danh mục Đại lý Mst_Agent',
+            fileName: 'MiniTrace-Agents',
+            headers: ['Mã ĐL', 'Tên đại lý', 'Tỉnh', 'Quận/Huyện', 'Địa chỉ'],
+            rows: filteredAgents.map((a) => [a.agentCode, a.agentName, a.provinceCode, a.districtCode, a.agentAddress || ''])
+          }) : tab === 'invs' ? ({
+            title: 'Danh mục Kho hàng Mst_Inventory',
+            fileName: 'MiniTrace-Inventories',
+            headers: ['Mã kho', 'Tên kho', 'Cấp', 'Loại', 'Địa chỉ'],
+            rows: filteredInvs.map((i) => [i.invCode, i.invName, i.invLevelType, i.invType, i.invAddress || ''])
+          }) : ({
+            title: `Danh mục Quận/Huyện (${selectedProv})`,
+            fileName: 'MiniTrace-Districts',
+            headers: ['Tỉnh', 'Mã Quận/Huyện', 'Tên Quận/Huyện', 'Ghi chú'],
+            rows: filteredDists.map((d) => [d.provinceCode || selectedProv, d.districtCode, d.districtName, d.remark || ''])
+          })}
+        />
+      </div>
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'dealers' ? 'active' : ''}`} onClick={() => setTab('dealers')}>Đơn vị nội bộ</button>
-        <button type="button" className={`tab-btn ${tab === 'agents' ? 'active' : ''}`} onClick={() => setTab('agents')}>Đại lý phân phối</button>
-        <button type="button" className={`tab-btn ${tab === 'invs' ? 'active' : ''}`} onClick={() => setTab('invs')}>Kho hàng</button>
-        <button type="button" className={`tab-btn ${tab === 'geo' ? 'active' : ''}`} onClick={() => setTab('geo')}>Tỉnh / Quận huyện</button>
+        <button type="button" className={`tab-btn ${tab === 'dealers' ? 'active' : ''}`} onClick={() => switchOrgTab('dealers')}>Đơn vị nội bộ</button>
+        <button type="button" className={`tab-btn ${tab === 'agents' ? 'active' : ''}`} onClick={() => switchOrgTab('agents')}>Đại lý phân phối</button>
+        <button type="button" className={`tab-btn ${tab === 'invs' ? 'active' : ''}`} onClick={() => switchOrgTab('invs')}>Kho hàng</button>
+        <button type="button" className={`tab-btn ${tab === 'geo' ? 'active' : ''}`} onClick={() => switchOrgTab('geo')}>Địa giới Quận/Huyện</button>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
@@ -375,7 +437,7 @@ export function MstOrgMasterPage() {
             <table>
               <thead><tr><th>DLCode</th><th>Tên đơn vị</th><th>Đơn vị cha</th><th>Kho</th><th>PMType</th><th>Cấp</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
               <tbody>
-                {(dealersData.items || []).map((d) => (
+                {pgDealers.pagedRows.map((d) => (
                   <tr key={d.dlCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'dealer', item: d })}>
                     <td className="mono"><b>{d.dlCode}</b></td><td>{d.dlName}</td><td className="mono">{d.dlCodeParent || '—'}</td>
                     <td className="mono">{d.invCode || '—'}</td><td>{d.pmType || '—'}</td><td>{d.dlLevel}</td>
@@ -389,6 +451,7 @@ export function MstOrgMasterPage() {
               </tbody>
             </table>
           </div>
+          <Pagination page={pgDealers.page} pageSize={pgDealers.pageSize} totalCount={pgDealers.totalCount} onPage={pgDealers.setPage} />
         </div>
       )}
 
@@ -407,7 +470,7 @@ export function MstOrgMasterPage() {
             <table>
               <thead><tr><th>Mã ĐL</th><th>Tên đại lý</th><th>Tỉnh / Huyện</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
               <tbody>
-                {agents.map((a) => (
+                {pgAgents.pagedRows.map((a) => (
                   <tr key={a.agentCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'agent', item: a })}>
                     <td className="mono"><b>{a.agentCode}</b></td><td>{a.agentName}</td><td>{a.provinceCode} / {a.districtCode}</td>
                     <td>{a.agentAddress || '—'}</td><td><Badge text={a.flagActive === '1' ? 'Hoạt động' : 'Ngừng'} css="success" /></td>
@@ -415,6 +478,7 @@ export function MstOrgMasterPage() {
                 ))}
               </tbody>
             </table>
+            <Pagination page={pgAgents.page} pageSize={pgAgents.pageSize} totalCount={pgAgents.totalCount} onPage={pgAgents.setPage} />
           </div>
         </>
       )}
@@ -439,7 +503,7 @@ export function MstOrgMasterPage() {
             <table>
               <thead><tr><th>Mã kho</th><th>Tên kho</th><th>Cấp</th><th>Loại</th><th>Địa chỉ</th><th>Liên hệ</th></tr></thead>
               <tbody>
-                {invs.map((i) => (
+                {pgInvs.pagedRows.map((i) => (
                   <tr key={i.invCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'inv', item: i })}>
                     <td className="mono"><b>{i.invCode}</b></td><td>{i.invName}</td><td>{i.invLevelType}</td><td>{i.invType}</td>
                     <td>{i.invAddress || '—'}</td><td>{i.invContactName || '—'} {i.invContactPhone || ''}</td>
@@ -447,6 +511,7 @@ export function MstOrgMasterPage() {
                 ))}
               </tbody>
             </table>
+            <Pagination page={pgInvs.page} pageSize={pgInvs.pageSize} totalCount={pgInvs.totalCount} onPage={pgInvs.setPage} />
           </div>
         </>
       )}
@@ -458,7 +523,7 @@ export function MstOrgMasterPage() {
             <table>
               <thead><tr><th>Mã</th><th>Tên tỉnh/thành</th></tr></thead>
               <tbody>
-                {provinces.map((p) => (
+                {filteredProvs.map((p) => (
                   <tr key={p.provinceCode} className={selectedProv === p.provinceCode ? 'selected' : ''} style={{ cursor: 'pointer' }} onClick={() => loadDistricts(p.provinceCode)}>
                     <td className="mono"><b>{p.provinceCode}</b></td><td>{p.provinceName}</td>
                   </tr>
@@ -467,7 +532,7 @@ export function MstOrgMasterPage() {
             </table>
           </div>
           <div className="card">
-            <h3>Quận / Huyện thuộc {selectedProv || '—'} ({districts.length})</h3>
+            <h3>Quận / Huyện thuộc {selectedProv || '—'} ({filteredDists.length})</h3>
             <div className="row" style={{ marginBottom: 12, alignItems: 'flex-end' }}>
               <Field label="Mã quận"><input className="mono" value={newDist.districtCode} onChange={(e) => setNewDist({ ...newDist, districtCode: e.target.value })} /></Field>
               <Field label="Tên quận/huyện"><input value={newDist.districtName} onChange={(e) => setNewDist({ ...newDist, districtName: e.target.value })} /></Field>
@@ -476,9 +541,10 @@ export function MstOrgMasterPage() {
             <table>
               <thead><tr><th>Mã</th><th>Tên quận/huyện</th><th>Ghi chú</th></tr></thead>
               <tbody>
-                {districts.map((d) => <tr key={d.districtCode}><td className="mono">{d.districtCode}</td><td>{d.districtName}</td><td className="muted">{d.remark || '—'}</td></tr>)}
+                {pgDists.pagedRows.map((d) => <tr key={d.districtCode}><td className="mono">{d.districtCode}</td><td>{d.districtName}</td><td className="muted">{d.remark || '—'}</td></tr>)}
               </tbody>
             </table>
+            <Pagination page={pgDists.page} pageSize={pgDists.pageSize} totalCount={pgDists.totalCount} onPage={pgDists.setPage} />
           </div>
         </div>
       )}
@@ -583,12 +649,16 @@ function DealerFormModal({ initial, invs, onClose, onSaved }) {
   )
 }
 
-export function SystemAdminPage() {
-  const [tab, setTab] = useState('groups') // 'groups' | 'notify' | 'orgs'
+export function SystemAdminPage({ initialTab = 'groups' }) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab') || initialTab
+  const [tab, setTab] = useState(urlTab) // 'groups' | 'notify' | 'orgs'
+  const [q, setQ] = useState('')
   const [groups, setGroups] = useState([])
   const [allUsers, setAllUsers] = useState([])
   const [notifs, setNotifs] = useState([])
   const [orgsData, setOrgsData] = useState({ currentApiKey: '', items: [] })
+  const [promoPopup, setPromoPopup] = useState(null)
   const [flash, setFlash] = useState(null)
 
   const [newGroup, setNewGroup] = useState({ code: '', dlCode: 'HUNGYEN', description: '', enable: true })
@@ -614,6 +684,33 @@ export function SystemAdminPage() {
   }
 
   useEffect(() => { loadAll() }, [])
+  useEffect(() => { setTab(urlTab || initialTab) }, [urlTab, initialTab])
+
+  const switchSysTab = (t) => {
+    setTab(t)
+    setSearchParams({ tab: t })
+  }
+
+  const filterSys = (list) => {
+    const t = q.trim().toLowerCase()
+    if (!t) return list
+    return list.filter((x) => Object.values(x).some((v) => String(v ?? '').toLowerCase().includes(t)))
+  }
+  const filteredGroups = useMemo(() => filterSys(groups), [groups, q])
+  const filteredNotifs = useMemo(() => filterSys(notifs), [notifs, q])
+  const filteredOrgs = useMemo(() => filterSys(orgsData.items || []), [orgsData.items, q])
+  const pgGroups = usePagination(filteredGroups, 10)
+  const pgNotifs = usePagination(filteredNotifs, 10)
+  const pgOrgs = usePagination(filteredOrgs, 10)
+
+  const openPromoPopup = async () => {
+    try {
+      const r = await api.lookupPromotions({ q })
+      setPromoPopup(r.data)
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
 
   const addGroup = async () => {
     try {
@@ -651,11 +748,37 @@ export function SystemAdminPage() {
 
   return (
     <>
-      <h1>Phân quyền Hệ thống · Khuyến mãi Quét tem · Tổ chức</h1>
+      <div className="toolbar">
+        <h1 style={{ margin: 0 }}>Nhóm quyền SysGroup · Khuyến mãi · Tổ chức</h1>
+        <div className="sp" />
+        <input style={{ maxWidth: 220 }} placeholder="Tìm kiếm nhanh…" value={q} onChange={(e) => setQ(e.target.value)} />
+        {tab === 'notify' && (
+          <button type="button" className="btn ghost sm" onClick={openPromoPopup}>Xem Popup Khuyến mãi</button>
+        )}
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => tab === 'groups' ? ({
+            title: 'Danh sách Nhóm quyền SysGroup',
+            fileName: 'MiniTrace-SysGroup',
+            headers: ['Mã nhóm', 'Đơn vị', 'Mô tả', 'Trạng thái'],
+            rows: filteredGroups.map((g) => [g.code, g.dlCode, g.description, g.enable ? 'Kích hoạt' : 'Tắt'])
+          }) : tab === 'notify' ? ({
+            title: 'Danh sách Chương trình Khuyến mãi Quét tem',
+            fileName: 'MiniTrace-KhuyenMai',
+            headers: ['Mã TB', 'Nội dung', 'Từ ngày', 'Đến ngày', 'Trạng thái'],
+            rows: filteredNotifs.map((n) => [n.notiFSNo, n.notifyDesc, n.effDateStart, n.effDateEnd, n.flagActive === '1' ? 'Hoạt động' : 'Tắt'])
+          }) : ({
+            title: 'Danh sách Tổ chức Tenant',
+            fileName: 'MiniTrace-Orgs',
+            headers: ['Tên tổ chức', 'API Key', 'Trạng thái'],
+            rows: filteredOrgs.map((o) => [o.name, o.apiKey, o.isCurrent ? 'Đang hoạt động' : '—'])
+          })}
+        />
+      </div>
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'groups' ? 'active' : ''}`} onClick={() => setTab('groups')}>Nhóm người dùng &amp; Phân quyền</button>
-        <button type="button" className={`tab-btn ${tab === 'notify' ? 'active' : ''}`} onClick={() => setTab('notify')}>Thông báo khuyến mãi quét tem</button>
-        <button type="button" className={`tab-btn ${tab === 'orgs' ? 'active' : ''}`} onClick={() => setTab('orgs')}>Tổ chức / Tenant ({orgsData.items?.length || 0})</button>
+        <button type="button" className={`tab-btn ${tab === 'groups' ? 'active' : ''}`} onClick={() => switchSysTab('groups')}>Nhóm người dùng &amp; Phân quyền</button>
+        <button type="button" className={`tab-btn ${tab === 'notify' ? 'active' : ''}`} onClick={() => switchSysTab('notify')}>Thông báo khuyến mãi quét tem</button>
+        <button type="button" className={`tab-btn ${tab === 'orgs' ? 'active' : ''}`} onClick={() => switchSysTab('orgs')}>Tổ chức / Tenant ({orgsData.items?.length || 0})</button>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
@@ -676,7 +799,7 @@ export function SystemAdminPage() {
             <table>
               <thead><tr><th>Mã nhóm</th><th>Đơn vị</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Phân quyền</th></tr></thead>
               <tbody>
-                {groups.map((g) => (
+                {pgGroups.pagedRows.map((g) => (
                   <tr key={g.code}>
                     <td className="mono"><b>{g.code}</b></td><td className="mono">{g.dlCode}</td><td>{g.description}</td>
                     <td><Badge text={g.enable ? 'Kích hoạt' : 'Tắt'} css={g.enable ? 'success' : 'secondary'} /></td>
@@ -689,6 +812,7 @@ export function SystemAdminPage() {
                 ))}
               </tbody>
             </table>
+            <Pagination page={pgGroups.page} pageSize={pgGroups.pageSize} totalCount={pgGroups.totalCount} onPage={pgGroups.setPage} />
           </div>
         </>
       )}
@@ -711,7 +835,7 @@ export function SystemAdminPage() {
             <table>
               <thead><tr><th>Mã</th><th>Nội dung</th><th>Hiệu lực</th><th>Trạng thái</th></tr></thead>
               <tbody>
-                {notifs.map((n) => (
+                {pgNotifs.pagedRows.map((n) => (
                   <tr key={n.notiFSNo}>
                     <td className="mono"><b>{n.notiFSNo}</b></td><td>{n.notifyDesc}</td>
                     <td>{n.effDateStart} → {n.effDateEnd}</td>
@@ -720,6 +844,7 @@ export function SystemAdminPage() {
                 ))}
               </tbody>
             </table>
+            <Pagination page={pgNotifs.page} pageSize={pgNotifs.pageSize} totalCount={pgNotifs.totalCount} onPage={pgNotifs.setPage} />
           </div>
         </>
       )}
@@ -736,7 +861,7 @@ export function SystemAdminPage() {
             <table>
               <thead><tr><th>Tên tổ chức</th><th>API Key</th><th>Trạng thái</th><th className="right">Chuyển đổi</th></tr></thead>
               <tbody>
-                {(orgsData.items || []).map((o) => (
+                {pgOrgs.pagedRows.map((o) => (
                   <tr key={o.id} className={o.isCurrent ? 'selected' : ''}>
                     <td><b>{o.name}</b></td>
                     <td className="mono">{o.apiKey}</td>
@@ -759,6 +884,7 @@ export function SystemAdminPage() {
                 ))}
               </tbody>
             </table>
+            <Pagination page={pgOrgs.page} pageSize={pgOrgs.pageSize} totalCount={pgOrgs.totalCount} onPage={pgOrgs.setPage} />
           </div>
         </>
       )}
@@ -771,6 +897,21 @@ export function SystemAdminPage() {
           onClose={() => setPermModal(null)}
           onSaved={(msg) => { setPermModal(null); setFlash({ ok: true, text: msg }) }}
         />
+      )}
+
+      {promoPopup && (
+        <Modal title="Thông báo Khuyến mãi (ShowPopupKhuyenmai)" onClose={() => setPromoPopup(null)}>
+          <div style={{ textAlign: 'center', padding: '6px 0 12px' }}>
+            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--brand)', marginBottom: 8 }}>{promoPopup.company}</div>
+            {(promoPopup.items || []).map((it) => (
+              <div key={it.notiFSNo} style={{ padding: 10, borderRadius: 8, background: '#f8fafc', border: '1px solid var(--border)', marginBottom: 8, textAlign: 'left' }}>
+                <div className="mono" style={{ fontSize: 12, fontWeight: 700 }}>{it.notiFSNo} ({it.effDateStart} → {it.effDateEnd})</div>
+                <div style={{ marginTop: 4 }}>{it.notifyDesc}</div>
+              </div>
+            ))}
+            {(promoPopup.items || []).length === 0 && <div className="muted">Không có chương trình khuyến mãi đang hoạt động.</div>}
+          </div>
+        </Modal>
       )}
     </>
   )

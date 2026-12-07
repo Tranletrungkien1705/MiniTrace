@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, downloadCsv, fmtNum } from '../api'
 import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 
 export default function ReportsPage() {
   const nav = useNavigate()
-  const [tab, setTab] = useState('bal') // 'bal' | 'month' | 'in' | 'out' | 'tx'
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab') || 'bal'
+  const [tab, setTab] = useState(urlTab) // 'bal' | 'month' | 'in' | 'out' | 'tx'
+  const [q, setQ] = useState('')
   const [parts, setParts] = useState([])
   const [invs, setInvs] = useState([])
   const [agents, setAgents] = useState([])
@@ -66,12 +69,17 @@ export default function ReportsPage() {
 
   useEffect(() => {
     loadLookups()
-    runReport('bal')
   }, [])
+
+  useEffect(() => {
+    const nextTab = ['bal', 'month', 'in', 'out', 'tx'].includes(urlTab) ? urlTab : 'bal'
+    setTab(nextTab)
+    runReport(nextTab)
+  }, [urlTab])
 
   const switchTab = (t) => {
     setTab(t)
-    runReport(t)
+    setSearchParams({ tab: t })
   }
 
   const buildCurrentExportPayload = () => {
@@ -120,8 +128,23 @@ export default function ReportsPage() {
     downloadCsv(`${p.fileName}.csv`, p.headers, p.rows)
   }
 
-  const pgBal = usePagination(balData.items || [], 12)
-  const pgTx = usePagination(txRows, 15)
+  const filterByQ = (rows) => {
+    const term = q.trim().toLowerCase()
+    if (!term) return rows
+    return rows.filter((r) => Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(term)))
+  }
+
+  const balRows = useMemo(() => filterByQ(balData.items || []), [balData.items, q])
+  const monthRows = useMemo(() => filterByQ(monthData.items || []), [monthData.items, q])
+  const inRows = useMemo(() => filterByQ(inData.items || []), [inData.items, q])
+  const outRows = useMemo(() => filterByQ(outData.items || []), [outData.items, q])
+  const txFiltered = useMemo(() => filterByQ(txRows), [txRows, q])
+
+  const pgBal = usePagination(balRows, 12)
+  const pgMonth = usePagination(monthRows, 12)
+  const pgIn = usePagination(inRows, 12)
+  const pgOut = usePagination(outRows, 12)
+  const pgTx = usePagination(txFiltered, 15)
 
   return (
     <>
@@ -150,6 +173,9 @@ export default function ReportsPage() {
 
       <div className="card">
         <div className="grid-4">
+          <Field label="Tìm nhanh">
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Mã SP, tên SP, kho, đại lý…" />
+          </Field>
           {(tab === 'bal' || tab === 'in' || tab === 'out' || tab === 'tx') && (
             <Field label="Mã sản phẩm">
               <PickerInput value={partCode} onChange={setPartCode} onOpenPicker={() => setPicker('part')} placeholder="Tất cả SP" />
@@ -222,17 +248,18 @@ export default function ReportsPage() {
               <table>
                 <thead><tr><th>Kho</th><th>Mã SP</th><th>Tên SP</th><th>Nhóm</th><th className="right">Tồn đầu</th><th className="right">Nhập</th><th className="right">Xuất</th><th className="right">Tồn cuối</th></tr></thead>
                 <tbody>
-                  {(monthData.items || []).map((r, i) => (
+                  {pgMonth.pagedRows.map((r, i) => (
                     <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'month', item: r })}>
                       <td className="mono">{r.invCode}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td>{r.partTypeName}</td>
                       <td className="right">{fmtNum(r.totalQtyInvBegin)}</td><td className="right">{fmtNum(r.totalQtyIn)}</td>
                       <td className="right">{fmtNum(r.totalQtyOut)}</td><td className="right"><b>{fmtNum(r.totalQtyInvEnd)}</b></td>
                     </tr>
                   ))}
-                  {(monthData.items || []).length === 0 && <tr><td colSpan={8} className="muted center" style={{ padding: 20 }}>Không có dữ liệu kỳ này.</td></tr>}
+                  {pgMonth.pagedRows.length === 0 && <tr><td colSpan={8} className="muted center" style={{ padding: 20 }}>Không có dữ liệu kỳ này.</td></tr>}
                 </tbody>
               </table>
             </div>
+            <Pagination page={pgMonth.page} pageSize={pgMonth.pageSize} totalCount={pgMonth.totalCount} onPage={pgMonth.setPage} />
           </div>
         </>
       )}
@@ -240,44 +267,46 @@ export default function ReportsPage() {
       {tab === 'in' && (
         <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between' }}>
-            <b>Tổng hợp nhập kho ({inData.count} dòng)</b>
+            <b>Tổng hợp nhập kho ({inRows.length} dòng)</b>
             <span className="pill">Tổng SL nhập: <b>{fmtNum(inData.totalQtyIn)}</b></span>
           </div>
           <div className="table-scroll">
             <table>
               <thead><tr><th>Kho</th><th>Đơn vị</th><th>Mã SP</th><th>Tên SP</th><th className="right">Tổng SL nhập</th></tr></thead>
               <tbody>
-                {(inData.items || []).map((r, i) => (
+                {pgIn.pagedRows.map((r, i) => (
                   <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'in', item: r })}>
                     <td className="mono">{r.invCode}</td><td className="mono">{r.dlCode}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td className="right"><b>{fmtNum(r.totalQtyIn)}</b></td>
                   </tr>
                 ))}
-                {(inData.items || []).length === 0 && <tr><td colSpan={5} className="muted center" style={{ padding: 20 }}>Không có dữ liệu.</td></tr>}
+                {pgIn.pagedRows.length === 0 && <tr><td colSpan={5} className="muted center" style={{ padding: 20 }}>Không có dữ liệu.</td></tr>}
               </tbody>
             </table>
           </div>
+          <Pagination page={pgIn.page} pageSize={pgIn.pageSize} totalCount={pgIn.totalCount} onPage={pgIn.setPage} />
         </div>
       )}
 
       {tab === 'out' && (
         <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between' }}>
-            <b>Tổng hợp xuất kho ({outData.count} dòng)</b>
+            <b>Tổng hợp xuất kho ({outRows.length} dòng)</b>
             <span className="pill">Tổng SL xuất: <b>{fmtNum(outData.totalQtyOut)}</b></span>
           </div>
           <div className="table-scroll">
             <table>
               <thead><tr><th>Kho</th><th>Mã ĐL</th><th>Tên đại lý</th><th>Mã SP</th><th>Tên SP</th><th className="right">Tổng SL xuất</th></tr></thead>
               <tbody>
-                {(outData.items || []).map((r, i) => (
+                {pgOut.pagedRows.map((r, i) => (
                   <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'out', item: r })}>
                     <td className="mono">{r.invCode}</td><td className="mono">{r.agentCode}</td><td>{r.agentName}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td className="right"><b>{fmtNum(r.totalQtyOut)}</b></td>
                   </tr>
                 ))}
-                {(outData.items || []).length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Không có dữ liệu.</td></tr>}
+                {pgOut.pagedRows.length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Không có dữ liệu.</td></tr>}
               </tbody>
             </table>
           </div>
+          <Pagination page={pgOut.page} pageSize={pgOut.pageSize} totalCount={pgOut.totalCount} onPage={pgOut.setPage} />
         </div>
       )}
 

@@ -583,6 +583,31 @@ public class ApiV1Controller(
         }));
     }
 
+    /// <summary>Lịch sử quét &amp; ghép nối Serial / Hộp / Thùng / Đại lý (tất cả 13+ luồng).</summary>
+    [HttpGet("serial-balance/map-history")]
+    public async Task<IActionResult> GetSerialMapHistory([FromQuery] string? flowCode, [FromQuery] string? q)
+    {
+        var query = db.InvSerialMapHistories.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(flowCode))
+        {
+            var fc = flowCode.Trim().ToUpperInvariant();
+            query = query.Where(x => x.FlowCode.ToUpper() == fc);
+        }
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pat = $"%{q.Trim()}%";
+            query = query.Where(x =>
+                (x.SerialNo_Actual != null && EF.Functions.Like(x.SerialNo_Actual, pat))
+                || (x.BoxNo != null && EF.Functions.Like(x.BoxNo, pat))
+                || (x.CanNo != null && EF.Functions.Like(x.CanNo, pat))
+                || (x.PartCode != null && EF.Functions.Like(x.PartCode, pat))
+                || (x.AgentCode != null && EF.Functions.Like(x.AgentCode, pat))
+                || (x.DocNo != null && EF.Functions.Like(x.DocNo, pat)));
+        }
+        var items = await query.OrderByDescending(x => x.Id).Take(300).ToListAsync();
+        return Ok(new { count = items.Count, items });
+    }
+
     /// <summary>Danh mục Mst_Part &amp; Mst_Agent &amp; Mst_Inventory &amp; Inv_InventorySecret &amp; Inv_InventoryBox (hỗ trợ tạo + tra cứu đủ 100% cột).</summary>
     [HttpGet("mst/parts")]
     public async Task<IActionResult> GetMstParts() =>
@@ -1377,6 +1402,107 @@ public class ApiV1Controller(
         var (ok, msg, errCode, rows) = await sysSvc.ParseInvInFGImportAsync(null, null, r.RawCsv);
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, count = rows.Count, validCount = rows.Count(x => x.IsValid), rows });
+    }
+
+    /// <summary>Import Excel/CSV (multipart hoặc JSON) và tạo thẳng phiếu nhập kho thành phẩm (InvF_InventoryInFG/ImportExcel).</summary>
+    [HttpPost("inv/in-fg/import-excel")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> CommitInvInFGImportJson([FromBody] InvInFGImportCommitReq r)
+    {
+        var (ok, msg, errCode, rows) = await sysSvc.ParseInvInFGImportAsync(null, null, r.RawCsv);
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return await CreateImportedInFGAsync(rows, r.InvCode, r.Remark, r.AutoApprove, r.Actor);
+    }
+
+    [HttpPost("inv/in-fg/import-excel-file")]
+    public async Task<IActionResult> CommitInvInFGImportFile(
+        IFormFile? file, [FromForm] string? invCode, [FromForm] string? remark,
+        [FromForm] bool autoApprove = false, [FromForm] string? actor = "api")
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { ok = false, errorCode = "InvF_InventoryInFG_Import_Empty", error = "Cần chọn file Excel/CSV." });
+        using var stream = file.OpenReadStream();
+        var (ok, msg, errCode, rows) = await sysSvc.ParseInvInFGImportAsync(stream, file.FileName, null);
+        if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
+        return await CreateImportedInFGAsync(rows, invCode, remark, autoApprove, actor);
+    }
+
+    private async Task<IActionResult> CreateImportedInFGAsync(
+        List<InvInFGImportRowVm> rows, string? invCode, string? remark, bool autoApprove, string? actor)
+    {
+        var validRows = rows.Where(x => x.IsValid).ToList();
+        if (validRows.Count == 0)
+            return BadRequest(new { ok = false, errorCode = "InvF_InventoryInFG_Import_NoValidRow", error = "Không có dòng sản phẩm hợp lệ để import.", rows });
+
+        var dtls = validRows.Select(v => new InvFInventoryInFGDtlRowVm
+        {
+            PartCode = v.PartCode,
+            Qty = v.Qty,
+            ProductionDate = v.ProductionDate
+        }).ToList();
+
+        var who = string.IsNullOrWhiteSpace(actor) ? "api" : actor.Trim();
+        var (okSave, msgSave, errSave, hdr) = await invSvc.SaveInvInFGAsync(
+            null, invCode, null, InvConst.FormInType.Manual,
+            string.IsNullOrWhiteSpace(remark) ? "Import Excel/CSV hàng loạt" : remark.Trim(),
+            dtls, isUpdate: false, actor: who);
+        if (!okSave || hdr == null)
+            return BadRequest(new { ok = false, errorCode = errSave, error = msgSave });
+
+        if (autoApprove)
+        {
+            var (okAppr, msgAppr, errAppr, apprHdr) = await invSvc.ApproveInvInFGAsync(hdr.IF_InvInFGNo, who);
+            if (!okAppr || apprHdr == null)
+                return BadRequest(new { ok = false, errorCode = errAppr, error = msgAppr });
+            hdr = apprHdr;
+        }
+
+        return Ok(new
+        {
+            ok = true,
+            msg = $"Import thành công {validRows.Count} dòng -> Phiếu {hdr.IF_InvInFGNo} ({hdr.IF_InvInFGStatus}).",
+            docNo = hdr.IF_InvInFGNo,
+            status = hdr.IF_InvInFGStatus,
+            invCode = hdr.InvCode,
+            count = validRows.Count,
+            rows
+        });
+    }
+
+    /// <summary>Tra cứu khuyến mãi &amp; điều kiện trúng thưởng (port 1:1 pi/ShowPopupKhuyenmai.cshtml).</summary>
+    [HttpGet("pi/khuyen-mai")]
+    public async Task<IActionResult> LookupPromotions([FromQuery] string? q, [FromQuery] string? serialNo, [FromQuery] bool includeInactive = false)
+    {
+        var list = await sysSvc.ListNotificationsAsync(activeOnly: !includeInactive);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var kw = q.Trim();
+            list = list.Where(n =>
+                (n.NotiFSNo?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (n.NotifyDesc?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (n.Remark?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+        }
+        InvInventoryBalanceSerial? matchedSerial = null;
+        if (!string.IsNullOrWhiteSpace(serialNo))
+        {
+            var s = serialNo.Trim().ToUpperInvariant();
+            matchedSerial = await db.InvBalanceSerials.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.SerialNo_Actual.ToUpper() == s || x.SerialNo_Actual.ToUpper().EndsWith(s));
+        }
+        return Ok(new
+        {
+            company = "CÔNG TY CỔ PHẦN THƯƠNG MẠI VIGLACERA",
+            count = list.Count,
+            eligible = list.Any(n => n.FlagActive == "1"),
+            serialInfo = matchedSerial == null ? null : new
+            {
+                matchedSerial.SerialNo_Actual,
+                matchedSerial.PartCode,
+                matchedSerial.WarrantyDateStart,
+                matchedSerial.FlagRecall
+            },
+            items = list.Select(ToNotifyDto)
+        });
     }
 
     [HttpGet("mst/provinces")]

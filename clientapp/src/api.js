@@ -81,10 +81,11 @@ export const api = {
   parseOutInvDC: (b) => req(`${v1}/serial-balance/parse-out-inv-dc`, { method: 'POST', body: b }),
   saveOutInvDC: (b) => req(`${v1}/serial-balance/out-inv-dc`, { method: 'POST', body: b }),
 
-  // Can / Box Replace
+  // Can / Box Replace & Serial Map History
   parseCanBoxReplace: (b) => req(`${v1}/serial-balance/parse-can-box-replace`, { method: 'POST', body: b }),
   saveCanBoxReplace: (b) => req(`${v1}/serial-balance/can-box-replace`, { method: 'POST', body: b }),
   replaceLogs: () => req(`${v1}/serial-balance/replace-logs`),
+  serialMapHistory: (params) => req(`${v1}/serial-balance/map-history${qs(params)}`),
 
   // Secrets, Boxes, CanDlcs, ErrMaps
   invSecrets: (q) => req(`${v1}/inv/secrets${qs({ q })}`),
@@ -104,6 +105,19 @@ export const api = {
   approveInvInFG: (docNo, actor = 'admin') => req(`${v1}/inv/in-fg/${encodeURIComponent(docNo)}/approve${qs({ actor })}`, { method: 'POST' }),
   deleteInvInFG: (docNo, actor = 'admin') => req(`${v1}/inv/in-fg/${encodeURIComponent(docNo)}${qs({ actor })}`, { method: 'DELETE' }),
   previewInvInFGImport: (rawCsv) => req(`${v1}/inv/in-fg/import-preview`, { method: 'POST', body: { rawCsv } }),
+  importInvInFGExcel: (b) => req(`${v1}/inv/in-fg/import-excel`, { method: 'POST', body: b }),
+  importInvInFGExcelFile: async (file, invCode = 'HUNGYEN', remark = '', autoApprove = false) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('invCode', invCode)
+    fd.append('remark', remark)
+    fd.append('autoApprove', String(autoApprove))
+    fd.append('actor', 'admin')
+    const res = await fetch(`${v1}/inv/in-fg/import-excel-file`, { method: 'POST', credentials: 'same-origin', body: fd })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data?.error || `Lỗi HTTP ${res.status}`)
+    return { data }
+  },
 
   listInvOutFG: (params) => req(`${v1}/inv/out-fg${qs(params)}`),
   getInvOutFG: (docNo) => req(`${v1}/inv/out-fg/${encodeURIComponent(docNo)}`),
@@ -182,10 +196,11 @@ export const api = {
   authLogout: () => req(`${v1}/auth/logout`, { method: 'POST' }),
   authChangePassword: (b) => req(`${v1}/auth/change-password`, { method: 'POST', body: b }),
 
-  // BrandPositioning PIN & Warranty
+  // BrandPositioning PIN & Warranty & Khuyen mai
   checkPin: (b) => req(`${v1}/pi/check-pin`, { method: 'POST', body: b }),
   activatePin: (b) => req(`${v1}/pi/activate-pin`, { method: 'POST', body: b }),
   pinActivations: (q) => req(`${v1}/pi/activations${qs({ q })}`),
+  lookupPromotions: (params) => req(`${v1}/pi/khuyen-mai${qs(params)}`),
 
   // Export Excel & PDF
   exportTraceExcel: () => downloadFile(`${v1}/export/trace.xlsx`, {}, 'MiniTrace-Report.xlsx'),

@@ -1014,6 +1014,17 @@ public static class Seeder
             );
         }
 
+        // 8. Nhật ký quét & ghép nối Serial/Hộp/Thùng/Đại lý (Inv_SerialMapHistory)
+        if (!await db.InvSerialMapHistories.AnyAsync())
+        {
+            db.InvSerialMapHistories.AddRange(
+                new InvSerialMapHistory { FlowCode = "SerialNoPartBoxCan", ScreenName = "MapSerialNoPartBoxCan.cshtml", DocNo = "IN20260001", InvCode = "HUNGYEN", PartCode = "SV-VG111", SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260001", BoxNo = $"{InvConst.PrefixBox}B0001", CanNo = "THU-2026-0001", Actor = "kcs01", CreatedAt = DateTime.Now.AddDays(-4), Note = "Ghép Serial - SP - Hộp - Thùng mẫu" },
+                new InvSerialMapHistory { FlowCode = "BoxNoCanNo", ScreenName = "MapBoxNoCanNo.cshtml", DocNo = "THU-2026-0002", InvCode = "HUNGYEN", PartCode = "SV-VG111", SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260003", BoxNo = $"{InvConst.PrefixBox}B0003", CanNo = "THU-2026-0002", Actor = "kcs01", CreatedAt = DateTime.Now.AddDays(-3), Note = "Ghép Mã hộp - Mã thùng mẫu" },
+                new InvSerialMapHistory { FlowCode = "CanNoAgentCode", ScreenName = "CanNoAgentCode.cshtml", DocNo = "OUT20260001", InvCode = "HUNGYEN", PartCode = "SV-VG111", SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260002", BoxNo = $"{InvConst.PrefixBox}B0002", CanNo = "THU-2026-0001", AgentCode = "DL-HN01", Actor = "minitrace", CreatedAt = DateTime.Now.AddDays(-2), Note = "Xuất hàng đại lý Cường Quốc Hà Nội" },
+                new InvSerialMapHistory { FlowCode = "SerialNoCanNoPartCode", ScreenName = "MapSerialNoCanNoPartCode.cshtml", DocNo = "IN20260003", InvCode = "TIENSON", PartCode = "SU-C108", SerialNo_Actual = $"{InvConst.PrefixSerial}VGC20260031", CanNo = "THU-TS-20260001", Actor = "kcs02", CreatedAt = DateTime.Now.AddDays(-1), Note = "Ghép Serial - Thùng - SP Sứ Tiên Sơn" }
+            );
+        }
+
         await db.SaveChangesAsync();
     }
 

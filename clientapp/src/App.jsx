@@ -21,35 +21,52 @@ const PORTAL_URL = 'https://minisso.onrender.com/portal'
 const NAV_MODULES = [
   {
     id: 'overview',
-    label: 'Tổng quan',
+    label: 'Báo cáo & Tổng quan',
     icon: 'dashboard',
     items: [
       { to: '/', label: 'Tổng quan điều hành', icon: 'dashboard', end: true },
-      { to: '/reports', label: 'Báo cáo Tồn kho & XNT', icon: 'chart' },
+      { to: '/reports?tab=bal', label: 'BC 1: Tồn kho Serial', icon: 'chart' },
+      { to: '/reports?tab=month', label: 'BC 2: XNT theo Tháng', icon: 'chart' },
+      { to: '/reports?tab=in', label: 'BC 3: Nhập kho Tổng hợp', icon: 'chart' },
+      { to: '/reports?tab=out', label: 'BC 4: Xuất kho Tổng hợp', icon: 'chart' },
+      { to: '/reports?tab=tx', label: 'Sổ cái Phát sinh Kho', icon: 'order' },
       { to: '/contact', label: 'Liên hệ & Hỗ trợ', icon: 'phone' }
     ]
   },
   {
-    id: 'trace',
-    label: 'Lô hàng & Truy xuất',
+    id: 'master',
+    label: 'Danh mục Master',
     icon: 'layers',
     items: [
+      { to: '/mst-part', label: 'Hàng hóa (Mst_Part)', icon: 'warehouse' },
+      { to: '/mst-org', label: 'Đơn vị · Đại lý · Kho', icon: 'building' },
+      { to: '/mst-district', label: 'Địa giới Quận/Huyện', icon: 'building' },
+      { to: '/sys-group', label: 'Nhóm quyền SysGroup', icon: 'settings' },
+      { to: '/khuyen-mai', label: 'Khuyến mãi (Popup KM)', icon: 'shield' },
       { to: '/units', label: 'Đơn vị & Lô truy xuất', icon: 'layers' },
-      { to: '/products', label: 'Sản phẩm GS1 & PIM', icon: 'package' },
-      { to: '/mst-part', label: 'Danh mục Hàng hóa', icon: 'warehouse' },
-      { to: '/mst-org', label: 'Đơn vị · Đại lý · Kho · Địa bàn', icon: 'building' }
+      { to: '/products', label: 'Sản phẩm GS1 & PIM', icon: 'package' }
     ]
   },
   {
     id: 'supply',
-    label: 'Chuỗi cung ứng & Kho',
+    label: 'Ghép Tem & Kho FG',
     icon: 'warehouse',
     items: [
       { to: '/serial-balance', label: 'Tồn kho Serial (45 cột)', icon: 'order' },
-      { to: '/serial-scan', label: 'Quét ghép & Xuất kho', icon: 'search' },
-      { to: '/can-box-replace', label: 'Thay thế Thùng / Hộp KCS', icon: 'wrench' },
-      { to: '/inv-in', label: 'Phiếu nhập kho TP & Import', icon: 'inbox' },
-      { to: '/inv-out', label: 'Phiếu xuất kho TP & Duyệt', icon: 'car' }
+      { to: '/serial-scan?mode=part-box-can', label: '1. SP + Serial + Hộp + Thùng', icon: 'search' },
+      { to: '/serial-scan?mode=serial-box-part', label: '2. Serial + Hộp + SP', icon: 'search' },
+      { to: '/serial-scan?mode=serial-can-part', label: '3. Serial + Thùng + SP', icon: 'search' },
+      { to: '/serial-scan?mode=box-can', label: '4. Ghép Hộp → Thùng', icon: 'search' },
+      { to: '/serial-scan?mode=serial-can', label: '5. Ghép Serial → Thùng', icon: 'search' },
+      { to: '/serial-scan?mode=serial-part', label: '6. Ghép Serial → SP', icon: 'search' },
+      { to: '/serial-scan?mode=out-inv', label: '7. Xuất kho Sứ → ĐL', icon: 'car' },
+      { to: '/serial-scan?mode=out-inv-sv', label: '8. Xuất kho Sen vòi → ĐL', icon: 'car' },
+      { to: '/serial-scan?mode=out-inv-dc', label: '9. Điều chuyển → HUNGYEN', icon: 'car' },
+      { to: '/can-box-replace', label: '10. Thay thế Thùng/Hộp KCS', icon: 'wrench' },
+      { to: '/serial-scan?mode=history', label: 'Lịch sử Quét & Ghép Tem', icon: 'order' },
+      { to: '/inv-in', label: 'Nhập kho Thành phẩm FG', icon: 'inbox' },
+      { to: '/inv-in?tab=import', label: 'Import Excel Nhập FG', icon: 'inbox' },
+      { to: '/inv-out', label: 'Xuất kho Thành phẩm FG', icon: 'car' }
     ]
   },
   {
@@ -68,14 +85,23 @@ const NAV_MODULES = [
     label: 'Quản trị & Hệ thống',
     icon: 'settings',
     items: [
-      { to: '/sys-admin', label: 'Phân quyền · KM · Tenant', icon: 'settings' },
+      { to: '/sys-group', label: 'Nhóm quyền SysGroup', icon: 'settings' },
+      { to: '/khuyen-mai', label: 'Khuyến mãi quét tem', icon: 'shield' },
+      { to: '/sys-admin?tab=orgs', label: 'Tổ chức / Tenant', icon: 'building' },
       { to: '/login', label: 'Tài khoản & Đăng nhập', icon: 'users' }
     ]
   }
 ]
 
-function matchItem(path, it) {
-  return it.to === '/' ? path === '/' : path === it.to || path.startsWith(`${it.to}/`)
+function matchItem(loc, it) {
+  const path = loc.pathname || '/'
+  const search = loc.search || ''
+  const [itPath, itQuery] = it.to.split('?')
+  if (itQuery) {
+    return path === itPath && search === `?${itQuery}`
+  }
+  if (itPath === '/') return path === '/'
+  return (path === itPath && !search) || (path === itPath && itPath === '/inv-in' && !search.includes('tab=import')) || path.startsWith(`${itPath}/`)
 }
 
 /**
@@ -92,11 +118,15 @@ function Layout({ currentUser }) {
 
   const matched = useMemo(() => {
     for (const mod of NAV_MODULES) {
-      const hit = mod.items.find((it) => matchItem(location.pathname, it))
+      const hit = mod.items.find((it) => matchItem(location, it))
+      if (hit) return { mod, item: hit }
+    }
+    for (const mod of NAV_MODULES) {
+      const hit = mod.items.find((it) => it.to.split('?')[0] === location.pathname)
       if (hit) return { mod, item: hit }
     }
     return { mod: NAV_MODULES[0], item: NAV_MODULES[0].items[0] }
-  }, [location.pathname])
+  }, [location.pathname, location.search])
 
   const [activeModId, setActiveModId] = useState(matched.mod.id)
 
@@ -136,7 +166,7 @@ function Layout({ currentUser }) {
   const handleSelectModule = (mod) => {
     setActiveModId(mod.id)
     setNavFilter('')
-    const staysInModule = mod.items.some((it) => matchItem(location.pathname, it))
+    const staysInModule = mod.items.some((it) => matchItem(location, it))
     if (!staysInModule && mod.items.length > 0) {
       navigate(mod.items[0].to)
     }
@@ -212,7 +242,7 @@ function Layout({ currentUser }) {
                 to={it.to}
                 end={it.end}
                 title={it.label}
-                className={({ isActive }) => `ecore-sublink ${isActive ? 'active' : ''}`}
+                className={() => `ecore-sublink ${matchItem(location, it) ? 'active' : ''}`}
               >
                 <Icon name={it.icon} size={15} />
                 <span>{it.label}</span>
@@ -295,8 +325,11 @@ export default function App() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="mst-part" element={<MstPartPage />} />
         <Route path="mst-org" element={<MstOrgMasterPage />} />
+        <Route path="mst-district" element={<MstOrgMasterPage initialTab="geo" />} />
         <Route path="media-library" element={<MediaLibraryPage />} />
         <Route path="sys-admin" element={<SystemAdminPage />} />
+        <Route path="sys-group" element={<SystemAdminPage initialTab="groups" />} />
+        <Route path="khuyen-mai" element={<SystemAdminPage initialTab="notify" />} />
         <Route path="contact" element={<ContactSupportPage />} />
         <Route path="login" element={<AccountLoginPage onAuthChanged={setCurrentUser} />} />
       </Route>

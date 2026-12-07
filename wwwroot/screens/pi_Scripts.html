@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!-- port 1:1 Scripts.cshtml | source: pi/Scripts.cshtml -->
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="legacy-source" content="port 1:1 Scripts.cshtml (pi/Scripts.cshtml)" />
+  <title>Xác thực PIN & Kích hoạt Bảo hành Điện tử (pi/Scripts) — port 1:1 Scripts.cshtml | MiniTrace</title>
+  <link rel="stylesheet" href="/screens/screen-common.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand-mark" href="/">MiniTrace</a>
+      <span class="prov-badge">port 1:1 Scripts.cshtml</span>
+      <span style="font-size:13px;opacity:.9;">pi/Scripts.cshtml</span>
+    </div>
+    <nav class="topbar-links">
+      <a href="/screens/index.html">Danh mục 38 màn hình</a>
+      <a href="/pin-verify">Mở trong React SPA ↗</a>
+      <a href="/">Trang chủ</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <h1>Xác thực PIN & Kích hoạt Bảo hành Điện tử (pi/Scripts)</h1>
+        <div class="legacy-path">Provenance: port 1:1 Scripts.cshtml · Legacy: pi/Scripts.cshtml</div>
+      </div>
+      <div class="actions" id="page-actions">
+        <button type="button" class="btn ghost sm" id="btn-xlsx">Xuất Excel (.xlsx)</button>
+        <button type="button" class="btn ghost sm" id="btn-pdf">In / Tải PDF</button>
+      </div>
+    </div>
+    <div id="flash"></div>
+    
+        <div class="card">
+          <h2>Kiểm tra Mã PIN &amp; Kích hoạt Bảo hành</h2>
+          <div class="grid-3">
+            <div><label>Serial / Mã QR *</label><input id="serialOrCode" class="mono" value="http://pms.viglacera.vn/pi?qr=VGC20260003" /></div>
+            <div><label>Mã PIN bí mật *</label><input id="pin" class="mono" value="SEC20260003" /></div>
+            <div><label>Họ tên khách hàng *</label><input id="customerName" placeholder="Nguyễn Văn A" /></div>
+            <div><label>Số điện thoại *</label><input id="customerPhoneNo" placeholder="0912345678" /></div>
+            <div><label>Địa chỉ</label><input id="customerAddress" placeholder="Hà Nội" /></div>
+            <div style="display:flex;align-items:flex-end;gap:8px;">
+              <button type="button" class="btn ghost" id="btn-check">1. Kiểm tra PIN</button>
+              <button type="button" class="btn success" id="btn-act">2. Kích hoạt BH</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h2 style="margin:0;">Lịch sử Kích hoạt Bảo hành</h2>
+            <input id="q" style="max-width:230px;" placeholder="Tìm serial, SĐT, khách hàng..." />
+          </div>
+          <div class="table-wrap" id="tbl-wrap"></div>
+          <div class="pager" id="tbl-pager"></div>
+        </div>
+  </main>
+  <script src="/screens/screen-common.js"></script>
+  <script>
+
+        let logs = [];
+        const st = { page: 1 };
+        function render() {
+          const q = (document.getElementById('q').value || '').trim().toLowerCase();
+          const rows = !q ? logs : logs.filter(x => [x.serialNo_Actual, x.partCode, x.customerName, x.customerPhoneNo].some(v => String(v || '').toLowerCase().includes(q)));
+          MT.renderPagedTable({
+            containerId: 'tbl-wrap', pagerId: 'tbl-pager', state: st, pageSize: 10,
+            headers: ['Serial', 'Mã SP', 'Khách hàng', 'SĐT', 'Trạng thái KM', 'Kết quả'],
+            rows: rows.map(x => [x.serialNo_Actual, x.partCode, x.customerName, x.customerPhoneNo, x.prizeStampStatus, x.warrantyResult || '—'])
+          });
+        }
+        async function load() { logs = await MT.apiFetch('/api/v1/pi/activations'); render(); }
+        document.getElementById('q').addEventListener('input', () => { st.page = 1; render(); });
+        document.getElementById('btn-check').addEventListener('click', async () => {
+          try {
+            const r = await MT.apiFetch('/api/v1/pi/check-pin', { method: 'POST', body: { serialOrCode: document.getElementById('serialOrCode').value, pin: document.getElementById('pin').value } });
+            MT.showFlash('flash', true, `${r.msg} (${r.partCode} — ${r.partName || ''})`);
+          } catch (e) { MT.showFlash('flash', false, e.message); }
+        });
+        document.getElementById('btn-act').addEventListener('click', async () => {
+          try {
+            const r = await MT.apiFetch('/api/v1/pi/activate-pin', {
+              method: 'POST',
+              body: {
+                serialOrCode: document.getElementById('serialOrCode').value, pin: document.getElementById('pin').value,
+                customerName: document.getElementById('customerName').value, customerPhoneNo: document.getElementById('customerPhoneNo').value,
+                customerAddress: document.getElementById('customerAddress').value, utcOffset: '+07.00', actor: 'web-screen'
+              }
+            });
+            MT.showFlash('flash', true, r.warrantyResult || r.msg); await load();
+          } catch (e) { MT.showFlash('flash', false, e.message); }
+        });
+        function payload() { return { title: 'Lịch sử Kích hoạt Bảo hành PIN', fileName: 'MiniTrace-PinActivations', headers: ['Serial', 'Mã SP', 'Khách hàng', 'SĐT', 'Trạng thái'], rows: logs.map(x => [x.serialNo_Actual, x.partCode, x.customerName, x.customerPhoneNo, x.prizeStampStatus]) }; }
+        document.getElementById('btn-xlsx').addEventListener('click', () => MT.exportTable('xlsx', payload()));
+        document.getElementById('btn-pdf').addEventListener('click', () => MT.exportTable('pdf', payload()));
+        load().catch(e => MT.showFlash('flash', false, e.message));
+        
+  </script>
+</body>
+</html>

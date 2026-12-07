@@ -1,9 +1,9 @@
 /**
  * BrandPortalPages.jsx — Thư viện ảnh, Xác thực PIN bảo hành, Hỗ trợ & Đăng nhập.
  */
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { api, fmtDateTime } from '../api'
-import { Badge, DetailDrawer, Field, Flash, Modal } from '../components/Ui'
+import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, usePagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
 
 export function MediaLibraryPage() {
@@ -116,6 +116,8 @@ export function MediaLibraryPage() {
     }
   }
 
+  const pgFiles = usePagination(files, 9)
+
   return (
     <>
       <div className="toolbar">
@@ -126,6 +128,15 @@ export function MediaLibraryPage() {
         <div className="sp" />
         <input style={{ maxWidth: 220 }} placeholder="Tìm tên ảnh, tiêu đề…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadFiles(activeFolder, q)} />
         <button type="button" className="btn ghost sm" onClick={() => loadFiles(activeFolder, q)}>Tìm</button>
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => ({
+            title: `Thư viện Ảnh Thư mục ${activeFolder}`,
+            fileName: 'MiniTrace-MediaLibrary',
+            headers: ['ID', 'Thư mục', 'Tên tệp', 'Tiêu đề', 'Định dạng', 'Kích thước (KB)'],
+            rows: files.map((f) => [f.id, f.folderCode, f.fileName, f.title || '', f.mimeType || '', Math.max(1, Math.round((f.sizeBytes || 0) / 1024))])
+          })}
+        />
         <button type="button" className="btn sm" onClick={() => setShowUpload(true)}>+ Tải ảnh lên</button>
       </div>
 
@@ -173,7 +184,7 @@ export function MediaLibraryPage() {
             <span className="pill">{files.length} tệp</span>
           </div>
           <div className="grid-3">
-            {files.map((img) => (
+            {pgFiles.pagedRows.map((img) => (
               <div key={img.id} className="card" style={{ marginBottom: 0, padding: 12, cursor: 'pointer' }} onClick={() => setDetailImg(img)}>
                 <img src={img.url} alt={img.title || img.fileName} style={{ width: '100%', height: 130, objectFit: 'contain', background: '#f8fafc', borderRadius: 8, marginBottom: 8 }} />
                 <div style={{ fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{img.title || img.fileName}</div>
@@ -184,10 +195,11 @@ export function MediaLibraryPage() {
                 </div>
               </div>
             ))}
-            {files.length === 0 && (
+            {pgFiles.pagedRows.length === 0 && (
               <div className="muted center" style={{ gridColumn: '1 / -1', padding: 28 }}>Chưa có hình ảnh nào trong thư mục này.</div>
             )}
           </div>
+          <Pagination page={pgFiles.page} pageSize={pgFiles.pageSize} totalCount={pgFiles.totalCount} onPage={pgFiles.setPage} />
         </div>
       </div>
 
@@ -248,17 +260,20 @@ export function BrandPinPage() {
   })
   const [checkResult, setCheckResult] = useState(null)
   const [logs, setLogs] = useState([])
+  const [logQ, setLogQ] = useState('')
   const [detailLog, setDetailLog] = useState(null)
   const [flash, setFlash] = useState(null)
 
-  const loadLogs = async () => {
+  const loadLogs = async (search = logQ) => {
     try {
-      const r = await api.pinActivations()
+      const r = await api.pinActivations(search)
       setLogs(r.data || [])
     } catch (e) {
       setFlash({ ok: false, text: e.message })
     }
   }
+
+  const pgLogs = usePagination(logs, 8)
 
   useEffect(() => {
     const d = new Date()
@@ -298,6 +313,17 @@ export function BrandPinPage() {
           <div className="muted">Kiểm tra mã bí mật cào trên tem, đối chiếu khuyến mãi &amp; kích hoạt bảo hành chính hãng</div>
         </div>
         <div className="sp" />
+        <input style={{ maxWidth: 200 }} placeholder="Tìm serial, SĐT, khách…" value={logQ} onChange={(e) => setLogQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadLogs(logQ)} />
+        <button type="button" className="btn ghost sm" onClick={() => loadLogs(logQ)}>Tìm</button>
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => ({
+            title: 'Lịch sử Kích hoạt Bảo hành Điện tử PIN',
+            fileName: 'MiniTrace-PinActivations',
+            headers: ['Serial', 'Mã SP', 'Khách hàng', 'SĐT', 'Trạng thái', 'Thời gian'],
+            rows: logs.map((x) => [x.serialNo_Actual, x.partCode, x.customerName, x.customerPhoneNo, x.prizeStampStatus, fmtDateTime(x.activatedAt)])
+          })}
+        />
         <a href="/pi/Scripts" target="_blank" rel="noreferrer" className="btn ghost sm">Cổng Bảo hành NTD ↗</a>
       </div>
 
@@ -353,7 +379,7 @@ export function BrandPinPage() {
                 <tr><th>Serial</th><th>Sản phẩm</th><th>Khách hàng</th><th>Trạng thái</th><th>Thời gian</th></tr>
               </thead>
               <tbody>
-                {logs.map((x) => (
+                {pgLogs.pagedRows.map((x) => (
                   <tr key={x.id} className="clickable" onClick={() => setDetailLog(x)}>
                     <td className="mono" style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={x.serialNo_Actual}>{x.serialNo_Actual}</td>
                     <td className="mono">{x.partCode}</td>
@@ -362,10 +388,11 @@ export function BrandPinPage() {
                     <td className="muted" style={{ fontSize: 12 }}>{fmtDateTime(x.activatedAt)}</td>
                   </tr>
                 ))}
-                {logs.length === 0 && <tr><td colSpan={5} className="muted center" style={{ padding: 20 }}>Chưa có lượt kích hoạt nào.</td></tr>}
+                {pgLogs.pagedRows.length === 0 && <tr><td colSpan={5} className="muted center" style={{ padding: 20 }}>Chưa có lượt kích hoạt nào.</td></tr>}
               </tbody>
             </table>
           </div>
+          <Pagination page={pgLogs.page} pageSize={pgLogs.pageSize} totalCount={pgLogs.totalCount} onPage={pgLogs.setPage} />
         </div>
       </div>
 
@@ -398,20 +425,23 @@ export function BrandPinPage() {
 
 export function ContactSupportPage() {
   const [info, setInfo] = useState(null)
+  const [q, setQ] = useState('')
   const [detailTicket, setDetailTicket] = useState(null)
   const [form, setForm] = useState({ fullName: '', email: '', phoneNo: '', company: '', subject: '', message: '' })
   const [flash, setFlash] = useState(null)
 
-  const load = async () => {
+  const load = async (search = q) => {
     try {
-      const r = await api.contactInfo()
+      const r = await api.contactInfo(search)
       setInfo(r.data)
     } catch (e) {
       setFlash({ ok: false, text: e.message })
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load('') }, [])
+  const inquiries = useMemo(() => info?.inquiries || [], [info])
+  const pgInq = usePagination(inquiries, 5)
 
   const submit = async (e) => {
     e.preventDefault()
@@ -433,6 +463,17 @@ export function ContactSupportPage() {
           <div className="muted">Tiếp nhận yêu cầu cấp dải tem GS1, tích hợp API &amp; hỗ trợ vận hành</div>
         </div>
         <div className="sp" />
+        <input style={{ maxWidth: 200 }} placeholder="Tìm mã ticket, tên, chủ đề…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load(q)} />
+        <button type="button" className="btn ghost sm" onClick={() => load(q)}>Tìm</button>
+        <ExportButtons
+          onError={(text) => setFlash({ ok: false, text })}
+          getPayload={() => ({
+            title: 'Danh sách Phiếu Yêu cầu Hỗ trợ',
+            fileName: 'MiniTrace-ContactInquiries',
+            headers: ['Mã ticket', 'Họ tên', 'Email', 'SĐT', 'Doanh nghiệp', 'Chủ đề', 'Trạng thái'],
+            rows: inquiries.map((t) => [t.ticketNo, t.fullName, t.email, t.phoneNo || '', t.company || '', t.subject, t.status])
+          })}
+        />
         <a href="/Home/Contact" target="_blank" rel="noreferrer" className="btn ghost sm">Trang Liên hệ Công khai ↗</a>
       </div>
 
@@ -453,9 +494,9 @@ export function ContactSupportPage() {
               <dt>Giờ làm việc</dt><dd>{info.workingHours}</dd>
             </dl>
           )}
-          <div className="section-t">Phiếu yêu cầu gần đây ({info?.inquiries?.length || 0})</div>
+          <div className="section-t">Phiếu yêu cầu gần đây ({inquiries.length})</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {(info?.inquiries || []).slice(0, 5).map((t) => (
+            {pgInq.pagedRows.map((t) => (
               <div key={t.id} onClick={() => setDetailTicket(t)} style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border)', cursor: 'pointer' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <span className="mono"><b>{t.ticketNo}</b></span>
@@ -466,6 +507,7 @@ export function ContactSupportPage() {
               </div>
             ))}
           </div>
+          <Pagination page={pgInq.page} pageSize={pgInq.pageSize} totalCount={pgInq.totalCount} onPage={pgInq.setPage} />
         </div>
 
         <div className="card">

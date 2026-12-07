@@ -84,6 +84,31 @@ public class ApiV1MediaAuthController(
         return Ok(new { ok, msg, item = new { file.Id, file.FolderCode, file.FileName, file.Title, file.MimeType, file.SizeBytes, file.Url, file.FlagActive, file.CreateDTime, file.CreateBy } });
     }
 
+    /// <summary>Upload tệp ảnh trực tiếp qua multipart/form-data (NetAdvImage/Index.aspx).</summary>
+    [HttpPost("media/upload")]
+    public async Task<IActionResult> UploadMediaFile(IFormFile? file, [FromForm] string? folderCode, [FromForm] string? title, [FromForm] string? actor)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { ok = false, error = "Cần chọn tệp ảnh tải lên." });
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms);
+        var base64 = Convert.ToBase64String(ms.ToArray());
+        var mime = string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType;
+        var req = new MediaFileSaveReq
+        {
+            FolderCode = string.IsNullOrWhiteSpace(folderCode) ? "ROOT" : folderCode.Trim(),
+            FileName = file.FileName,
+            Title = string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(file.FileName) : title.Trim(),
+            MimeType = mime,
+            SizeBytes = file.Length,
+            DataBase64 = $"data:{mime};base64,{base64}",
+            Actor = string.IsNullOrWhiteSpace(actor) ? "api" : actor.Trim()
+        };
+        var (ok, msg, saved) = await mediaSvc.SaveFileAsync(req, req.Actor);
+        if (!ok || saved == null) return BadRequest(new { ok, error = msg });
+        return Ok(new { ok, msg, item = new { saved.Id, saved.FolderCode, saved.FileName, saved.Title, saved.MimeType, saved.SizeBytes, saved.Url, saved.FlagActive, saved.CreateDTime, saved.CreateBy } });
+    }
+
     /// <summary>Xóa tệp ảnh khỏi thư viện.</summary>
     [HttpDelete("media/files/{id:int}")]
     public async Task<IActionResult> DeleteMediaFile(int id)
