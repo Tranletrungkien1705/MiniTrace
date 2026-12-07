@@ -140,6 +140,12 @@ export default function DashboardPage() {
           <div className="muted">Giám sát chuỗi truy xuất 8 chặng GS1 và tồn kho tem xác thực</div>
         </div>
         <div className="sp" />
+        <button type="button" className="btn ghost sm" onClick={() => api.exportTraceExcel().catch(e => setErr(e.message))}>
+          <Icon name="file" size={14} /> Xuất Excel (.xlsx)
+        </button>
+        <button type="button" className="btn ghost sm" onClick={() => api.exportTracePdf().catch(e => setErr(e.message))}>
+          <Icon name="printer" size={14} /> In / Tải PDF
+        </button>
         <button type="button" className="btn ghost sm" onClick={load}>↻ Làm mới dữ liệu</button>
       </div>
 

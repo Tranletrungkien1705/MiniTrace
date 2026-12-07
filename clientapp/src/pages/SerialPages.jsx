@@ -76,6 +76,22 @@ export function SerialBalancePage() {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Tồn kho chi tiết Serial &amp; Đóng gói</h1>
         <div className="sp" />
+        <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
+          title: 'Ton kho Serial',
+          fileName: 'MiniTrace-SerialBalance.xlsx',
+          headers: ['Kho', 'Mã SP', 'Số Serial', 'Serial thực tế', 'Mã hộp', 'Mã thùng', 'Đại lý', 'Trạng thái'],
+          rows: rows.map(r => [r.invCode, r.partCode, r.serialNo, r.serialNo_Actual, r.boxNo || '', r.canNo || '', r.agentCode || '', r.flagRecall === '1' ? 'Thu hồi' : r.flagSales === '1' ? 'Đã bán' : 'Tồn'])
+        }).catch(e => setFlash({ ok: false, text: e.message }))}>
+          Xuất Excel (.xlsx)
+        </button>
+        <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
+          title: 'BÁO CÁO TỒN KHO CHI TIẾT SERIAL',
+          fileName: 'MiniTrace-SerialBalance.pdf',
+          headers: ['Kho', 'Mã SP', 'Serial thực tế', 'Mã hộp', 'Mã thùng', 'Đại lý', 'Trạng thái'],
+          rows: rows.slice(0, 200).map(r => [r.invCode, r.partCode, r.serialNo_Actual, r.boxNo || '—', r.canNo || '—', r.agentCode || '—', r.flagRecall === '1' ? 'Thu hồi' : r.flagSales === '1' ? 'Đã bán' : 'Tồn'])
+        }).catch(e => setFlash({ ok: false, text: e.message }))}>
+          In / Tải PDF
+        </button>
         <button type="button" className="btn ghost sm" onClick={() => { const empty = { partCode: '', serialNo: '', boxNo: '', canNo: '', agentCode: '', invCode: '' }; setFilters(empty); load(empty) }}>
           Xóa lọc
         </button>

@@ -185,7 +185,13 @@ export const api = {
   // BrandPositioning PIN & Warranty
   checkPin: (b) => req(`${v1}/pi/check-pin`, { method: 'POST', body: b }),
   activatePin: (b) => req(`${v1}/pi/activate-pin`, { method: 'POST', body: b }),
-  pinActivations: (q) => req(`${v1}/pi/activations${qs({ q })}`)
+  pinActivations: (q) => req(`${v1}/pi/activations${qs({ q })}`),
+
+  // Export Excel & PDF
+  exportTraceExcel: () => downloadFile(`${v1}/export/trace.xlsx`, {}, 'MiniTrace-Report.xlsx'),
+  exportTracePdf: () => downloadFile(`${v1}/export/trace.pdf`, {}, 'MiniTrace-Report.pdf'),
+  exportTableExcel: (payload) => downloadFile(`${v1}/export/table.xlsx`, { method: 'POST', body: payload }, payload?.fileName || 'minitrace-table.xlsx'),
+  exportTablePdf: (payload) => downloadFile(`${v1}/export/table.pdf`, { method: 'POST', body: payload }, payload?.fileName || 'minitrace-table.pdf')
 }
 
 export const fmtDate = (s) => {
@@ -228,4 +234,35 @@ export function downloadCsv(filename, headers, rows) {
   a.click()
   a.remove()
   URL.revokeObjectURL(url)
+}
+
+export async function downloadFile(url, opts = {}, fallbackName = 'export.bin') {
+  const headers = {}
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    method: opts.method || 'GET',
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+  })
+  if (!res.ok) {
+    let msg = `Lỗi xuất tệp HTTP ${res.status}`
+    try {
+      const data = await res.json()
+      msg = data?.error || data?.message || msg
+    } catch { /* ignore */ }
+    throw new Error(msg)
+  }
+  const blob = await res.blob()
+  const cd = res.headers.get('Content-Disposition') || ''
+  const match = cd.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i)
+  const fileName = decodeURIComponent(match?.[1] || match?.[2] || fallbackName)
+  const objUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = objUrl
+  a.download = fileName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(objUrl), 1500)
 }

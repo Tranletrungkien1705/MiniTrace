@@ -88,6 +88,12 @@ export function TraceUnitsPage() {
           Chỉ lô thu hồi
         </label>
         <button type="button" className="btn ghost sm" onClick={() => load(q)}>Tìm</button>
+        <button type="button" className="btn ghost sm" onClick={() => api.exportTraceExcel().catch(e => setFlash({ ok: false, text: e.message }))}>
+          Xuất Excel (.xlsx)
+        </button>
+        <button type="button" className="btn ghost sm" onClick={() => api.exportTracePdf().catch(e => setFlash({ ok: false, text: e.message }))}>
+          In / Tải PDF
+        </button>
         <button type="button" className="btn ghost sm" onClick={() => setShowBatch(true)} data-testid="btn-open-batch-units">
           + Sinh hàng loạt Lô/Serial
         </button>

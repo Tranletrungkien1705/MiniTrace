@@ -74,23 +74,50 @@ export default function ReportsPage() {
     runReport(t)
   }
 
-  const exportCurrent = () => {
+  const buildCurrentExportPayload = () => {
     if (tab === 'bal') {
-      downloadCsv('BaoCaoTonKhoHienTai.csv', ['Kho', 'Tên kho', 'Mã SP', 'Tên SP', 'OK khả dụng', 'Tồn kế hoạch'],
-        balData.items.map((r) => [r.invCode, r.invName, r.partCode, r.partName, r.qtyAvailOK, r.qtyPlanTotal]))
-    } else if (tab === 'month') {
-      downloadCsv('BaoCaoXNTTheoThang.csv', ['Kho', 'Mã SP', 'Tên SP', 'Tồn đầu', 'Nhập', 'Xuất', 'Tồn cuối'],
-        monthData.items.map((r) => [r.invCode, r.partCode, r.partName, r.totalQtyInvBegin, r.totalQtyIn, r.totalQtyOut, r.totalQtyInvEnd]))
-    } else if (tab === 'in') {
-      downloadCsv('BaoCaoNhapKhoTongHop.csv', ['Kho', 'Đơn vị', 'Mã SP', 'Tên SP', 'Tổng nhập'],
-        inData.items.map((r) => [r.invCode, r.dlCode, r.partCode, r.partName, r.totalQtyIn]))
-    } else if (tab === 'out') {
-      downloadCsv('BaoCaoXuatKhoTongHop.csv', ['Kho', 'Mã ĐL', 'Tên ĐL', 'Mã SP', 'Tên SP', 'Tổng xuất'],
-        outData.items.map((r) => [r.invCode, r.agentCode, r.agentName, r.partCode, r.partName, r.totalQtyOut]))
-    } else {
-      downloadCsv('SoCaiPhatSinhKho.csv', ['STT', 'Kho', 'Mã SP', 'Nghiệp vụ', 'Chứng từ', 'Biến động OK', 'Biến động Plan', 'Thời gian'],
-        txRows.map((t) => [t.autoId, t.invCode, t.partCode, t.functionName, t.refCode00, t.qtyChTotalOK, t.qtyPlanChTotal, t.createDTimeSv]))
+      return {
+        title: 'Báo cáo Tồn kho hiện tại',
+        fileName: 'BaoCaoTonKhoHienTai',
+        headers: ['Kho', 'Tên kho', 'Mã SP', 'Tên SP', 'OK khả dụng', 'Tồn kế hoạch'],
+        rows: balData.items.map((r) => [r.invCode, r.invName, r.partCode, r.partName, r.qtyAvailOK, r.qtyPlanTotal])
+      }
     }
+    if (tab === 'month') {
+      return {
+        title: 'Báo cáo XNT theo tháng',
+        fileName: 'BaoCaoXNTTheoThang',
+        headers: ['Kho', 'Mã SP', 'Tên SP', 'Tồn đầu', 'Nhập', 'Xuất', 'Tồn cuối'],
+        rows: monthData.items.map((r) => [r.invCode, r.partCode, r.partName, r.totalQtyInvBegin, r.totalQtyIn, r.totalQtyOut, r.totalQtyInvEnd])
+      }
+    }
+    if (tab === 'in') {
+      return {
+        title: 'Báo cáo Nhập kho tổng hợp',
+        fileName: 'BaoCaoNhapKhoTongHop',
+        headers: ['Kho', 'Đơn vị', 'Mã SP', 'Tên SP', 'Tổng nhập'],
+        rows: inData.items.map((r) => [r.invCode, r.dlCode, r.partCode, r.partName, r.totalQtyIn])
+      }
+    }
+    if (tab === 'out') {
+      return {
+        title: 'Báo cáo Xuất kho tổng hợp',
+        fileName: 'BaoCaoXuatKhoTongHop',
+        headers: ['Kho', 'Mã ĐL', 'Tên ĐL', 'Mã SP', 'Tên SP', 'Tổng xuất'],
+        rows: outData.items.map((r) => [r.invCode, r.agentCode, r.agentName, r.partCode, r.partName, r.totalQtyOut])
+      }
+    }
+    return {
+      title: 'Sổ cái phát sinh kho',
+      fileName: 'SoCaiPhatSinhKho',
+      headers: ['STT', 'Kho', 'Mã SP', 'Nghiệp vụ', 'Chứng từ', 'Biến động OK', 'Biến động Plan', 'Thời gian'],
+      rows: txRows.map((t) => [t.autoId, t.invCode, t.partCode, t.functionName, t.refCode00, t.qtyChTotalOK, t.qtyPlanChTotal, t.createDTimeSv])
+    }
+  }
+
+  const exportCurrent = () => {
+    const p = buildCurrentExportPayload()
+    downloadCsv(`${p.fileName}.csv`, p.headers, p.rows)
   }
 
   const pgBal = usePagination(balData.items || [], 12)
@@ -101,6 +128,12 @@ export default function ReportsPage() {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Báo cáo Tồn kho · XNT · Sổ cái giao dịch</h1>
         <div className="sp" />
+        <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel(buildCurrentExportPayload()).catch(e => setFlash({ ok: false, text: e.message }))}>
+          Xuất Excel (.xlsx)
+        </button>
+        <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf(buildCurrentExportPayload()).catch(e => setFlash({ ok: false, text: e.message }))}>
+          In / Tải PDF
+        </button>
         <button type="button" className="btn ghost sm" onClick={exportCurrent}>⭳ Xuất CSV</button>
         <button type="button" className="btn sm" onClick={() => runReport(tab)}>Xem báo cáo</button>
       </div>
