@@ -5,7 +5,7 @@
  * - Định tuyến đầy đủ toàn bộ 18 màn hình nghiệp vụ 1:1.
  */
 import React, { useEffect, useMemo, useState } from 'react'
-import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import DashboardPage from './pages/DashboardPage'
 import { TraceUnitsPage, TraceProductsPage, PublicTracePage } from './pages/TracePages'
 import { SerialBalancePage, SerialScanWorkspacePage, CanBoxReplacePage, SecretsAndBoxesPage } from './pages/SerialPages'
@@ -15,6 +15,9 @@ import { InvInFGPage, InvOutFGPage } from './pages/InventoryDocsPages'
 import ReportsPage from './pages/ReportsPage'
 import { MstPartPage, MstOrgMasterPage, SystemAdminPage } from './pages/MasterAndAdminPages'
 import { MediaLibraryPage, BrandPinPage, ContactSupportPage, AccountLoginPage } from './pages/BrandPortalPages'
+import SupplierPortalPage from './pages/SupplierPortalPage'
+import InvBalApprovalPage from './pages/InvBalApprovalPage'
+import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { api } from './api'
 
@@ -33,6 +36,8 @@ const NAV_MODULES = [
       { to: '/reports?tab=in', label: 'BC 3: Nhập kho Tổng hợp', icon: 'chart' },
       { to: '/reports?tab=out', label: 'BC 4: Xuất kho Tổng hợp', icon: 'chart' },
       { to: '/reports?tab=tx', label: 'Sổ cái Phát sinh Kho', icon: 'order' },
+      { to: '/inv-bal-approval', label: 'Chốt Tồn kho (ApprInvBal)', icon: 'shield' },
+      { to: '/enterprise-ops?tab=reportserver', label: 'ReportServer & Chứng từ', icon: 'chart' },
       { to: '/contact', label: 'Liên hệ & Hỗ trợ', icon: 'phone' }
     ]
   },
@@ -43,6 +48,8 @@ const NAV_MODULES = [
     items: [
       { to: '/mst-part', label: 'Hàng hóa (Mst_Part)', icon: 'warehouse' },
       { to: '/mst-org', label: 'Đơn vị · Đại lý · Kho', icon: 'building' },
+      { to: '/supplier-portal', label: 'Cổng Nhà Cung Cấp (bizSupplier)', icon: 'building' },
+      { to: '/enterprise-ops?tab=nnt', label: 'Người nộp thuế (Mst_NNT)', icon: 'building' },
       { to: '/mst-district', label: 'Địa giới Quận/Huyện', icon: 'building' },
       { to: '/sys-group', label: 'Nhóm quyền SysGroup', icon: 'settings' },
       { to: '/khuyen-mai', label: 'Khuyến mãi (Popup KM)', icon: 'shield' },
@@ -57,6 +64,7 @@ const NAV_MODULES = [
     items: [
       { to: '/serial-balance', label: 'Tồn kho Serial (45 cột)', icon: 'order' },
       { to: '/pallets', label: 'Đóng gói Pallet SSCC-18', icon: 'package' },
+      { to: '/enterprise-ops?tab=mapbox', label: 'Đóng hộp MapIDInBox', icon: 'package' },
       { to: '/serial-scan?mode=part-box-can', label: '1. SP + Serial + Hộp + Thùng', icon: 'search' },
       { to: '/serial-scan?mode=serial-box-part', label: '2. Serial + Hộp + SP', icon: 'search' },
       { to: '/serial-scan?mode=serial-can-part', label: '3. Serial + Thùng + SP', icon: 'search' },
@@ -79,6 +87,7 @@ const NAV_MODULES = [
     icon: 'qr',
     items: [
       { to: '/trace', label: 'Tra cứu QR công khai', icon: 'qr' },
+      { to: '/enterprise-ops?tab=verified', label: 'Tem VerifiedID & Scan', icon: 'qr' },
       { to: '/recalls', label: 'Mô phỏng Thu hồi & Phạm vi', icon: 'shield' },
       { to: '/pin-verify', label: 'Xác thực PIN & Bảo hành', icon: 'shield' },
       { to: '/secrets-boxes', label: 'Kho sinh số & Mã hộp', icon: 'lock' },
@@ -91,6 +100,8 @@ const NAV_MODULES = [
     icon: 'settings',
     items: [
       { to: '/sys-group', label: 'Nhóm quyền SysGroup', icon: 'settings' },
+      { to: '/enterprise-ops?tab=sync', label: 'ELTS & Hàng đợi QueSync', icon: 'layers' },
+      { to: '/enterprise-ops?tab=osinos', label: 'Gói & Bản quyền OSInos', icon: 'key' },
       { to: '/khuyen-mai', label: 'Khuyến mãi quét tem', icon: 'shield' },
       { to: '/sys-admin?tab=orgs', label: 'Tổ chức / Tenant', icon: 'building' },
       { to: '/login', label: 'Tài khoản & Đăng nhập', icon: 'users' }
@@ -314,6 +325,11 @@ function Layout({ currentUser }) {
   )
 }
 
+function EnterpriseOpsRouter() {
+  const [sp] = useSearchParams()
+  return <EnterpriseOpsPage initialTab={sp.get('tab') || 'verified'} />
+}
+
 /**
  * Thành phần gốc điều phối router của ứng dụng MiniTrace.
  * @returns {JSX.Element}
@@ -351,6 +367,9 @@ export default function App() {
         <Route path="sys-admin" element={<SystemAdminPage />} />
         <Route path="sys-group" element={<SystemAdminPage initialTab="groups" />} />
         <Route path="khuyen-mai" element={<SystemAdminPage initialTab="notify" />} />
+        <Route path="supplier-portal" element={<SupplierPortalPage />} />
+        <Route path="inv-bal-approval" element={<InvBalApprovalPage />} />
+        <Route path="enterprise-ops" element={<EnterpriseOpsRouter />} />
         <Route path="contact" element={<ContactSupportPage />} />
         <Route path="login" element={<AccountLoginPage onAuthChanged={setCurrentUser} />} />
       </Route>

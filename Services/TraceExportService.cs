@@ -4,9 +4,6 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MiniTrace.Data;
 using MiniTrace.Models;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace MiniTrace.Services;
 
@@ -30,12 +27,6 @@ public interface ITraceExportService
 
 public sealed class TraceExportService(AppDbContext db, ITenantContext tenant) : ITraceExportService
 {
-    private static readonly string PdfFont = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
-
-    static TraceExportService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
 
     public async Task<byte[]> ExportTraceExcelAsync()
     {
@@ -149,139 +140,50 @@ public sealed class TraceExportService(AppDbContext db, ITenantContext tenant) :
         var totalEvents = await db.Events.CountAsync();
 
         var stageSummary = Enum.GetValues<EventType>()
-            .Select(st => new { Stage = Ui.Stage(st).text, Count = units.Count(u => u.LastStage == st) })
+            .Select(st => (Label: Ui.Stage(st).text, Value: units.Count(u => u.LastStage == st).ToString()))
             .ToList();
 
-        var doc = Document.Create(container =>
+        using var pdf = new ManagedPdfWriter(
+            topLabel: "MINITRACE GS1 & SERIAL INVENTORY",
+            title: "BÁO CÁO TRUY XUẤT NGUỒN GỐC 8 CHẶNG & TỒN SERIAL",
+            subtitle: $"Đơn vị: {orgName}  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+            metaRight: $"SP: {prodCount}  |  Lô: {units.Count}\nSự kiện: {totalEvents}  |  Serial: {totalSerials}",
+            footerLeft: "Hệ thống Truy xuất Nguồn gốc 8 chặng & Tồn Serial — MiniTrace (PdfSharpCore)",
+            landscape: true);
+
+        pdf.AddSectionHeading("1. Tổng hợp phễu Chuỗi truy xuất 8 chặng GS1");
+        pdf.AddKpiRow(stageSummary);
+
+        pdf.AddSectionHeading($"2. Danh sách Đơn vị / Lô truy xuất ({units.Count})");
+        pdf.AddTable(
+            ["Mã truy xuất", "Sản phẩm", "Số lô", "Chặng hiện tại", "Sự kiện", "Cảnh báo"],
+            [1.6, 2.5, 1.3, 1.2, 0.8, 1.1],
+            units.Select(u => (IReadOnlyList<string>)
+            [
+                u.Code, u.Product?.Name ?? "—", u.LotNo,
+                u.LastStage.HasValue ? Ui.Stage(u.LastStage.Value).text : "—",
+                u.Events.Count.ToString(),
+                u.FlagRecall == "1" ? "THU HỒI" : "Bình thường"
+            ]).ToList(),
+            [false, false, false, false, true, false],
+            units.Select(u => u.FlagRecall == "1").ToList());
+
+        if (serials.Count > 0)
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(22);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#1E293B"));
+            pdf.AddSectionHeading($"3. Tồn kho Serial chi tiết ({serials.Count} dòng gần nhất)");
+            pdf.AddTable(
+                ["Kho", "Mã SP", "Serial thực tế", "Mã hộp", "Mã thùng", "Đại lý", "Trạng thái"],
+                [0.9, 1.1, 1.8, 1.1, 1.1, 1.0, 1.0],
+                serials.Select(s => (IReadOnlyList<string>)
+                [
+                    s.InvCode, s.PartCode, s.SerialNo_Actual,
+                    s.BoxNo ?? "—", s.CanNo ?? "—", s.AgentCode ?? "—",
+                    s.FlagRecall == "1" ? "Thu hồi" : s.FlagSales == "1" ? "Đã bán" : s.FlagNG == "1" ? "Lỗi NG" : "Tồn kho"
+                ]).ToList(),
+                warnRows: serials.Select(s => s.FlagRecall == "1" || s.FlagNG == "1").ToList());
+        }
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Row(row =>
-                    {
-                        row.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("BÁO CÁO TRUY XUẤT NGUỒN GỐC 8 CHẶNG & TỒN SERIAL").FontSize(14).Bold().FontColor("#0F766E");
-                            c.Item().Text($"Đơn vị: {orgName}  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8.5f).FontColor("#475569");
-                        });
-                        row.ConstantItem(260).AlignRight().Column(c =>
-                        {
-                            c.Item().AlignRight().Text("MiniTrace GS1 & Serial Inventory").FontSize(9).Bold().FontColor("#0F766E");
-                            c.Item().AlignRight().Text($"SP: {prodCount}  |  Lô: {units.Count}  |  Sự kiện: {totalEvents}  |  Serial: {totalSerials}").FontSize(8).FontColor("#64748B");
-                        });
-                    });
-                    col.Item().PaddingTop(6).LineHorizontal(1.2f).LineColor("#0F766E");
-                });
-
-                page.Content().PaddingTop(8).Column(col =>
-                {
-                    col.Spacing(10);
-
-                    col.Item().Text("1. Tổng hợp phễu Chuỗi truy xuất 8 chặng GS1").FontSize(10).Bold().FontColor("#0F766E");
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            for (int i = 0; i < stageSummary.Count; i++) cols.RelativeColumn();
-                        });
-                        table.Header(h =>
-                        {
-                            foreach (var st in stageSummary)
-                                h.Cell().Background("#0F766E").Padding(4).AlignCenter().Text(st.Stage).FontColor("#FFFFFF").Bold().FontSize(7.5f);
-                        });
-                        foreach (var st in stageSummary)
-                        {
-                            table.Cell().Border(0.5f).BorderColor("#CBD5E1").Padding(5).AlignCenter().Text(st.Count.ToString()).Bold();
-                        }
-                    });
-
-                    col.Item().Text($"2. Danh sách Đơn vị / Lô truy xuất ({units.Count})").FontSize(10).Bold().FontColor("#0F766E");
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            cols.ConstantColumn(115);
-                            cols.RelativeColumn(2f);
-                            cols.ConstantColumn(95);
-                            cols.ConstantColumn(85);
-                            cols.ConstantColumn(55);
-                            cols.ConstantColumn(80);
-                        });
-                        table.Header(h =>
-                        {
-                            foreach (var t in new[] { "Mã truy xuất", "Sản phẩm", "Số lô", "Chặng hiện tại", "Sự kiện", "Cảnh báo" })
-                                h.Cell().Background("#0F766E").Padding(5).Text(t).FontColor("#FFFFFF").Bold().FontSize(8);
-                        });
-                        for (int i = 0; i < units.Count; i++)
-                        {
-                            var u = units[i];
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(u.Code).Bold();
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(u.Product?.Name ?? "—");
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(u.LotNo);
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(u.LastStage.HasValue ? Ui.Stage(u.LastStage.Value).text : "—");
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(u.Events.Count.ToString());
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(u.FlagRecall == "1" ? "THU HỒI" : "Bình thường");
-                        }
-                    });
-
-                    if (serials.Count > 0)
-                    {
-                        col.Item().Text($"3. Tồn kho Serial chi tiết ({serials.Count} dòng gần nhất)").FontSize(10).Bold().FontColor("#0F766E");
-                        col.Item().Table(table =>
-                        {
-                            table.ColumnsDefinition(cols =>
-                            {
-                                cols.ConstantColumn(65);
-                                cols.ConstantColumn(85);
-                                cols.RelativeColumn(1.4f);
-                                cols.ConstantColumn(80);
-                                cols.ConstantColumn(80);
-                                cols.ConstantColumn(70);
-                                cols.ConstantColumn(70);
-                            });
-                            table.Header(h =>
-                            {
-                                foreach (var t in new[] { "Kho", "Mã SP", "Serial thực tế", "Mã hộp", "Mã thùng", "Đại lý", "Trạng thái" })
-                                    h.Cell().Background("#0F766E").Padding(5).Text(t).FontColor("#FFFFFF").Bold().FontSize(8);
-                            });
-                            for (int i = 0; i < serials.Count; i++)
-                            {
-                                var s = serials[i];
-                                var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                                var status = s.FlagRecall == "1" ? "Thu hồi" : s.FlagSales == "1" ? "Đã bán" : s.FlagNG == "1" ? "Lỗi NG" : "Tồn kho";
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(s.InvCode);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(s.PartCode);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(s.SerialNo_Actual).Bold();
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(s.BoxNo ?? "—");
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(s.CanNo ?? "—");
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(s.AgentCode ?? "—");
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(status);
-                            }
-                        });
-                    }
-                });
-
-                page.Footer().Row(r =>
-                {
-                    r.RelativeItem().Text("Hệ thống Truy xuất Nguồn gốc 8 chặng & Tồn Serial — MiniTrace").FontSize(7.5f).FontColor("#64748B");
-                    r.ConstantItem(120).AlignRight().Text(x =>
-                    {
-                        x.Span("Trang ").FontSize(7.5f).FontColor("#64748B");
-                        x.CurrentPageNumber().FontSize(7.5f).FontColor("#64748B");
-                        x.Span(" / ").FontSize(7.5f).FontColor("#64748B");
-                        x.TotalPages().FontSize(7.5f).FontColor("#64748B");
-                    });
-                });
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Finish();
     }
 
     public async Task<byte[]> ExportTraceabilityBiExcelAsync()
@@ -366,141 +268,44 @@ public sealed class TraceExportService(AppDbContext db, ITenantContext tenant) :
         var orgName = await ResolveOrgNameAsync();
         var bi = await TraceService.ComputeTraceabilityBiAsync(db);
 
-        var doc = Document.Create(container =>
+        using var pdf = new ManagedPdfWriter(
+            topLabel: "MINITRACE ENTERPRISE SUPPLY CHAIN BI",
+            title: "BÁO CÁO BI TRUY XUẤT CHUỖI CUNG ỨNG GS1 & ĐÓNG GÓI PALLET",
+            subtitle: $"Đơn vị: {orgName}  |  Ngày tổng hợp: {bi.GeneratedAt:dd/MM/yyyy HH:mm}",
+            metaRight: $"Serial: {bi.TotalSerials} · Pallet: {bi.TotalPallets}\nĐủ 8 chặng: {bi.EpcisFullChainRatePct}%",
+            footerLeft: "Báo cáo BI Truy xuất Chuỗi Cung ứng GS1 — MiniTrace (PdfSharpCore)",
+            landscape: true);
+
+        pdf.AddSectionHeading("1. Phễu đạt chặng EPCIS (8/8 chặng chuẩn GS1)");
+        pdf.AddKpiRow(bi.StageFunnel.Select(st => (st.StageName, $"{st.UnitCount} ({st.SharePct}%)")).ToList());
+
+        pdf.AddSectionHeading($"2. Tổng hợp Theo Sản phẩm & Phân cấp Đóng gói ({bi.TopParts.Count} mã SP)");
+        pdf.AddTable(
+            ["Mã SP", "Tên sản phẩm", "Tổng", "Hộp", "Thùng", "Pallet", "Đã xuất", "Thu hồi", "BH PIN"],
+            [1.1, 2.3, 0.7, 0.7, 0.7, 0.7, 0.8, 0.8, 0.8],
+            bi.TopParts.Select(p => (IReadOnlyList<string>)
+            [
+                p.PartCode, p.PartName, p.TotalSerials.ToString(), p.BoxedCount.ToString(),
+                p.CartonedCount.ToString(), p.PalletedCount.ToString(), p.DispatchedCount.ToString(),
+                p.RecalledCount.ToString(), p.WarrantyCount.ToString()
+            ]).ToList(),
+            [false, false, true, true, true, true, true, true, true]);
+
+        if (bi.TopAgents.Count > 0)
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(22);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#1E293B"));
+            pdf.AddSectionHeading($"3. Độ phủ Phân phối Đại lý & Tác động Thu hồi ({bi.TopAgents.Count} đại lý)");
+            pdf.AddTable(
+                ["Mã ĐL", "Tên Đại lý", "Tỉnh", "Số Serial", "Số Thùng", "Pallet", "Thu hồi"],
+                [1.1, 2.4, 0.7, 0.9, 0.9, 0.9, 0.9],
+                bi.TopAgents.Select(a => (IReadOnlyList<string>)
+                [
+                    a.AgentCode, a.AgentName, a.ProvinceCode, a.SerialCount.ToString(),
+                    a.CartonCount.ToString(), a.PalletCount.ToString(), a.RecalledCount.ToString()
+                ]).ToList(),
+                [false, false, false, true, true, true, true]);
+        }
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Row(row =>
-                    {
-                        row.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("BÁO CÁO BI TRUY XUẤT CHUỖI CUNG ỨNG GS1 & ĐÓNG GÓI PALLET").FontSize(14).Bold().FontColor("#0F766E");
-                            c.Item().Text($"Đơn vị: {orgName}  |  Ngày tổng hợp: {bi.GeneratedAt:dd/MM/yyyy HH:mm}").FontSize(8.5f).FontColor("#475569");
-                        });
-                        row.ConstantItem(290).AlignRight().Column(c =>
-                        {
-                            c.Item().AlignRight().Text("MiniTrace Enterprise Supply Chain BI").FontSize(9).Bold().FontColor("#0F766E");
-                            c.Item().AlignRight().Text($"Serial: {bi.TotalSerials} · Pallet: {bi.TotalPallets} · Đủ 8 chặng: {bi.EpcisFullChainRatePct}%").FontSize(8).FontColor("#64748B");
-                        });
-                    });
-                    col.Item().PaddingTop(6).LineHorizontal(1.2f).LineColor("#0F766E");
-                });
-
-                page.Content().PaddingTop(8).Column(col =>
-                {
-                    col.Spacing(10);
-
-                    col.Item().Text("1. Phễu đạt chặng EPCIS (8/8 chặng chuẩn GS1)").FontSize(10).Bold().FontColor("#0F766E");
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            for (int i = 0; i < bi.StageFunnel.Count; i++) cols.RelativeColumn();
-                        });
-                        table.Header(h =>
-                        {
-                            foreach (var st in bi.StageFunnel)
-                                h.Cell().Background("#0F766E").Padding(4).AlignCenter().Text(st.StageName).FontColor("#FFFFFF").Bold().FontSize(7.5f);
-                        });
-                        foreach (var st in bi.StageFunnel)
-                        {
-                            table.Cell().Border(0.5f).BorderColor("#CBD5E1").Padding(5).AlignCenter().Text($"{st.UnitCount} ({st.SharePct}%)").Bold();
-                        }
-                    });
-
-                    col.Item().Text($"2. Tổng hợp Theo Sản phẩm & Phân cấp Đóng gói ({bi.TopParts.Count} mã SP)").FontSize(10).Bold().FontColor("#0F766E");
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            cols.ConstantColumn(80);
-                            cols.RelativeColumn(2.1f);
-                            cols.ConstantColumn(55);
-                            cols.ConstantColumn(55);
-                            cols.ConstantColumn(55);
-                            cols.ConstantColumn(55);
-                            cols.ConstantColumn(55);
-                            cols.ConstantColumn(55);
-                            cols.ConstantColumn(55);
-                        });
-                        table.Header(h =>
-                        {
-                            foreach (var t in new[] { "Mã SP", "Tên sản phẩm", "Tổng", "Hộp", "Thùng", "Pallet", "Đã xuất", "Thu hồi", "BH PIN" })
-                                h.Cell().Background("#0F766E").Padding(5).Text(t).FontColor("#FFFFFF").Bold().FontSize(8);
-                        });
-                        for (int i = 0; i < bi.TopParts.Count; i++)
-                        {
-                            var p = bi.TopParts[i];
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(p.PartCode).Bold();
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(p.PartName);
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(p.TotalSerials.ToString());
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(p.BoxedCount.ToString());
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(p.CartonedCount.ToString());
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(p.PalletedCount.ToString());
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(p.DispatchedCount.ToString());
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(p.RecalledCount.ToString());
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(p.WarrantyCount.ToString());
-                        }
-                    });
-
-                    if (bi.TopAgents.Count > 0)
-                    {
-                        col.Item().Text($"3. Độ phủ Phân phối Đại lý & Tác động Thu hồi ({bi.TopAgents.Count} đại lý)").FontSize(10).Bold().FontColor("#0F766E");
-                        col.Item().Table(table =>
-                        {
-                            table.ColumnsDefinition(cols =>
-                            {
-                                cols.ConstantColumn(80);
-                                cols.RelativeColumn(2f);
-                                cols.ConstantColumn(55);
-                                cols.ConstantColumn(65);
-                                cols.ConstantColumn(65);
-                                cols.ConstantColumn(65);
-                                cols.ConstantColumn(65);
-                            });
-                            table.Header(h =>
-                            {
-                                foreach (var t in new[] { "Mã ĐL", "Tên Đại lý", "Tỉnh", "Số Serial", "Số Thùng", "Pallet", "Thu hồi" })
-                                    h.Cell().Background("#0F766E").Padding(5).Text(t).FontColor("#FFFFFF").Bold().FontSize(8);
-                            });
-                            for (int i = 0; i < bi.TopAgents.Count; i++)
-                            {
-                                var a = bi.TopAgents[i];
-                                var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(a.AgentCode).Bold();
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(a.AgentName);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(a.ProvinceCode);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(a.SerialCount.ToString());
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(a.CartonCount.ToString());
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(a.PalletCount.ToString());
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(a.RecalledCount.ToString());
-                            }
-                        });
-                    }
-                });
-
-                page.Footer().Row(r =>
-                {
-                    r.RelativeItem().Text("Báo cáo BI Truy xuất Chuỗi Cung ứng GS1 — MiniTrace").FontSize(7.5f).FontColor("#64748B");
-                    r.ConstantItem(120).AlignRight().Text(x =>
-                    {
-                        x.Span("Trang ").FontSize(7.5f).FontColor("#64748B");
-                        x.CurrentPageNumber().FontSize(7.5f).FontColor("#64748B");
-                        x.Span(" / ").FontSize(7.5f).FontColor("#64748B");
-                        x.TotalPages().FontSize(7.5f).FontColor("#64748B");
-                    });
-                });
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Finish();
     }
 
     public byte[] ExportTableExcel(TableExportRequest req)
@@ -543,62 +348,21 @@ public sealed class TraceExportService(AppDbContext db, ITenantContext tenant) :
             ? $"Tổng số dòng: {rows.Count}  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}"
             : req.Subtitle.Trim();
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(headers.Count > 6 ? PageSizes.A4.Landscape() : PageSizes.A4);
-                page.Margin(22);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#1E293B"));
+        using var pdf = new ManagedPdfWriter(
+            topLabel: "MINITRACE GS1 & SERIAL INVENTORY",
+            title: title,
+            subtitle: subtitle,
+            metaRight: $"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}\nSố cột: {headers.Count} · Số dòng: {rows.Count}",
+            footerLeft: "Hệ thống Truy xuất Nguồn gốc & Tồn Serial — MiniTrace (PdfSharpCore)",
+            landscape: headers.Count > 6);
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Text(title).FontSize(13).Bold().FontColor("#0F766E");
-                    col.Item().Text(subtitle).FontSize(8).FontColor("#64748B");
-                    col.Item().PaddingTop(5).LineHorizontal(1.2f).LineColor("#0F766E");
-                });
+        var weights = new double[headers.Count];
+        for (int i = 0; i < headers.Count; i++)
+            weights[i] = req.ColumnWidths != null && i < req.ColumnWidths.Count && req.ColumnWidths[i] > 0 ? req.ColumnWidths[i] : 1.0;
 
-                page.Content().PaddingTop(8).Table(table =>
-                {
-                    table.ColumnsDefinition(cols =>
-                    {
-                        for (int i = 0; i < headers.Count; i++)
-                        {
-                            if (req.ColumnWidths != null && i < req.ColumnWidths.Count && req.ColumnWidths[i] > 0)
-                                cols.RelativeColumn((float)req.ColumnWidths[i]);
-                            else
-                                cols.RelativeColumn();
-                        }
-                    });
-                    table.Header(h =>
-                    {
-                        foreach (var hdr in headers)
-                            h.Cell().Background("#0F766E").Padding(5).Text(hdr).FontColor("#FFFFFF").Bold().FontSize(8);
-                    });
-                    for (int r = 0; r < rows.Count; r++)
-                    {
-                        var row = rows[r];
-                        var bg = r % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                        for (int c = 0; c < headers.Count; c++)
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(Stringify(c < row.Count ? row[c] : null));
-                    }
-                });
-
-                page.Footer().Row(r =>
-                {
-                    r.RelativeItem().Text("Hệ thống Truy xuất Nguồn gốc & Tồn Serial — MiniTrace").FontSize(7.5f).FontColor("#64748B");
-                    r.ConstantItem(120).AlignRight().Text(x =>
-                    {
-                        x.Span("Trang ").FontSize(7.5f).FontColor("#64748B");
-                        x.CurrentPageNumber().FontSize(7.5f).FontColor("#64748B");
-                        x.Span(" / ").FontSize(7.5f).FontColor("#64748B");
-                        x.TotalPages().FontSize(7.5f).FontColor("#64748B");
-                    });
-                });
-            });
-        });
-
-        return doc.GeneratePdf();
+        var tableRows = rows.Select(r => (IReadOnlyList<string>)Enumerable.Range(0, headers.Count).Select(c => Stringify(c < r.Count ? r[c] : null)).ToList()).ToList();
+        pdf.AddTable(headers, weights, tableRows);
+        return pdf.Finish();
     }
 
     private async Task<string> ResolveOrgNameAsync()

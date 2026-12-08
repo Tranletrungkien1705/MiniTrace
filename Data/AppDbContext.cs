@@ -3,7 +3,7 @@ using MiniTrace.Models;
 
 namespace MiniTrace.Data;
 
-public class AppDbContext : DbContext
+public partial class AppDbContext : DbContext
 {
     private readonly Guid _orgId;
     public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenant) : base(options) => _orgId = tenant.OrgId;
@@ -131,6 +131,7 @@ public class AppDbContext : DbContext
         b.Entity<InvWarrantyActivationLog>(e => { e.HasIndex(x => new { x.OrgId, x.SerialNo_Actual }); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvSerialMapHistory>(e => { e.HasIndex(x => new { x.OrgId, x.FlowCode, x.CreatedAt }); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvInventoryPallet>(e => { e.HasIndex(x => new { x.OrgId, x.PalletSSCC }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        TraceClosingModelBuilder.Configure(b, _orgId);
     }
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }

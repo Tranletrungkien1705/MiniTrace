@@ -25,6 +25,7 @@ public static class Seeder
 
         await SeedInventoryInBrandAsync(db);
         await SeedWave7EnterpriseDataAsync(db);
+        await TraceClosingSeeder.SeedAsync(db);
     }
 
     /// <summary>Nạp 14 sản phẩm GS1 và 16 đơn vị truy xuất phủ đủ 8 giai đoạn CTE/KDE.</summary>
@@ -1120,7 +1121,22 @@ public static class Seeder
             }
         }
 
-        foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }
+        var conn = db.Database.GetDbConnection();
+        var shouldClose = conn.State != System.Data.ConnectionState.Open;
+        if (shouldClose) await conn.OpenAsync();
+        try
+        {
+            foreach (var s in sql)
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = s;
+                try { await cmd.ExecuteNonQueryAsync(); } catch { }
+            }
+        }
+        finally
+        {
+            if (shouldClose) await conn.CloseAsync();
+        }
     }
 
     private static string MapPostgresType(Type clrType)

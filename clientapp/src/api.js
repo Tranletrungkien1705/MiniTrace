@@ -217,7 +217,86 @@ export const api = {
   exportTraceabilityBiExcel: () => downloadFile(`${v1}/reports/traceability-bi/export.xlsx`, {}, 'MiniTrace-SupplyChain-BI.xlsx'),
   exportTraceabilityBiPdf: () => downloadFile(`${v1}/reports/traceability-bi/export.pdf`, {}, 'MiniTrace-SupplyChain-BI.pdf'),
   exportTableExcel: (payload) => downloadFile(`${v1}/export/table.xlsx`, { method: 'POST', body: payload }, payload?.fileName || 'minitrace-table.xlsx'),
-  exportTablePdf: (payload) => downloadFile(`${v1}/export/table.pdf`, { method: 'POST', body: payload }, payload?.fileName || 'minitrace-table.pdf')
+  exportTablePdf: (payload) => downloadFile(`${v1}/export/table.pdf`, { method: 'POST', body: payload }, payload?.fileName || 'minitrace-table.pdf'),
+
+  // 1. InvInventoryVerifiedID
+  verifiedIds: (params) => req(`${v1}/verified-ids${qs(params)}`),
+  verifiedIdDetail: (idNo) => req(`${v1}/verified-ids/${encodeURIComponent(idNo)}`),
+  saveVerifiedId: (b) => req(`${v1}/verified-ids`, { method: 'POST', body: b }),
+  scanCheckVerifiedId: (b) => req(`${v1}/verified-ids/scan-check`, { method: 'POST', body: b }),
+  toggleVerifiedIdRecall: (idNo, b) => req(`${v1}/verified-ids/${encodeURIComponent(idNo)}/recall`, { method: 'POST', body: b }),
+  toggleVerifiedIdBlock: (idNo, b) => req(`${v1}/verified-ids/${encodeURIComponent(idNo)}/block`, { method: 'POST', body: b }),
+
+  // 2. ELTSSyncManual & 3. QueSync
+  eltsStatus: () => req(`${v1}/elts-sync/status`),
+  eltsLogs: (params) => req(`${v1}/elts-sync/logs${qs(params)}`),
+  triggerEltsSync: (b) => req(`${v1}/elts-sync/trigger`, { method: 'POST', body: b }),
+  queSyncList: (params) => req(`${v1}/que-sync${qs(params)}`),
+  enqueueSync: (b) => req(`${v1}/que-sync`, { method: 'POST', body: b }),
+  processQueSync: () => req(`${v1}/que-sync/process`, { method: 'POST' }),
+  retryQueSync: (id) => req(`${v1}/que-sync/${id}/retry`, { method: 'POST' }),
+  deleteQueSync: (id) => req(`${v1}/que-sync/${id}`, { method: 'DELETE' }),
+
+  // 4. MapIDInBox
+  mapIdInBoxList: (params) => req(`${v1}/map-id-in-box${qs(params)}`),
+  mapIdInBoxById: (idNo) => req(`${v1}/map-id-in-box/by-id/${encodeURIComponent(idNo)}`),
+  addToBox: (b) => req(`${v1}/map-id-in-box/add`, { method: 'POST', body: b }),
+  mergeBoxes: (b) => req(`${v1}/map-id-in-box/merge`, { method: 'POST', body: b }),
+  restoreBox: (b) => req(`${v1}/map-id-in-box/restore`, { method: 'POST', body: b }),
+  mapBoxHistory: (params) => req(`${v1}/map-id-in-box/history${qs(params)}`),
+
+  // 5. ReportServer
+  reportServerVerifiedIds: (params) => req(`${v1}/report-server/verified-ids${qs(params)}`),
+  reportServerBalanceSerial: (params) => req(`${v1}/report-server/balance-serial${qs(params)}`),
+  reportServerNnt: (q) => req(`${v1}/report-server/nnt${qs({ q })}`),
+  reportServerInvoices: (params) => req(`${v1}/report-server/invoices${qs(params)}`),
+  reportServerActivatePin: (b) => req(`${v1}/report-server/activate-pin`, { method: 'POST', body: b }),
+
+  // 6. MstNNT
+  mstNntList: (params) => req(`${v1}/mst-nnt${qs(params)}`),
+  createMstNnt: (b) => req(`${v1}/mst-nnt`, { method: 'POST', body: b }),
+  updateMstNnt: (mst, b) => req(`${v1}/mst-nnt/${encodeURIComponent(mst)}`, { method: 'PUT', body: b }),
+  deleteMstNnt: (mst) => req(`${v1}/mst-nnt/${encodeURIComponent(mst)}`, { method: 'DELETE' }),
+  updateMstNntStatus: (mst, status) => req(`${v1}/mst-nnt/${encodeURIComponent(mst)}/register-status`, { method: 'POST', body: { status } }),
+  enqueueMstNntSync: (mst) => req(`${v1}/mst-nnt/${encodeURIComponent(mst)}/que-sync`, { method: 'POST' }),
+
+  // 7. OSInos
+  osInosPackages: () => req(`${v1}/os-inos/packages`),
+  osInosLicenses: () => req(`${v1}/os-inos/licenses`),
+  saveOsInosLicense: (b) => req(`${v1}/os-inos/licenses`, { method: 'POST', body: b }),
+  osInosOrders: () => req(`${v1}/os-inos/orders`),
+  createOsInosOrder: (b) => req(`${v1}/os-inos/orders`, { method: 'POST', body: b }),
+  activateOsInosOrder: (orderNo) => req(`${v1}/os-inos/orders/${encodeURIComponent(orderNo)}/activate`, { method: 'POST' }),
+
+  // P0 Module 1: bizSupplier.web
+  supplierSummary: () => req(`${v1}/supplier-portal/summary`),
+  suppliers: (params) => req(`${v1}/supplier-portal/suppliers${qs(params)}`),
+  createSupplier: (b) => req(`${v1}/supplier-portal/suppliers`, { method: 'POST', body: b }),
+  updateSupplier: (code, b) => req(`${v1}/supplier-portal/suppliers/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  approveSupplier: (code, suspend = false) => req(`${v1}/supplier-portal/suppliers/${encodeURIComponent(code)}/approve${qs({ suspend })}`, { method: 'POST' }),
+  supplierLots: (params) => req(`${v1}/supplier-portal/lots${qs(params)}`),
+  submitSupplierLot: (b) => req(`${v1}/supplier-portal/lots`, { method: 'POST', body: b }),
+  verifySupplierLot: (id, b) => req(`${v1}/supplier-portal/lots/${id}/verify`, { method: 'POST', body: b }),
+  supplierAsns: (params) => req(`${v1}/supplier-portal/asns${qs(params)}`),
+  createSupplierAsn: (b) => req(`${v1}/supplier-portal/asns`, { method: 'POST', body: b }),
+  updateSupplierAsnStatus: (id, b) => req(`${v1}/supplier-portal/asns/${id}/status`, { method: 'POST', body: b }),
+  supplierRecalls: (params) => req(`${v1}/supplier-portal/recall-responses${qs(params)}`),
+  createSupplierRecall: (b) => req(`${v1}/supplier-portal/recall-responses`, { method: 'POST', body: b }),
+  respondSupplierRecall: (id, b) => req(`${v1}/supplier-portal/recall-responses/${id}/respond`, { method: 'POST', body: b }),
+  exportSupplierExcel: () => downloadFile(`${v1}/supplier-portal/export.xlsx`, {}, 'MiniTrace-SupplierPortal.xlsx'),
+  exportSupplierPdf: () => downloadFile(`${v1}/supplier-portal/export.pdf`, {}, 'MiniTrace-SupplierPortal.pdf'),
+
+  // P0 Module 2: ApprInvBal.Console
+  approvalPeriods: () => req(`${v1}/inv-bal-approval/periods`),
+  approvalLines: (params) => req(`${v1}/inv-bal-approval/lines${qs(params)}`),
+  approvalLogs: (periodCode) => req(`${v1}/inv-bal-approval/logs${qs({ periodCode })}`),
+  runReconciliation: (b) => req(`${v1}/inv-bal-approval/reconcile`, { method: 'POST', body: b }),
+  resolveApprovalLine: (id, b) => req(`${v1}/inv-bal-approval/lines/${id}/resolve`, { method: 'POST', body: b }),
+  approvePeriod: (b) => req(`${v1}/inv-bal-approval/approve`, { method: 'POST', body: b }),
+  lockPeriod: (b) => req(`${v1}/inv-bal-approval/lock`, { method: 'POST', body: b }),
+  reopenPeriod: (b) => req(`${v1}/inv-bal-approval/reopen`, { method: 'POST', body: b }),
+  exportApprovalExcel: (periodCode) => downloadFile(`${v1}/inv-bal-approval/export.xlsx${qs({ periodCode })}`, {}, 'MiniTrace-ApprInvBal.xlsx'),
+  exportApprovalPdf: (periodCode) => downloadFile(`${v1}/inv-bal-approval/export.pdf${qs({ periodCode })}`, {}, 'MiniTrace-ApprInvBal.pdf')
 }
 
 export const fmtDate = (s) => {
