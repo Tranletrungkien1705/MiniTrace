@@ -1,10 +1,11 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 ENV DOTNET_PROCESSOR_COUNT=1 \
     DOTNET_GCServer=0 \
     DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1 \
     DOTNET_NOLOGO=1
 COPY *.csproj ./
+COPY Platform/VinaCore.Core/VinaCore.Core.csproj Platform/VinaCore.Core/
 RUN dotnet restore
 COPY . .
 RUN dotnet publish -c Release -o /app/publish -p:UseAppHost=false -p:LangVersion=12.0 -p:UseSharedCompilation=false -p:BuildInParallel=false -m:1 /nr:false
@@ -13,7 +14,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:8.0
 RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1 fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish ./
-# Tối ưu cho Render Free (512 MB RAM, inotify limit thấp): Workstation GC + giới hạn heap 256 MB (0 MB native SkiaSharp)
+# Tá»‘i Æ°u cho Render Free (512 MB RAM, inotify limit tháº¥p): Workstation GC + giá»›i háº¡n heap 256 MB (0 MB native SkiaSharp)
 ENV DOTNET_PROCESSOR_COUNT=1 \
     DOTNET_GCServer=0 \
     DOTNET_GCHeapHardLimit=0x10000000 \

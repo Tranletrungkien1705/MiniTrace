@@ -278,11 +278,33 @@ public class ContactInquiryService(AppDbContext db) : IContactInquiryService
 /// </summary>
 public class AccountAuthService(AppDbContext db) : IAccountAuthService
 {
+    private static readonly VinaCore.Core.Security.VinaGlobalAdminRoster GlobalAdmins = new([
+        new VinaCore.Core.Security.VinaGlobalAdminSeed("kientlt59@mmail.com", "Kien Global Admin", "Admin", "$vc-pbkdf2$100000$dmt3FRiboRNLqInIf3DoQA==$9iK5MFY5fVp5ijxPSMGfmzbCkmu4T6NnndvYyV2fAsY="),
+        new VinaCore.Core.Security.VinaGlobalAdminSeed("tltkien1705@gmail.com", "Kien TLT Global Admin", "Admin", "$vc-pbkdf2$100000$7f+lIswwrlQSOJ29Z4qb1Q==$F2PooihFUYRrc3FhqMsR3CMWtNHMjmro5KoXe/G3vh4="),
+        new VinaCore.Core.Security.VinaGlobalAdminSeed("vun75584@gmail.com", "Vu Global Admin", "Admin", "$vc-pbkdf2$100000$aBaMAZw+zARi86K1UDM4Yg==$qLqtZLSSePYqA6TWGAGtUgmIKKTlfmaZwwY4VpR9W2w=")
+    ]);
+
     /// <inheritdoc />
     public async Task<(bool Ok, string Message, SysUser? User)> AuthenticateAsync(string? userName, string? password)
     {
         if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(password))
             return (false, "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!", null);
+
+        var globalAdmin = GlobalAdmins.Authenticate(userName.Trim(), password.Trim());
+        if (globalAdmin is not null)
+        {
+            var adminUser = new SysUser
+            {
+                Code = globalAdmin.Email,
+                FullName = globalAdmin.FullName,
+                Email = globalAdmin.Email,
+                UserType = "ADMIN",
+                SysAdmin = true,
+                Enable = true,
+                Lockout = false
+            };
+            return (true, "Đăng nhập hệ thống thành công!", adminUser);
+        }
 
         var codeUpper = userName.Trim().ToUpperInvariant();
         var user = await db.SysUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Code.ToUpper() == codeUpper);
@@ -294,7 +316,10 @@ public class AccountAuthService(AppDbContext db) : IAccountAuthService
             return (false, $"Tài khoản '{user.Code}' đang bị khóa tạm thời.", null);
 
         var storedPass = user.Password ?? "";
-        if (!string.Equals(storedPass, password.Trim(), StringComparison.Ordinal))
+        var passwordOk = storedPass.StartsWith(VinaCore.Core.Security.VinaPasswordHash.SchemePrefix, StringComparison.Ordinal)
+            ? VinaCore.Core.Security.VinaPasswordHash.VerifyPassword(password.Trim(), storedPass)
+            : string.Equals(storedPass, password.Trim(), StringComparison.Ordinal);
+        if (!passwordOk)
             return (false, "Tên đăng nhập hoặc mật khẩu không hợp lệ!", null);
 
         return (true, "Đăng nhập hệ thống thành công!", user);
