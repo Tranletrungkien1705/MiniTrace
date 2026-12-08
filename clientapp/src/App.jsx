@@ -1,5 +1,5 @@
 /**
- * App.jsx — Khung ứng dụng SPA 2-level eCore+ cho MiniTrace (InBrand GS1 Trace Pro).
+ * App.jsx — Khung ứng dụng SPA 2-level Enterprise cho MiniTrace (InBrand GS1 Trace Pro).
  * - Top Navbar 56px (#065f46) với 5 phân hệ cấp 1 + Ctrl+K + Portal.
  * - Sub-Sidebar trắng sáng thu gọn được, chỉ hiển thị các màn hình thuộc phân hệ đang chọn.
  * - Định tuyến đầy đủ toàn bộ 18 màn hình nghiệp vụ 1:1.
@@ -105,7 +105,7 @@ function matchItem(loc, it) {
 }
 
 /**
- * Khung giao diện 2-level eCore+ (Top Navbar phân hệ + Sub-Sidebar thu gọn + Breadcrumb + Ctrl+K).
+ * Khung giao diện 2-level Enterprise (Top Navbar phân hệ + Sub-Sidebar thu gọn + Breadcrumb + Ctrl+K).
  * @param {{ currentUser: any }} props
  * @returns {JSX.Element}
  */
@@ -275,6 +275,20 @@ function Layout({ currentUser }) {
               <strong>{matched.item.label}</strong>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => api.exportTraceExcel().catch(e => alert(e.message))}
+              >
+                <Icon name="order" size={14} /> Xuất Excel (.xlsx)
+              </button>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => api.exportTracePdf().catch(e => alert(e.message))}
+              >
+                <Icon name="printer" size={14} /> In / Tải PDF
+              </button>
               <a href="/Trace" target="_blank" rel="noreferrer" className="pill">Cổng Tra cứu NTD ↗</a>
             </div>
           </div>

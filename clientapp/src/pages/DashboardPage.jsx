@@ -128,8 +128,6 @@ export default function DashboardPage() {
     ]
   }, [serialRows])
 
-  if (!dash && !err) return <p className="muted">Đang tải dữ liệu tổng quan…</p>
-
   const counts = about?.counts || {}
 
   return (
@@ -141,7 +139,7 @@ export default function DashboardPage() {
         </div>
         <div className="sp" />
         <button type="button" className="btn ghost sm" onClick={() => api.exportTraceExcel().catch(e => setErr(e.message))}>
-          <Icon name="file" size={14} /> Xuất Excel (.xlsx)
+          <Icon name="order" size={14} /> Xuất Excel (.xlsx)
         </button>
         <button type="button" className="btn ghost sm" onClick={() => api.exportTracePdf().catch(e => setErr(e.message))}>
           <Icon name="printer" size={14} /> In / Tải PDF
@@ -150,6 +148,9 @@ export default function DashboardPage() {
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}
+      {!dash && !err && <p className="muted">Đang tải dữ liệu tổng quan…</p>}
+      {(dash || err) && (
+        <>
 
       <div className="card" style={{ background: 'linear-gradient(135deg, #064e3b, #065f46 58%, #047857)', color: '#fff', border: 'none', boxShadow: '0 8px 24px -8px rgba(6, 95, 70, 0.35)' }}>
         <div className="row" style={{ alignItems: 'center', gap: 16 }}>
@@ -398,6 +399,8 @@ export default function DashboardPage() {
             </>
           )}
         </DetailDrawer>
+      )}
+        </>
       )}
     </>
   )
