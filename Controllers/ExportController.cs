@@ -100,6 +100,14 @@ public class ExportController(ITraceExportService svc, IInventoryReportAndSerial
         return ReturnExportFile(req, ext);
     }
 
+    [HttpGet("/api/v1/reports/traceability-bi/export.{ext}")]
+    public async Task<IActionResult> ExportTraceabilityBi(string ext)
+    {
+        if (string.Equals(ext, "pdf", StringComparison.OrdinalIgnoreCase))
+            return File(await svc.ExportTraceabilityBiPdfAsync(), PdfMime, $"MiniTrace-SupplyChain-BI-{DateTime.Now:yyyyMMdd}.pdf");
+        return File(await svc.ExportTraceabilityBiExcelAsync(), XlsxMime, $"MiniTrace-SupplyChain-BI-{DateTime.Now:yyyyMMdd}.xlsx");
+    }
+
     private IActionResult ReturnExportFile(TableExportRequest req, string ext)
     {
         if (string.Equals(ext, "pdf", StringComparison.OrdinalIgnoreCase))

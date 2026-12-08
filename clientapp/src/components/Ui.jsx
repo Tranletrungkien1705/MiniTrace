@@ -92,26 +92,36 @@ export function Field({ label, hint, children, style }) {
   )
 }
 
-export function Pagination({ page, pageSize, totalCount, onPage }) {
-  const totalPages = Math.max(1, Math.ceil((totalCount || 0) / (pageSize || 10)))
-  if (totalCount <= pageSize && page === 1) {
-    return (
-      <div className="pagination">
-        <span className="muted">Hiển thị {totalCount} bản ghi</span>
-      </div>
-    )
-  }
+export function Pagination({ page, pageSize, totalCount, onPage, onPageSize }) {
+  const totalPages = Math.max(1, Math.ceil((totalCount || 0) / (pageSize || 15)))
   return (
     <div className="pagination">
-      <span className="muted">
-        Trang <b>{page}</b> / <b>{totalPages}</b> · Tổng <b>{totalCount}</b> bản ghi
-      </span>
-      <div style={{ display: 'flex', gap: 6 }}>
-        <button type="button" className="btn gray sm" disabled={page <= 1} onClick={() => onPage(1)}>« Đầu</button>
-        <button type="button" className="btn gray sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>‹ Trước</button>
-        <button type="button" className="btn gray sm" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>Sau ›</button>
-        <button type="button" className="btn gray sm" disabled={page >= totalPages} onClick={() => onPage(totalPages)}>Cuối »</button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <span className="muted">
+          Trang <b>{page}</b> / <b>{totalPages}</b> · Tổng <b>{totalCount || 0}</b> bản ghi
+        </span>
+        {onPageSize && (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0, fontSize: 12 }}>
+            <span className="muted">Dòng/trang:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => onPageSize(Number(e.target.value))}
+              style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+              aria-label="Số dòng mỗi trang"
+            >
+              {[15, 25, 50].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
       </div>
+      {totalPages > 1 && (
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button type="button" className="btn gray sm" disabled={page <= 1} onClick={() => onPage(1)}>« Đầu</button>
+          <button type="button" className="btn gray sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>‹ Trước</button>
+          <button type="button" className="btn gray sm" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>Sau ›</button>
+          <button type="button" className="btn gray sm" disabled={page >= totalPages} onClick={() => onPage(totalPages)}>Cuối »</button>
+        </div>
+      )}
     </div>
   )
 }
@@ -255,13 +265,18 @@ export function PickerInput({ value, onChange, onOpenPicker, placeholder, testId
   )
 }
 
-export function usePagination(rows = [], pageSize = 10) {
+export function usePagination(rows = [], initialSize = 15) {
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSizeState] = useState(initialSize)
+  const setPageSize = (nextSize) => {
+    setPageSizeState(nextSize)
+    setPage(1)
+  }
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
   const safePage = Math.min(page, totalPages)
   const pagedRows = useMemo(() => {
     const start = (safePage - 1) * pageSize
     return rows.slice(start, start + pageSize)
   }, [rows, safePage, pageSize])
-  return { page: safePage, setPage, pageSize, totalCount: rows.length, pagedRows }
+  return { page: safePage, setPage, pageSize, setPageSize, totalCount: rows.length, pagedRows }
 }

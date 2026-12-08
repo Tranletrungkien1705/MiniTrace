@@ -601,16 +601,16 @@ public class InventoryWaveTests
             Assert.False(okDupPut);
             Assert.Equal(InvConst.ErrMapCode.TrungMa, errDupPut);
 
-            // 4. Alias routes trả tường minh tên View (không còn HTTP 500 ViewNotFound)
-            var ctrl = new MiniTrace.Controllers.Inv_InventoryBalanceSerialController(svc, db);
-            var vrBox = Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(await ctrl.MapSerialNoBoxPartCode());
-            Assert.Equal("SerialNoBoxPartCode", vrBox.ViewName);
-            var vrCan = Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(await ctrl.MapSerialNoCanNoPartCode());
-            Assert.Equal("SerialNoCanNoPartCode", vrCan.ViewName);
-            var vrSC = Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(await ctrl.MapSerialNoCanNo());
-            Assert.Equal("SerialNoCanNo", vrSC.ViewName);
-            var vrSP = Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(await ctrl.MapSerialNoPartCode());
-            Assert.Equal("SerialNoPartCode", vrSP.ViewName);
+            // 4. Recall guard: Serial đã bật FlagRecall bị chặn xuất kho (SERIAL_RECALL_BLOCKED)
+            var recallSer = await db.InvBalanceSerials.FirstAsync(s => s.FlagSales == "0" && !string.IsNullOrEmpty(s.BoxNo));
+            recallSer.FlagRecall = "1";
+            recallSer.RecallReason = "Audit W3 recall block check";
+            await db.SaveChangesAsync();
+            var rawRecallOut = $"{recallSer.BoxNo}\nDL-HN01";
+            var (_, recallOutRows) = await svc.ParseAndValidateOutInvAsync(rawRecallOut, allowBox: true);
+            Assert.Single(recallOutRows);
+            Assert.Equal("0", recallOutRows[0].InputStatus);
+            Assert.Equal("SERIAL_RECALL_BLOCKED", recallOutRows[0].ErrMapCode);
         }
     }
 

@@ -1578,6 +1578,14 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                 {
                     MarkOutErr(r, InvConst.ErrMapCode.BoxKhongCo, ErrName);
                 }
+                else if (listSer.Any(s => s.FlagRecall == "1"))
+                {
+                    MarkOutErr(r, "SERIAL_RECALL_BLOCKED", _ => "Hộp/Serial đang trong diện THU HỒI, cấm xuất kho");
+                }
+                else if (listSer.Any(s => s.FlagNG == "1" || s.BlockStatus != "0"))
+                {
+                    MarkOutErr(r, "SERIAL_BLOCKED", _ => "Hộp/Serial đang bị khóa hoặc lỗi NG, cấm xuất kho");
+                }
                 else if (listSer.Any(s => s.FlagSales == InvConst.Flag.Active))
                 {
                     MarkOutErr(r, InvConst.ErrMapCode.SeriDaBan, ErrName);
@@ -1616,6 +1624,14 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
                 else if (!agentExists)
                 {
                     MarkOutErr(r, InvConst.ErrMapCode.DlKhongCo, ErrName);
+                }
+                else if (listSer.Any(s => s.FlagRecall == "1"))
+                {
+                    MarkOutErr(r, "SERIAL_RECALL_BLOCKED", _ => "Thùng hàng đang có serial bị THU HỒI, cấm xuất kho");
+                }
+                else if (listSer.Any(s => s.FlagNG == "1" || s.BlockStatus != "0"))
+                {
+                    MarkOutErr(r, "SERIAL_BLOCKED", _ => "Thùng hàng đang bị khóa hoặc lỗi NG, cấm xuất kho");
                 }
                 else if (!isCanDlc && listSer.Any(s => s.FlagSales == InvConst.Flag.Active))
                 {
@@ -1700,6 +1716,10 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             var entity = await db.InvBalanceSerials.FirstOrDefaultAsync(x => x.SerialNo_Actual.ToUpper() == serUpper);
             if (entity == null)
                 return (false, $"Serial '{serKey}' không có trong tồn kho ({InvConst.ErrMapCode.SeriKoCoKhoXT}).", InvConst.ErrMapCode.SeriKoCoKhoXT, null, []);
+            if (entity.FlagRecall == "1")
+                return (false, $"Serial '{serKey}' đang áp dụng lệnh THU HỒI ({entity.RecallReason ?? "kiểm tra chất lượng"}), cấm xuất kho!", "SERIAL_RECALL_BLOCKED", null, []);
+            if (entity.FlagNG == "1")
+                return (false, $"Serial '{serKey}' đang đánh dấu lỗi NG, cấm xuất kho!", "SERIAL_NG_BLOCKED", null, []);
             if (entity.BlockStatus != "0" || entity.FlagUI != InvConst.Flag.Active)
                 return (false, $"Serial '{serKey}' đang bị khóa (BlockStatus={entity.BlockStatus}, FlagUI={entity.FlagUI}).", "SERIAL_BLOCKED", null, []);
 
@@ -1892,6 +1912,14 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             {
                 MarkOutErr(r, InvConst.ErrMapCode.InvalidKhoDC, ErrName);
             }
+            else if (listSer.Any(s => s.FlagRecall == "1"))
+            {
+                MarkOutErr(r, "SERIAL_RECALL_BLOCKED", _ => "Thùng đang áp dụng lệnh THU HỒI, cấm điều chuyển");
+            }
+            else if (listSer.Any(s => s.FlagNG == "1" || s.BlockStatus != "0"))
+            {
+                MarkOutErr(r, "SERIAL_BLOCKED", _ => "Thùng đang bị khóa hoặc lỗi NG, cấm điều chuyển");
+            }
             else if (listSer.Any(s => s.FlagSales == InvConst.Flag.Active))
             {
                 MarkOutErr(r, InvConst.ErrMapCode.SeriDaBan, ErrName);
@@ -1949,6 +1977,10 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             var entity = await db.InvBalanceSerials.FirstOrDefaultAsync(x => x.SerialNo_Actual.ToUpper() == serUpper);
             if (entity == null)
                 return (false, $"Serial '{serKey}' không có trong tồn kho ({InvConst.ErrMapCode.SeriKoCoKhoXT}).", InvConst.ErrMapCode.SeriKoCoKhoXT, null, null, []);
+            if (entity.FlagRecall == "1")
+                return (false, $"Serial '{serKey}' đang áp dụng lệnh THU HỒI, cấm xuất điều chuyển!", "SERIAL_RECALL_BLOCKED", null, null, []);
+            if (entity.FlagNG == "1")
+                return (false, $"Serial '{serKey}' đang đánh dấu lỗi NG, cấm điều chuyển!", "SERIAL_NG_BLOCKED", null, null, []);
             if (entity.BlockStatus != "0" || entity.FlagUI != InvConst.Flag.Active)
                 return (false, $"Serial '{serKey}' đang bị khóa.", "SERIAL_BLOCKED", null, null, []);
             if (entity.FlagSales == InvConst.Flag.Active)

@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { api, downloadCsv, fmtNum } from '../api'
 import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { EnterpriseBarChart } from '../components/EnterprisePrimitives'
 
 export default function ReportsPage() {
   const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlTab = searchParams.get('tab') || 'bal'
-  const [tab, setTab] = useState(urlTab) // 'bal' | 'month' | 'in' | 'out' | 'tx'
+  const [tab, setTab] = useState(urlTab) // 'bi' | 'bal' | 'month' | 'in' | 'out' | 'tx'
   const [q, setQ] = useState('')
   const [parts, setParts] = useState([])
   const [invs, setInvs] = useState([])
@@ -32,6 +33,7 @@ export default function ReportsPage() {
   const [inData, setInData] = useState({ count: 0, totalQtyIn: 0, items: [] })
   const [outData, setOutData] = useState({ count: 0, totalQtyOut: 0, items: [] })
   const [txRows, setTxRows] = useState([])
+  const [biData, setBiData] = useState(null)
   const [showUpsertMonth, setShowUpsertMonth] = useState(false)
 
   const loadLookups = async () => {
@@ -40,12 +42,17 @@ export default function ReportsPage() {
       setParts(pRes.data?.items || [])
       setInvs(iRes.data || [])
       setAgents(aRes.data || [])
-    } catch { }
+    } catch (e) {
+      setFlash({ ok: false, text: `Không nạp được danh mục lọc: ${e.message}` })
+    }
   }
 
   const runReport = async (activeTab = tab, keepFlash = false) => {
     try {
-      if (activeTab === 'bal') {
+      if (activeTab === 'bi') {
+        const r = await api.traceabilityBi()
+        setBiData(r.data)
+      } else if (activeTab === 'bal') {
         const r = await api.rptInvBalanceSerial({ partCode, invCode })
         setBalData(r.data)
       } else if (activeTab === 'month') {
@@ -72,7 +79,7 @@ export default function ReportsPage() {
   }, [])
 
   useEffect(() => {
-    const nextTab = ['bal', 'month', 'in', 'out', 'tx'].includes(urlTab) ? urlTab : 'bal'
+    const nextTab = ['bi', 'bal', 'month', 'in', 'out', 'tx'].includes(urlTab) ? urlTab : 'bal'
     setTab(nextTab)
     runReport(nextTab)
   }, [urlTab])
@@ -83,6 +90,14 @@ export default function ReportsPage() {
   }
 
   const buildCurrentExportPayload = () => {
+    if (tab === 'bi') {
+      return {
+        title: 'Báo cáo BI Chuỗi cung ứng GS1 theo Sản phẩm',
+        fileName: 'BaoCaoBI_ChuoiCungUng_GS1',
+        headers: ['Mã SP', 'Tên SP', 'Nhóm', 'Tổng Serial', 'Hộp', 'Thùng', 'Pallet SSCC', 'Đã xuất', 'Thu hồi', 'BH PIN'],
+        rows: (biData?.topParts || []).map((p) => [p.partCode, p.partName, p.pmType, p.totalSerials, p.boxedCount, p.cartonedCount, p.palletedCount, p.dispatchedCount, p.recalledCount, p.warrantyCount])
+      }
+    }
     if (tab === 'bal') {
       return {
         title: 'Báo cáo Tồn kho hiện tại',
@@ -140,21 +155,30 @@ export default function ReportsPage() {
   const outRows = useMemo(() => filterByQ(outData.items || []), [outData.items, q])
   const txFiltered = useMemo(() => filterByQ(txRows), [txRows, q])
 
-  const pgBal = usePagination(balRows, 12)
-  const pgMonth = usePagination(monthRows, 12)
-  const pgIn = usePagination(inRows, 12)
-  const pgOut = usePagination(outRows, 12)
+  const pgBal = usePagination(balRows, 15)
+  const pgMonth = usePagination(monthRows, 15)
+  const pgIn = usePagination(inRows, 15)
+  const pgOut = usePagination(outRows, 15)
   const pgTx = usePagination(txFiltered, 15)
+  const pgBiParts = usePagination(filterByQ(biData?.topParts || []), 15)
 
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Báo cáo Tồn kho · XNT · Sổ cái giao dịch</h1>
+        <h1 style={{ margin: 0 }}>Báo cáo Tồn kho · XNT · BI Chuỗi cung ứng GS1</h1>
         <div className="sp" />
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel(buildCurrentExportPayload()).catch(e => setFlash({ ok: false, text: e.message }))}>
+        <button
+          type="button"
+          className="btn ghost sm"
+          onClick={() => (tab === 'bi' ? api.exportTraceabilityBiExcel() : api.exportTableExcel(buildCurrentExportPayload())).catch(e => setFlash({ ok: false, text: e.message }))}
+        >
           Xuất Excel (.xlsx)
         </button>
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf(buildCurrentExportPayload()).catch(e => setFlash({ ok: false, text: e.message }))}>
+        <button
+          type="button"
+          className="btn ghost sm"
+          onClick={() => (tab === 'bi' ? api.exportTraceabilityBiPdf() : api.exportTablePdf(buildCurrentExportPayload())).catch(e => setFlash({ ok: false, text: e.message }))}
+        >
           In / Tải PDF
         </button>
         <button type="button" className="btn ghost sm" onClick={exportCurrent}>⭳ Xuất CSV</button>
@@ -162,6 +186,7 @@ export default function ReportsPage() {
       </div>
 
       <div className="tabs">
+        <button type="button" className={`tab-btn ${tab === 'bi' ? 'active' : ''}`} onClick={() => switchTab('bi')}>0. BI Chuỗi cung ứng GS1</button>
         <button type="button" className={`tab-btn ${tab === 'bal' ? 'active' : ''}`} onClick={() => switchTab('bal')}>1. Tồn kho hiện tại</button>
         <button type="button" className={`tab-btn ${tab === 'month' ? 'active' : ''}`} onClick={() => switchTab('month')}>2. XNT theo tháng</button>
         <button type="button" className={`tab-btn ${tab === 'in' ? 'active' : ''}`} onClick={() => switchTab('in')}>3. Nhập kho tổng hợp</button>
@@ -209,6 +234,85 @@ export default function ReportsPage() {
         </div>
       </div>
 
+      {tab === 'bi' && biData && (
+        <>
+          <div className="grid kpis" style={{ marginBottom: 14 }}>
+            <div className="kpi">
+              <div className="l">Đủ 8/8 chặng chuẩn GS1</div>
+              <div className="v" style={{ color: 'var(--brand)' }}>{biData.epcisFullChainRatePct}%</div>
+              <div className="sub">{biData.completedSoldUnits}/{biData.totalTraceUnits} lô hoàn tất chuỗi · {biData.totalEvents} sự kiện</div>
+            </div>
+            <div className="kpi">
+              <div className="l">Tỷ lệ Đóng gói Box / Carton / Pallet</div>
+              <div className="v">{biData.boxCoveragePct}% / {biData.cartonCoveragePct}% / {biData.palletCoveragePct}%</div>
+              <div className="sub">{biData.totalSerials} serial · {biData.totalPallets} Pallet SSCC-18</div>
+            </div>
+            <div className="kpi">
+              <div className="l">Xuất đại lý &amp; Kích hoạt BH PIN</div>
+              <div className="v" style={{ color: 'var(--ok)' }}>{biData.dispatchedSerials} / {biData.totalWarrantyActivations}</div>
+              <div className="sub">Đã bán &amp; bảo hành điện tử</div>
+            </div>
+            <div className="kpi">
+              <div className="l">Cảnh báo Thu hồi &amp; NG</div>
+              <div className="v" style={{ color: (biData.recalledUnits + biData.recalledSerials) > 0 ? 'var(--err)' : 'var(--ok)' }}>
+                {biData.recalledUnits} lô · {biData.recalledSerials} tem
+              </div>
+              <div className="sub"><Link to="/recalls">Mở Mô phỏng Thu hồi →</Link></div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <h2 className="card-title">Phễu Hoàn thành Chuỗi Truy xuất 8 Chặng EPCIS</h2>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn ghost sm" onClick={() => api.exportTraceabilityBiExcel().catch(e => setFlash({ ok: false, text: e.message }))}>
+                  Xuất BI Excel (.xlsx)
+                </button>
+                <button type="button" className="btn ghost sm" onClick={() => api.exportTraceabilityBiPdf().catch(e => setFlash({ ok: false, text: e.message }))}>
+                  Xuất BI PDF (.pdf)
+                </button>
+              </div>
+            </div>
+            <EnterpriseBarChart
+              items={(biData.stageFunnel || []).map((s) => ({
+                label: s.stageName,
+                value: s.unitCount,
+                color: '#065f46'
+              }))}
+            />
+          </div>
+
+          <div className="card" style={{ padding: 0 }}>
+            <div className="card-header" style={{ padding: '14px 18px', marginBottom: 0 }}>
+              <h2 className="card-title">Hiệu suất Truy xuất &amp; Phân cấp Đóng gói theo Sản phẩm ({pgBiParts.totalCount})</h2>
+            </div>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Mã SP</th><th>Tên sản phẩm</th><th>Nhóm</th><th className="right">Tổng Serial</th><th className="right">Hộp</th><th className="right">Thùng</th><th className="right">Pallet</th><th className="right">Đã xuất</th><th className="right">Thu hồi</th><th className="right">BH PIN</th></tr></thead>
+                <tbody>
+                  {pgBiParts.pagedRows.map((p) => (
+                    <tr key={p.partCode}>
+                      <td className="mono"><b>{p.partCode}</b></td>
+                      <td>{p.partName}</td>
+                      <td>{p.pmType}</td>
+                      <td className="right tnum">{p.totalSerials}</td>
+                      <td className="right tnum">{p.boxedCount}</td>
+                      <td className="right tnum">{p.cartonedCount}</td>
+                      <td className="right tnum">{p.palletedCount}</td>
+                      <td className="right tnum">{p.dispatchedCount}</td>
+                      <td className="right tnum" style={{ color: p.recalledCount > 0 ? 'var(--err)' : 'inherit' }}>{p.recalledCount}</td>
+                      <td className="right tnum">{p.warrantyCount}</td>
+                    </tr>
+                  ))}
+                  {pgBiParts.pagedRows.length === 0 && <tr><td colSpan={10} className="muted center" style={{ padding: 20 }}>Chưa có dữ liệu BI.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pagination page={pgBiParts.page} pageSize={pgBiParts.pageSize} totalCount={pgBiParts.totalCount} onPage={pgBiParts.setPage} onPageSize={pgBiParts.setPageSize} />
+          </div>
+        </>
+      )}
+
       {tab === 'bal' && (
         <>
           <div className="grid kpis" style={{ marginBottom: 14 }}>
@@ -230,7 +334,7 @@ export default function ReportsPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination page={pgBal.page} pageSize={pgBal.pageSize} totalCount={pgBal.totalCount} onPage={pgBal.setPage} />
+            <Pagination page={pgBal.page} pageSize={pgBal.pageSize} totalCount={pgBal.totalCount} onPage={pgBal.setPage} onPageSize={pgBal.setPageSize} />
           </div>
         </>
       )}
@@ -259,7 +363,7 @@ export default function ReportsPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination page={pgMonth.page} pageSize={pgMonth.pageSize} totalCount={pgMonth.totalCount} onPage={pgMonth.setPage} />
+            <Pagination page={pgMonth.page} pageSize={pgMonth.pageSize} totalCount={pgMonth.totalCount} onPage={pgMonth.setPage} onPageSize={pgMonth.setPageSize} />
           </div>
         </>
       )}
@@ -283,7 +387,7 @@ export default function ReportsPage() {
               </tbody>
             </table>
           </div>
-          <Pagination page={pgIn.page} pageSize={pgIn.pageSize} totalCount={pgIn.totalCount} onPage={pgIn.setPage} />
+          <Pagination page={pgIn.page} pageSize={pgIn.pageSize} totalCount={pgIn.totalCount} onPage={pgIn.setPage} onPageSize={pgIn.setPageSize} />
         </div>
       )}
 
@@ -306,7 +410,7 @@ export default function ReportsPage() {
               </tbody>
             </table>
           </div>
-          <Pagination page={pgOut.page} pageSize={pgOut.pageSize} totalCount={pgOut.totalCount} onPage={pgOut.setPage} />
+          <Pagination page={pgOut.page} pageSize={pgOut.pageSize} totalCount={pgOut.totalCount} onPage={pgOut.setPage} onPageSize={pgOut.setPageSize} />
         </div>
       )}
 
@@ -329,7 +433,7 @@ export default function ReportsPage() {
               </tbody>
             </table>
           </div>
-          <Pagination page={pgTx.page} pageSize={pgTx.pageSize} totalCount={pgTx.totalCount} onPage={pgTx.setPage} />
+          <Pagination page={pgTx.page} pageSize={pgTx.pageSize} totalCount={pgTx.totalCount} onPage={pgTx.setPage} onPageSize={pgTx.setPageSize} />
         </div>
       )}
 

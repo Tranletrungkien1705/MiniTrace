@@ -4,20 +4,24 @@ import { api, fmtNum } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, usePagination } from '../components/Ui'
 
 export function MstPartPage() {
-  const [data, setData] = useState({ items: [], totalCount: 0, totalAll: 0, totalActive: 0, totalInactive: 0, page: 1, pageSize: 10 })
+  const [data, setData] = useState({ items: [], totalCount: 0, totalAll: 0, totalActive: 0, totalInactive: 0, page: 1, pageSize: 15 })
   const [lookups, setLookups] = useState({ partTypes: [], partUnits: [], partMaterialTypes: [], brands: [], warrantyTypes: [] })
-  const [filters, setFilters] = useState({ partCode: '', partName: '', partType: '', pmType: '', brandCode: '', flagActive: '', page: 1, pageSize: 10 })
+  const [filters, setFilters] = useState({ partCode: '', partName: '', partType: '', pmType: '', brandCode: '', flagActive: '', page: 1, pageSize: 15 })
+  const [loading, setLoading] = useState(true)
   const [editItem, setEditItem] = useState(null) // null | {} (new) | obj (edit)
   const [detailItem, setDetailItem] = useState(null)
   const [flash, setFlash] = useState(null)
 
   const load = async (f = filters) => {
+    setLoading(true)
     try {
       const [pRes, lRes] = await Promise.all([api.listMstParts(f), api.mstPartLookups()])
       setData(pRes.data)
       setLookups(lRes.data)
     } catch (e) {
       setFlash({ ok: false, text: e.message })
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -25,6 +29,12 @@ export function MstPartPage() {
 
   const goPage = (p) => {
     const next = { ...filters, page: p }
+    setFilters(next)
+    load(next)
+  }
+
+  const changePageSize = (ps) => {
+    const next = { ...filters, page: 1, pageSize: ps }
     setFilters(next)
     load(next)
   }
@@ -73,7 +83,7 @@ export function MstPartPage() {
           </Field>
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
             <button type="button" className="btn sm" onClick={() => goPage(1)}>Tìm kiếm</button>
-            <button type="button" className="btn gray sm" onClick={() => { const e = { partCode: '', partName: '', partType: '', pmType: '', brandCode: '', flagActive: '', page: 1, pageSize: 10 }; setFilters(e); load(e) }}>Đặt lại</button>
+            <button type="button" className="btn gray sm" onClick={() => { const e = { partCode: '', partName: '', partType: '', pmType: '', brandCode: '', flagActive: '', page: 1, pageSize: 15 }; setFilters(e); load(e) }}>Đặt lại</button>
           </div>
         </div>
       </div>
@@ -88,7 +98,8 @@ export function MstPartPage() {
               </tr>
             </thead>
             <tbody>
-              {(data.items || []).map((p) => (
+              {loading && <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Đang tải danh mục hàng hóa…</td></tr>}
+              {!loading && (data.items || []).map((p) => (
                 <tr key={p.partCode} className="clickable" onClick={() => setDetailItem(p)}>
                   <td className="mono"><b>{p.partCode}</b></td>
                   <td className="mono">{p.partBarCode}</td>
@@ -107,11 +118,11 @@ export function MstPartPage() {
                   </td>
                 </tr>
               ))}
-              {(data.items || []).length === 0 && <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Chưa có sản phẩm.</td></tr>}
+              {!loading && (data.items || []).length === 0 && <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Chưa có sản phẩm.</td></tr>}
             </tbody>
           </table>
         </div>
-        <Pagination page={data.page} pageSize={data.pageSize} totalCount={data.totalCount} onPage={goPage} />
+        <Pagination page={data.page} pageSize={data.pageSize} totalCount={data.totalCount} onPage={goPage} onPageSize={changePageSize} />
       </div>
 
       {editItem && (
@@ -289,6 +300,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
   const [provinces, setProvinces] = useState([])
   const [selectedProv, setSelectedProv] = useState('')
   const [districts, setDistricts] = useState([])
+  const [loading, setLoading] = useState(true)
   const [flash, setFlash] = useState(null)
 
   const [dealerModal, setDealerModal] = useState(null)
@@ -298,9 +310,10 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
   const [newDist, setNewDist] = useState({ districtCode: '', districtName: '', remark: '' })
 
   const loadAll = async () => {
+    setLoading(true)
     try {
       const [dRes, aRes, iRes, pRes] = await Promise.all([
-        api.listMstDealers({ page: 1, pageSize: 20 }),
+        api.listMstDealers({ page: 1, pageSize: 200 }),
         api.mstAgents(),
         api.mstInventories(),
         api.provinces()
@@ -318,6 +331,8 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
       }
     } catch (e) {
       setFlash({ ok: false, text: e.message })
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -339,10 +354,10 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
   const filteredInvs = useMemo(() => filterList(invs), [invs, q])
   const filteredProvs = useMemo(() => filterList(provinces), [provinces, q])
   const filteredDists = useMemo(() => filterList(districts), [districts, q])
-  const pgDealers = usePagination(filteredDealers, 10)
-  const pgAgents = usePagination(filteredAgents, 10)
-  const pgInvs = usePagination(filteredInvs, 10)
-  const pgDists = usePagination(filteredDists, 10)
+  const pgDealers = usePagination(filteredDealers, 15)
+  const pgAgents = usePagination(filteredAgents, 15)
+  const pgInvs = usePagination(filteredInvs, 15)
+  const pgDists = usePagination(filteredDists, 15)
 
   const loadDistricts = async (prov) => {
     setSelectedProv(prov)
@@ -437,7 +452,8 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
             <table>
               <thead><tr><th>DLCode</th><th>Tên đơn vị</th><th>Đơn vị cha</th><th>Kho</th><th>PMType</th><th>Cấp</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
               <tbody>
-                {pgDealers.pagedRows.map((d) => (
+                {loading && <tr><td colSpan={8} className="muted center" style={{ padding: 20 }}>Đang tải dữ liệu đơn vị…</td></tr>}
+                {!loading && pgDealers.pagedRows.map((d) => (
                   <tr key={d.dlCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'dealer', item: d })}>
                     <td className="mono"><b>{d.dlCode}</b></td><td>{d.dlName}</td><td className="mono">{d.dlCodeParent || '—'}</td>
                     <td className="mono">{d.invCode || '—'}</td><td>{d.pmType || '—'}</td><td>{d.dlLevel}</td>
@@ -451,7 +467,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
               </tbody>
             </table>
           </div>
-          <Pagination page={pgDealers.page} pageSize={pgDealers.pageSize} totalCount={pgDealers.totalCount} onPage={pgDealers.setPage} />
+          <Pagination page={pgDealers.page} pageSize={pgDealers.pageSize} totalCount={pgDealers.totalCount} onPage={pgDealers.setPage} onPageSize={pgDealers.setPageSize} />
         </div>
       )}
 
@@ -478,7 +494,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
                 ))}
               </tbody>
             </table>
-            <Pagination page={pgAgents.page} pageSize={pgAgents.pageSize} totalCount={pgAgents.totalCount} onPage={pgAgents.setPage} />
+            <Pagination page={pgAgents.page} pageSize={pgAgents.pageSize} totalCount={pgAgents.totalCount} onPage={pgAgents.setPage} onPageSize={pgAgents.setPageSize} />
           </div>
         </>
       )}
@@ -511,7 +527,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
                 ))}
               </tbody>
             </table>
-            <Pagination page={pgInvs.page} pageSize={pgInvs.pageSize} totalCount={pgInvs.totalCount} onPage={pgInvs.setPage} />
+            <Pagination page={pgInvs.page} pageSize={pgInvs.pageSize} totalCount={pgInvs.totalCount} onPage={pgInvs.setPage} onPageSize={pgInvs.setPageSize} />
           </div>
         </>
       )}
@@ -544,7 +560,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
                 {pgDists.pagedRows.map((d) => <tr key={d.districtCode}><td className="mono">{d.districtCode}</td><td>{d.districtName}</td><td className="muted">{d.remark || '—'}</td></tr>)}
               </tbody>
             </table>
-            <Pagination page={pgDists.page} pageSize={pgDists.pageSize} totalCount={pgDists.totalCount} onPage={pgDists.setPage} />
+            <Pagination page={pgDists.page} pageSize={pgDists.pageSize} totalCount={pgDists.totalCount} onPage={pgDists.setPage} onPageSize={pgDists.setPageSize} />
           </div>
         </div>
       )}

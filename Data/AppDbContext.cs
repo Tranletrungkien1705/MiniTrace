@@ -60,6 +60,8 @@ public class AppDbContext : DbContext
     public DbSet<InvWarrantyActivationLog> InvWarrantyActivationLogs => Set<InvWarrantyActivationLog>();
     /// <summary>Lịch sử quét &amp; ghép nối Serial/Hộp/Thùng/Đại lý.</summary>
     public DbSet<InvSerialMapHistory> InvSerialMapHistories => Set<InvSerialMapHistory>();
+    /// <summary>Quản lý đóng gói Pallet chuẩn GS1 SSCC-18 (Serial -> Hộp -> Thùng -> Pallet).</summary>
+    public DbSet<InvInventoryPallet> InvPallets => Set<InvInventoryPallet>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -89,6 +91,7 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.OrgId, x.SerialNo_Actual });
             e.HasIndex(x => new { x.OrgId, x.CanNo });
             e.HasIndex(x => new { x.OrgId, x.BoxNo });
+            e.HasIndex(x => new { x.OrgId, x.PalletSSCC });
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
         b.Entity<InvFInventoryInFG>(e => { e.HasIndex(x => new { x.OrgId, x.IF_InvInFGNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
@@ -127,6 +130,7 @@ public class AppDbContext : DbContext
         b.Entity<HomeContactInquiry>(e => { e.HasIndex(x => new { x.OrgId, x.TicketNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvWarrantyActivationLog>(e => { e.HasIndex(x => new { x.OrgId, x.SerialNo_Actual }); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvSerialMapHistory>(e => { e.HasIndex(x => new { x.OrgId, x.FlowCode, x.CreatedAt }); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<InvInventoryPallet>(e => { e.HasIndex(x => new { x.OrgId, x.PalletSSCC }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
     }
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }

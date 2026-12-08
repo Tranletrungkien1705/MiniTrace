@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using MiniTrace.Data;
 using MiniTrace.Models;
@@ -33,7 +34,13 @@ builder.Services.AddScoped<IBrandPinService, BrandPinService>();
 builder.Services.AddScoped<ITraceExportService, TraceExportService>();
 builder.Services.AddHttpClient();   // đồng bộ danh mục từ MiniPIM
 builder.Services.AddFleetObs();
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllers();
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownNetworks.Clear();
+    o.KnownProxies.Clear();
+});
 
 var app = builder.Build();
 
@@ -74,6 +81,7 @@ else
     await InitializeDatabaseAsync(app.Services, app.Logger);
 }
 
+app.UseForwardedHeaders();
 app.UseFleetObs();
 FleetObs.ReportLicense(Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com", "minitrace");
 
@@ -123,9 +131,11 @@ app.MapGet("/api/trace", async (string code, ITraceService svc) =>
         serialNo = u.SerialNo,
         boxNo = u.BoxNo,
         canNo = u.CanNo,
+        palletSscc = u.PalletSSCC,
         flagRecall = u.FlagRecall,
         recallReason = u.RecallReason,
         stage = u.LastStageText,
+        custodyVerification = u.CustodyVerification,
         events = u.Events.Select(e => new { stage = e.StageText, at = e.OccurredAt.ToString("yyyy-MM-dd HH:mm"), location = e.Location, actor = e.Actor, note = e.Note })
     });
 });
@@ -147,7 +157,7 @@ app.MapPost("/api/ext/wh-event", async (WhEventDto dto, ITraceService svc, AppDb
     var (ok, msg) = await svc.AddEventAsync(unitId, (EventType)dto.Stage, dto.Location ?? "Kho", "MiniWMS", dto.Note);
     var u2 = await svc.GetUnitAsync(unitId);
     var baseUrl = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
-    return Results.Ok(new { code = u2!.Code, ok, msg, traceUrl = $"{baseUrl}/Trace?code={u2.Code}" });
+    return Results.Ok(new { code = u2!.Code, ok, msg, traceUrl = $"{baseUrl}/trace?code={u2.Code}" });
 });
 
 app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
@@ -200,7 +210,7 @@ app.MapPost("/api/import/units", async (List<ImportTraceUnitDto> rows, AppDbCont
     return Results.Ok(new { added, skipped, total = added + skipped });
 });
 
-app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapControllers();
 app.MapFallbackToFile("index.html");
 app.Run();
 

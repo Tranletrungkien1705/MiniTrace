@@ -124,4 +124,20 @@ public class ExportTests
             AssertValidPdf(pdfRes.FileContents);
         }
     }
+
+    [Fact]
+    public async Task ExportTraceabilityBi_ReturnsValidExcelAndPdf()
+    {
+        var (_, _, ctrl, conn) = CreateHarness();
+        using (conn)
+        {
+            var xlsxRes = Assert.IsType<FileContentResult>(await ctrl.ExportTraceabilityBi("xlsx"));
+            using var wb = AssertValidXlsx(xlsxRes.FileContents);
+            Assert.Equal(3, wb.Worksheets.Count);
+            Assert.NotNull(wb.Worksheet("TongQuan_BI"));
+
+            var pdfRes = Assert.IsType<FileContentResult>(await ctrl.ExportTraceabilityBi("pdf"));
+            AssertValidPdf(pdfRes.FileContents);
+        }
+    }
 }

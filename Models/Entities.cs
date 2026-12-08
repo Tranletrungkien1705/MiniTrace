@@ -300,6 +300,10 @@ public class InvInventoryBalanceSerial : IOrgOwned
     public string? RecallReason { get; set; }             // Lý do thu hồi / cảnh báo
     public string? RecalledAt { get; set; }               // Thời điểm phát lệnh thu hồi
     public string? RecalledBy { get; set; }               // Người phát lệnh thu hồi
+    public string FlagPallet { get; set; } = "0";        // Cờ gán Pallet GS1 SSCC-18 (1/0)
+    public string? PalletSSCC { get; set; }               // Mã GS1 SSCC-18 của Pallet
+    public string? PalletDTime { get; set; }              // Thời gian đóng Pallet
+    public string? PalletBy { get; set; }                 // Người thao tác đóng Pallet
 }
 
 /// <summary>Phiếu nhập kho thành phẩm — port 1:1 bảng InvF_InventoryInFG.</summary>
@@ -1520,5 +1524,59 @@ public class InvInFGImportCommitReq
     public string? DLCode { get; set; }
     public string? Remark { get; set; }
     public bool AutoApprove { get; set; }
+    public string? Actor { get; set; }
+}
+
+/// <summary>Pallet vận chuyển chuẩn GS1 SSCC-18 chứa nhiều Thùng (CanNo) -> Hộp (BoxNo) -> Serial.</summary>
+[Table("Inv_InventoryPallet")]
+public class InvInventoryPallet : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string PalletSSCC { get; set; } = "";
+    public string InvCode { get; set; } = InvConst.DefaultInvCode;
+    public string DLCode { get; set; } = InvConst.DefaultDlCode;
+    public string? AgentCode { get; set; }
+    public int CartonCount { get; set; }
+    public int SerialCount { get; set; }
+    public string Status { get; set; } = "OPEN"; // OPEN | SEALED | DISPATCHED | RECALLED
+    public string? Location { get; set; }
+    public string? SealedAt { get; set; }
+    public string? SealedBy { get; set; }
+    public string? Remark { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime UpdatedAt { get; set; } = DateTime.Now;
+}
+
+public class PackPalletReq
+{
+    public string? PalletSSCC { get; set; }
+    public string? InvCode { get; set; }
+    public string? AgentCode { get; set; }
+    public string? Location { get; set; }
+    public string? Remark { get; set; }
+    public string? Actor { get; set; }
+    public bool Seal { get; set; } = true;
+    public List<string>? CanNos { get; set; }
+    public List<string>? SerialNos { get; set; }
+}
+
+public class UnpackPalletReq
+{
+    public List<string>? CanNos { get; set; }
+    public List<string>? SerialNos { get; set; }
+    public string? Actor { get; set; }
+}
+
+public class RecallImpactReq
+{
+    public string? Query { get; set; }
+}
+
+public class CascadeRecallReq
+{
+    public string? Query { get; set; }
+    public bool Recall { get; set; } = true;
+    public string? Reason { get; set; }
     public string? Actor { get; set; }
 }

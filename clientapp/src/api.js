@@ -202,9 +202,20 @@ export const api = {
   pinActivations: (q) => req(`${v1}/pi/activations${qs({ q })}`),
   lookupPromotions: (params) => req(`${v1}/pi/khuyen-mai${qs(params)}`),
 
+  // GS1/EPCIS Pallet SSCC-18, Recall Impact Simulation & Supply Chain BI
+  pallets: (q) => req(`${v1}/pallets${qs({ q })}`),
+  palletTree: (sscc) => req(`${v1}/pallets/${encodeURIComponent(sscc)}`),
+  packPallet: (b) => req(`${v1}/pallets/pack`, { method: 'POST', body: b }),
+  unpackPallet: (sscc, b) => req(`${v1}/pallets/${encodeURIComponent(sscc)}/unpack`, { method: 'POST', body: b }),
+  recallImpactTrace: (query) => req(`${v1}/recalls/impact-trace`, { method: 'POST', body: { query } }),
+  recallCascadeExecute: (b) => req(`${v1}/recalls/cascade-execute`, { method: 'POST', body: b }),
+  traceabilityBi: () => req(`${v1}/reports/traceability-bi`),
+
   // Export Excel & PDF
   exportTraceExcel: () => downloadFile(`${v1}/export/trace.xlsx`, {}, 'MiniTrace-Report.xlsx'),
   exportTracePdf: () => downloadFile(`${v1}/export/trace.pdf`, {}, 'MiniTrace-Report.pdf'),
+  exportTraceabilityBiExcel: () => downloadFile(`${v1}/reports/traceability-bi/export.xlsx`, {}, 'MiniTrace-SupplyChain-BI.xlsx'),
+  exportTraceabilityBiPdf: () => downloadFile(`${v1}/reports/traceability-bi/export.pdf`, {}, 'MiniTrace-SupplyChain-BI.pdf'),
   exportTableExcel: (payload) => downloadFile(`${v1}/export/table.xlsx`, { method: 'POST', body: payload }, payload?.fileName || 'minitrace-table.xlsx'),
   exportTablePdf: (payload) => downloadFile(`${v1}/export/table.pdf`, { method: 'POST', body: payload }, payload?.fileName || 'minitrace-table.pdf')
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { api } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 
@@ -13,10 +13,12 @@ export function SerialBalancePage() {
   const [picker, setPicker] = useState(null) // 'part' | 'agent' | 'inv'
   const [detail, setDetail] = useState(null)
   const [recallReason, setRecallReason] = useState('')
+  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState(null)
 
   const load = async (f = filters) => {
+    setLoading(true)
     try {
       const [sRes, pRes, aRes, iRes] = await Promise.all([
         api.serialBalances(f),
@@ -36,6 +38,8 @@ export function SerialBalancePage() {
       setErrSafe('')
     } catch (e) {
       setFlash({ ok: false, text: e.message })
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -148,6 +152,7 @@ export function SerialBalancePage() {
                 <th>Serial thực tế</th>
                 <th>Mã hộp</th>
                 <th>Mã thùng</th>
+                <th>Pallet SSCC</th>
                 <th>Đại lý</th>
                 <th>Trạng thái</th>
                 <th>Phiếu nhập / xuất</th>
@@ -155,7 +160,10 @@ export function SerialBalancePage() {
               </tr>
             </thead>
             <tbody>
-              {pg.pagedRows.map((s) => (
+              {loading && (
+                <tr><td colSpan={10} className="muted center" style={{ padding: 20 }}>Đang tải tồn kho Serial…</td></tr>
+              )}
+              {!loading && pg.pagedRows.map((s) => (
                 <tr key={s.id} className="clickable" onClick={() => openDetail(s)}>
                   <td className="mono">{s.invCode}</td>
                   <td className="mono"><b>{s.partCode}</b></td>
@@ -166,6 +174,7 @@ export function SerialBalancePage() {
                     {s.boxNo || '—'}
                   </td>
                   <td className="mono">{s.canNo || '—'}</td>
+                  <td className="mono">{s.palletSSCC || '—'}</td>
                   <td>{s.agentCode || '—'}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -183,13 +192,13 @@ export function SerialBalancePage() {
                   </td>
                 </tr>
               ))}
-              {pg.pagedRows.length === 0 && (
-                <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Không có serial phù hợp.</td></tr>
+              {!loading && pg.pagedRows.length === 0 && (
+                <tr><td colSpan={10} className="muted center" style={{ padding: 20 }}>Không có serial phù hợp.</td></tr>
               )}
             </tbody>
           </table>
         </div>
-        <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} />
+        <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} onPageSize={pg.setPageSize} />
       </div>
 
       {detail && (
@@ -214,9 +223,9 @@ export function SerialBalancePage() {
                   </button>
                 )}
               </div>
-              <a href={`/Trace?code=${encodeURIComponent(detail.serialNo_Actual)}`} target="_blank" rel="noreferrer" className="btn sm">
-                Mở Cổng Công khai /Trace ↗
-              </a>
+              <Link to={`/trace?code=${encodeURIComponent(detail.serialNo_Actual)}`} className="btn sm" onClick={() => setDetail(null)}>
+                Mở Cổng Công khai /trace ↗
+              </Link>
             </>
           }
         >
@@ -246,6 +255,7 @@ export function SerialBalancePage() {
               <dt>Đơn vị (DLCode)</dt><dd className="mono">{detail.dlCode}</dd>
               <dt>Mã hộp (BoxNo)</dt><dd className="mono">{detail.boxNo || '—'}</dd>
               <dt>Mã thùng (CanNo)</dt><dd className="mono">{detail.canNo || '—'}</dd>
+              <dt>Pallet SSCC-18</dt><dd className="mono">{detail.palletSSCC || '—'}</dd>
               <dt>Đại lý nhận</dt><dd className="mono">{detail.agentCode || '—'}</dd>
               <dt>Khóa / Lỗi NG</dt><dd>{detail.blockStatus} / {detail.flagNG}</dd>
               <dt>Map / UI</dt><dd>{detail.flagMap} / {detail.flagUI}</dd>
@@ -758,14 +768,13 @@ export function SerialScanWorkspacePage() {
                 Mở Tồn kho Serial →
               </button>
               {(detailRow.serialNo_Actual || detailRow.canNo || detailRow.boxNo) && (
-                <a
-                  href={`/Trace?code=${encodeURIComponent(detailRow.serialNo_Actual || detailRow.canNo || detailRow.boxNo)}`}
-                  target="_blank"
-                  rel="noreferrer"
+                <Link
+                  to={`/trace?code=${encodeURIComponent(detailRow.serialNo_Actual || detailRow.canNo || detailRow.boxNo)}`}
                   className="btn sm"
+                  onClick={() => setDetailRow(null)}
                 >
-                  Tra cứu /Trace ↗
-                </a>
+                  Tra cứu /trace ↗
+                </Link>
               )}
             </>
           }
@@ -807,7 +816,9 @@ export function CanBoxReplacePage() {
     try {
       const r = await api.replaceLogs()
       setLogs(r.data || [])
-    } catch { }
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
   }
 
   useEffect(() => { loadLogs() }, [])
@@ -958,9 +969,9 @@ export function CanBoxReplacePage() {
           badge={<Badge text={detailLog.inputStatus === '1' ? 'Thành công' : 'Lỗi'} css={detailLog.inputStatus === '1' ? 'success' : 'danger'} />}
           onClose={() => setDetailLog(null)}
           footer={detailLog.codeNew && (
-            <a href={`/Trace?code=${encodeURIComponent(detailLog.codeNew)}`} target="_blank" rel="noreferrer" className="btn sm">
-              Tra cứu mã mới /Trace ↗
-            </a>
+            <Link to={`/trace?code=${encodeURIComponent(detailLog.codeNew)}`} className="btn sm" onClick={() => setDetailLog(null)}>
+              Tra cứu mã mới /trace ↗
+            </Link>
           )}
         >
           <dl className="dl">
@@ -1225,12 +1236,12 @@ export function SecretsAndBoxesPage() {
             drawerItem.kind === 'secret' ? (
               <>
                 <button type="button" className="btn ghost sm" onClick={() => { setDrawerItem(null); nav('/pin-verify') }}>Kiểm tra PIN &amp; Bảo hành →</button>
-                <a href={`/Trace?code=${encodeURIComponent(drawerItem.item.serialNo_Actual)}`} target="_blank" rel="noreferrer" className="btn sm">Tra cứu /Trace ↗</a>
+                <Link to={`/trace?code=${encodeURIComponent(drawerItem.item.serialNo_Actual)}`} className="btn sm" onClick={() => setDrawerItem(null)}>Tra cứu /trace ↗</Link>
               </>
             ) : drawerItem.kind === 'box' ? (
-              <a href={`/Trace?code=${encodeURIComponent(drawerItem.item.boxNo)}`} target="_blank" rel="noreferrer" className="btn sm">Tra cứu /Trace ↗</a>
+              <Link to={`/trace?code=${encodeURIComponent(drawerItem.item.boxNo)}`} className="btn sm" onClick={() => setDrawerItem(null)}>Tra cứu /trace ↗</Link>
             ) : drawerItem.kind === 'dlc' ? (
-              <a href={`/Trace?code=${encodeURIComponent(drawerItem.item.canNo)}`} target="_blank" rel="noreferrer" className="btn sm">Tra cứu /Trace ↗</a>
+              <Link to={`/trace?code=${encodeURIComponent(drawerItem.item.canNo)}`} className="btn sm" onClick={() => setDrawerItem(null)}>Tra cứu /trace ↗</Link>
             ) : null
           }
         >

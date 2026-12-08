@@ -9,6 +9,8 @@ import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate } from '
 import DashboardPage from './pages/DashboardPage'
 import { TraceUnitsPage, TraceProductsPage, PublicTracePage } from './pages/TracePages'
 import { SerialBalancePage, SerialScanWorkspacePage, CanBoxReplacePage, SecretsAndBoxesPage } from './pages/SerialPages'
+import PalletHierarchyPage from './pages/PalletHierarchyPage'
+import RecallImpactPage from './pages/RecallImpactPage'
 import { InvInFGPage, InvOutFGPage } from './pages/InventoryDocsPages'
 import ReportsPage from './pages/ReportsPage'
 import { MstPartPage, MstOrgMasterPage, SystemAdminPage } from './pages/MasterAndAdminPages'
@@ -25,6 +27,7 @@ const NAV_MODULES = [
     icon: 'dashboard',
     items: [
       { to: '/', label: 'Tổng quan điều hành', icon: 'dashboard', end: true },
+      { to: '/reports?tab=bi', label: 'BI Chuỗi cung ứng GS1', icon: 'chart' },
       { to: '/reports?tab=bal', label: 'BC 1: Tồn kho Serial', icon: 'chart' },
       { to: '/reports?tab=month', label: 'BC 2: XNT theo Tháng', icon: 'chart' },
       { to: '/reports?tab=in', label: 'BC 3: Nhập kho Tổng hợp', icon: 'chart' },
@@ -53,6 +56,7 @@ const NAV_MODULES = [
     icon: 'warehouse',
     items: [
       { to: '/serial-balance', label: 'Tồn kho Serial (45 cột)', icon: 'order' },
+      { to: '/pallets', label: 'Đóng gói Pallet SSCC-18', icon: 'package' },
       { to: '/serial-scan?mode=part-box-can', label: '1. SP + Serial + Hộp + Thùng', icon: 'search' },
       { to: '/serial-scan?mode=serial-box-part', label: '2. Serial + Hộp + SP', icon: 'search' },
       { to: '/serial-scan?mode=serial-can-part', label: '3. Serial + Thùng + SP', icon: 'search' },
@@ -75,6 +79,7 @@ const NAV_MODULES = [
     icon: 'qr',
     items: [
       { to: '/trace', label: 'Tra cứu QR công khai', icon: 'qr' },
+      { to: '/recalls', label: 'Mô phỏng Thu hồi & Phạm vi', icon: 'shield' },
       { to: '/pin-verify', label: 'Xác thực PIN & Bảo hành', icon: 'shield' },
       { to: '/secrets-boxes', label: 'Kho sinh số & Mã hộp', icon: 'lock' },
       { to: '/media-library', label: 'Thư viện Ảnh & Tài liệu', icon: 'image' }
@@ -173,22 +178,22 @@ function Layout({ currentUser }) {
   }
 
   return (
-    <div className="ecore-shell">
-      <header className="ecore-topbar">
-        <Link to="/" className="ecore-brand" aria-label="Trang chủ MiniTrace">
-          <div className="ecore-brand-mark">MT</div>
+    <div className="mt-shell">
+      <header className="mt-topbar">
+        <Link to="/" className="mt-brand" aria-label="Trang chủ MiniTrace">
+          <div className="mt-brand-mark">MT</div>
           <div>
-            <div className="ecore-brand-name">MiniTrace</div>
-            <div className="ecore-brand-sub">InBrand GS1 Trace</div>
+            <div className="mt-brand-name">MiniTrace</div>
+            <div className="mt-brand-sub">InBrand GS1 Trace</div>
           </div>
         </Link>
 
-        <nav className="ecore-top-tabs" aria-label="Phân hệ chính">
+        <nav className="mt-top-tabs" aria-label="Phân hệ chính">
           {NAV_MODULES.map((mod) => (
             <button
               key={mod.id}
               type="button"
-              className={`ecore-top-tab ${activeModule.id === mod.id ? 'active' : ''}`}
+              className={`mt-top-tab ${activeModule.id === mod.id ? 'active' : ''}`}
               onClick={() => handleSelectModule(mod)}
               data-module={mod.id}
             >
@@ -198,26 +203,26 @@ function Layout({ currentUser }) {
           ))}
         </nav>
 
-        <div className="ecore-top-right">
-          <button type="button" className="ecore-top-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh chức năng (Ctrl+K)">
+        <div className="mt-top-right">
+          <button type="button" className="mt-top-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh chức năng (Ctrl+K)">
             <Icon name="search" size={14} />
             <span>Tìm nhanh</span>
-            <span className="ecore-kbd">Ctrl+K</span>
+            <span className="mt-kbd">Ctrl+K</span>
           </button>
-          <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="ecore-top-btn">
+          <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="mt-top-btn">
             <span>Portal</span>
             <Icon name="external" size={13} />
           </a>
         </div>
       </header>
 
-      <div className="ecore-body">
-        <aside className={`ecore-sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Menu phân hệ đang chọn">
-          <div className="ecore-sidebar-head">
-            <span className="ecore-sidebar-title" title={activeModule.label}>{activeModule.label}</span>
+      <div className="mt-body">
+        <aside className={`mt-sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Menu phân hệ đang chọn">
+          <div className="mt-sidebar-head">
+            <span className="mt-sidebar-title" title={activeModule.label}>{activeModule.label}</span>
             <button
               type="button"
-              className="ecore-collapse-btn"
+              className="mt-collapse-btn"
               onClick={() => setCollapsed((v) => !v)}
               aria-label={collapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
               title={collapsed ? 'Mở rộng' : 'Thu gọn'}
@@ -226,7 +231,7 @@ function Layout({ currentUser }) {
             </button>
           </div>
 
-          <div className="ecore-sidebar-search">
+          <div className="mt-sidebar-search">
             <input
               value={navFilter}
               onChange={(e) => setNavFilter(e.target.value)}
@@ -235,14 +240,14 @@ function Layout({ currentUser }) {
             />
           </div>
 
-          <nav className="ecore-subnav">
+          <nav className="mt-subnav">
             {filteredSubItems.map((it) => (
               <NavLink
                 key={it.to}
                 to={it.to}
                 end={it.end}
                 title={it.label}
-                className={() => `ecore-sublink ${matchItem(location, it) ? 'active' : ''}`}
+                className={() => `mt-sublink ${matchItem(location, it) ? 'active' : ''}`}
               >
                 <Icon name={it.icon} size={15} />
                 <span>{it.label}</span>
@@ -255,7 +260,7 @@ function Layout({ currentUser }) {
             )}
           </nav>
 
-          <div className="ecore-sidebar-foot">
+          <div className="mt-sidebar-foot">
             <span style={{ color: 'var(--brand)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {currentUser ? `@${currentUser.code}` : 'Phiên mở (Guest)'}
             </span>
@@ -265,8 +270,8 @@ function Layout({ currentUser }) {
           </div>
         </aside>
 
-        <div className="ecore-main">
-          <div className="ecore-subbar">
+        <div className="mt-main">
+          <div className="mt-subbar">
             <div className="breadcrumb">
               <span>MiniTrace</span>
               <span>›</span>
@@ -289,7 +294,7 @@ function Layout({ currentUser }) {
               >
                 <Icon name="printer" size={14} /> In / Tải PDF
               </button>
-              <a href="/Trace" target="_blank" rel="noreferrer" className="pill">Cổng Tra cứu NTD ↗</a>
+              <Link to="/trace" className="pill">Cổng Tra cứu NTD ↗</Link>
             </div>
           </div>
 
@@ -319,7 +324,7 @@ export default function App() {
   useEffect(() => {
     api.authMe().then((r) => {
       if (r.data?.authenticated) setCurrentUser(r.data.user)
-    }).catch(() => {})
+    }).catch((err) => { console.warn('authMe skipped:', err?.message || err) })
   }, [])
 
   return (
@@ -329,6 +334,8 @@ export default function App() {
         <Route path="units" element={<TraceUnitsPage />} />
         <Route path="products" element={<TraceProductsPage />} />
         <Route path="trace" element={<PublicTracePage />} />
+        <Route path="recalls" element={<RecallImpactPage />} />
+        <Route path="pallets" element={<PalletHierarchyPage />} />
         <Route path="pin-verify" element={<BrandPinPage />} />
         <Route path="serial-balance" element={<SerialBalancePage />} />
         <Route path="serial-scan" element={<SerialScanWorkspacePage />} />

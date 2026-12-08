@@ -220,6 +220,7 @@ public class ApiV1Controller(
             serialNo = u.SerialNo,
             boxNo = u.BoxNo,
             canNo = u.CanNo,
+            palletSscc = u.PalletSSCC,
             invCode = u.InvCode,
             invName = u.InvName,
             agentCode = u.AgentCode,
@@ -242,9 +243,59 @@ public class ApiV1Controller(
             lastStageIndex = u.LastStageIndex,
             lastStage = u.LastStageText,
             journey = u.Events.Select(e => new { stageIndex = e.Stage, stage = e.StageText, css = e.Css, location = e.Location, actor = e.Actor, occurredAt = e.OccurredAt, note = e.Note }),
-            promotions = u.Promotions
+            promotions = u.Promotions,
+            custodyVerification = u.CustodyVerification
         });
     }
+
+    // ===== GS1/EPCIS PALLET SSCC-18, RECALL IMPACT SIMULATION & BI REPORT =====
+    [HttpGet("pallets")]
+    public async Task<IActionResult> ListPallets([FromQuery] string? q = null)
+        => Ok(await svc.ListPalletsAsync(q));
+
+    [HttpGet("pallets/{sscc}")]
+    public async Task<IActionResult> GetPalletTree(string sscc)
+    {
+        var tree = await svc.GetPalletTreeAsync(sscc);
+        return tree == null ? NotFound(new { error = $"Không tìm thấy Pallet SSCC '{sscc}'." }) : Ok(tree);
+    }
+
+    [HttpPost("pallets/pack")]
+    public async Task<IActionResult> PackPallet([FromBody] PackPalletReq req)
+    {
+        var (ok, msg, pallet, count) = await svc.PackPalletAsync(req);
+        if (!ok) return BadRequest(new { ok = false, error = msg });
+        return Ok(new { ok = true, msg, count, pallet });
+    }
+
+    [HttpPost("pallets/{sscc}/unpack")]
+    public async Task<IActionResult> UnpackPallet(string sscc, [FromBody] UnpackPalletReq req)
+    {
+        var (ok, msg, pallet, count) = await svc.UnpackPalletAsync(sscc, req);
+        if (!ok) return BadRequest(new { ok = false, error = msg });
+        return Ok(new { ok = true, msg, count, pallet });
+    }
+
+    [HttpPost("recalls/impact-trace")]
+    [HttpGet("recalls/impact-trace")]
+    public async Task<IActionResult> SimulateRecallImpact([FromQuery] string? query = null, [FromBody] RecallImpactReq? req = null)
+    {
+        var q = !string.IsNullOrWhiteSpace(req?.Query) ? req!.Query! : (query ?? "");
+        return Ok(await svc.SimulateRecallImpactAsync(q));
+    }
+
+    [HttpPost("recalls/cascade-execute")]
+    public async Task<IActionResult> ExecuteCascadeRecall([FromBody] CascadeRecallReq req)
+    {
+        var (ok, msg, uCnt, sCnt, pCnt) = await svc.ExecuteCascadeRecallAsync(req);
+        if (!ok) return BadRequest(new { ok = false, error = msg });
+        await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
+        return Ok(new { ok = true, msg, updatedUnits = uCnt, updatedSerials = sCnt, updatedPallets = pCnt });
+    }
+
+    [HttpGet("reports/traceability-bi")]
+    public async Task<IActionResult> GetTraceabilityBiReport()
+        => Ok(await svc.GetTraceabilityBiReportAsync());
 
     private static object ToUnitDto(TraceUnit u) => new
     {
@@ -400,6 +451,9 @@ public class ApiV1Controller(
             var serUpper = ser.ToUpperInvariant();
             var s = await db.InvBalanceSerials.FirstOrDefaultAsync(x => x.SerialNo_Actual.ToUpper() == serUpper);
             if (s == null) return NotFound(new { error = $"Serial '{ser}' không có trong tồn kho ({InvConst.ErrMapCode.SeriKoCoKhoXT})." });
+            if (s.FlagRecall == "1") return BadRequest(new { error = $"Serial '{ser}' đang áp dụng lệnh THU HỒI, cấm xuất kho!", errorCode = "SERIAL_RECALL_BLOCKED" });
+            if (s.FlagNG == "1") return BadRequest(new { error = $"Serial '{ser}' đang đánh dấu lỗi NG, cấm xuất kho!", errorCode = "SERIAL_NG_BLOCKED" });
+            if (s.BlockStatus != "0") return BadRequest(new { error = $"Serial '{ser}' đang bị khóa ({s.BlockStatus}), cấm xuất kho!", errorCode = "SERIAL_BLOCKED" });
             if (s.FlagSales == InvConst.Flag.Active) return BadRequest(new { error = $"Serial '{ser}' đã xuất bán ({InvConst.ErrMapCode.SeriDaBan})." });
             s.AgentCode = agent.AgentCode;
             s.FlagSales = InvConst.Flag.Active;
@@ -1267,7 +1321,8 @@ public class ApiV1Controller(
         s.InvDTime, s.InvBy, s.BoxDTime, s.BoxBy, s.CanDTime, s.CanBy, s.OutDTime, s.OutBy,
         s.RefNo_Type, s.RefNo_PK, s.LogLUDTime, s.LogLUBy, s.CreateBy, s.UpdateBy,
         s.OriginalInvCode, s.CreateDTime, s.UpdateDTime,
-        s.FlagRecall, s.RecallReason, s.RecalledAt, s.RecalledBy
+        s.FlagRecall, s.RecallReason, s.RecalledAt, s.RecalledBy,
+        s.FlagPallet, s.PalletSSCC, s.PalletDTime, s.PalletBy
     };
 
     // =========================================================================

@@ -2,7 +2,7 @@
  * TracePages.jsx — Quản lý Đơn vị truy xuất, Sản phẩm GS1 và Tra cứu công khai QR.
  */
 import React, { useEffect, useMemo, useState } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
+import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, STAGES } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 import { WorkflowStepper } from '../components/EnterprisePrimitives'
@@ -160,7 +160,7 @@ export function TraceUnitsPage() {
             </tbody>
           </table>
         </div>
-        <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} />
+        <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} onPageSize={pg.setPageSize} />
       </div>
 
       {openId && (
@@ -487,9 +487,12 @@ function UnitDetailDrawer({ id, onClose, onChanged, onPreviewInternal }) {
           <button type="button" className="btn ghost sm" onClick={() => onPreviewInternal(u.code)}>
             Xem trong Tra cứu nội bộ
           </button>
-          <a href={`/Trace?code=${encodeURIComponent(u.code)}`} target="_blank" rel="noreferrer" className="btn sm" data-testid="btn-open-public-trace">
-            Mở Cổng Công khai /Trace ↗
-          </a>
+          <Link to={`/recalls?q=${encodeURIComponent(u.lotNo || u.code)}`} className="btn warning sm">
+            Mô phỏng Thu hồi →
+          </Link>
+          <button type="button" className="btn sm" onClick={() => onPreviewInternal(u.code)} data-testid="btn-open-public-trace">
+            Mở Cổng Công khai /trace ↗
+          </button>
         </>
       )}
     >
@@ -708,7 +711,7 @@ export function TraceProductsPage() {
             </tbody>
           </table>
         </div>
-        <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} />
+        <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} onPageSize={pg.setPageSize} />
       </div>
 
       {detailProd && (
@@ -988,9 +991,9 @@ export function PublicTracePage() {
             <button type="button" className="btn" onClick={() => doTrace(code)}>Tra cứu hành trình</button>
           </div>
           <div style={{ flex: 'none' }}>
-            <a href={`/Trace?code=${encodeURIComponent(code)}`} target="_blank" rel="noreferrer" className="btn ghost">
-              Mở Cổng Công khai /Trace ↗
-            </a>
+            <Link to={`/recalls?q=${encodeURIComponent(res?.lotNo || res?.canNo || code)}`} className="btn ghost">
+              Mô phỏng Thu hồi Lô này →
+            </Link>
           </div>
         </div>
         {samples.length > 0 && (
@@ -1042,12 +1045,47 @@ export function PublicTracePage() {
                 {res.serialNo && <><dt>Serial tem</dt><dd className="mono">{res.serialNo}</dd></>}
                 {res.boxNo && <><dt>Mã hộp</dt><dd className="mono">{res.boxNo}</dd></>}
                 {res.canNo && <><dt>Mã thùng</dt><dd className="mono">{res.canNo}</dd></>}
+                {res.palletSscc && <><dt>Pallet SSCC-18</dt><dd className="mono"><Link to={`/pallets`}>{res.palletSscc}</Link></dd></>}
               </dl>
 
               <WorkflowStepper
                 steps={GS1_STEPS}
                 currentIdx={res.lastStageIndex ?? Math.max(0, Math.min(7, (res.journey?.length || 1) - 1))}
               />
+
+              {res.custodyVerification && (
+                <div className="card" style={{ padding: '12px 14px', background: '#f8fafc', marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <b style={{ fontSize: 13 }}>Kiểm định Chuỗi Giám hộ EPCIS (Custody Verification)</b>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <Badge
+                        text={`${res.custodyVerification.verifiedCount}/${res.custodyVerification.totalStages} chặng (${res.custodyVerification.completionPct}%)`}
+                        css={res.custodyVerification.verifiedCount === 8 ? 'success' : res.custodyVerification.hasGap ? 'warning' : 'info'}
+                      />
+                      <Badge
+                        text={res.custodyVerification.integrityStatus}
+                        css={res.custodyVerification.integrityStatus === 'FULL_8_STAGE_VERIFIED' ? 'success' : res.custodyVerification.isMonotonic ? 'primary' : 'danger'}
+                      />
+                    </div>
+                  </div>
+                  <div className="muted mono" style={{ fontSize: 11.5, marginBottom: 8 }}>
+                    Chain Digest SHA-256: <b>{res.custodyVerification.chainDigestSha256}</b>
+                    {res.custodyVerification.missingStages?.length > 0 && ` · Chưa ghi nhận: ${res.custodyVerification.missingStages.join(', ')}`}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>
+                    {(res.custodyVerification.stages || []).map((st) => (
+                      <div key={st.stageIndex} style={{ padding: '6px 8px', borderRadius: 7, background: st.verified ? '#ecfdf5' : '#fff', border: `1px solid ${st.verified ? '#a7f3d0' : '#e2e8f0'}`, fontSize: 11.5 }}>
+                        <div style={{ fontWeight: 700, color: st.verified ? '#065f46' : '#64748b' }}>
+                          {st.stageIndex + 1}. {st.stageName}
+                        </div>
+                        <div className="muted mono" style={{ fontSize: 10.5 }}>
+                          {st.verified ? `✓ ${st.occurredAt} · #${st.proofHash}` : 'Chưa phát sinh'}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="section-t">Hành trình chuỗi cung ứng ({res.journey?.length || 0} chặng)</div>
               <div className="timeline">

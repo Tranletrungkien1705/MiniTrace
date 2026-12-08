@@ -9,8 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends libfontconfig1 
 WORKDIR /app
 COPY --from=build /app/publish ./
 # Tối ưu cho Render Free (512 MB RAM, inotify limit thấp): Workstation GC + giới hạn heap 352 MB
-ENV DOTNET_GCServer=0 \
+ENV DOTNET_PROCESSOR_COUNT=1 \
+    DOTNET_GCServer=0 \
     DOTNET_GCHeapHardLimit=0x16000000 \
+    DOTNET_TieredPGO=0 \
     DOTNET_hostBuilder__reloadConfigOnChange=false
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "MiniTrace.dll"]

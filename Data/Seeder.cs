@@ -1026,6 +1026,51 @@ public static class Seeder
         }
 
         await db.SaveChangesAsync();
+
+        // 9. Phân cấp GS1 Pallet SSCC-18 (Serial -> Hộp -> Thùng -> Pallet)
+        if (!await db.InvPallets.AnyAsync())
+        {
+            var p1 = "008935011100000016";
+            var p2 = "008935011100000023";
+            var p3 = "008935011100000030";
+
+            var s1 = await db.InvBalanceSerials.Where(s => s.CanNo == "THU-2026-0001").ToListAsync();
+            foreach (var s in s1) { s.FlagPallet = "1"; s.PalletSSCC = p1; s.PalletDTime = nowStr; s.PalletBy = "kcs01"; }
+
+            var s2 = await db.InvBalanceSerials.Where(s => s.CanNo == "THU-TS-20260001").ToListAsync();
+            foreach (var s in s2) { s.FlagPallet = "1"; s.PalletSSCC = p2; s.PalletDTime = nowStr; s.PalletBy = "kcs02"; }
+
+            var s3 = await db.InvBalanceSerials.Where(s => s.CanNo == "THU-TS-20260003").ToListAsync();
+            foreach (var s in s3) { s.FlagPallet = "1"; s.PalletSSCC = p3; s.PalletDTime = nowStr; s.PalletBy = "kcs02"; }
+
+            db.InvPallets.AddRange(
+                new InvInventoryPallet
+                {
+                    PalletSSCC = p1, InvCode = "HUNGYEN", DLCode = "HUNGYEN", AgentCode = "DL-HN01",
+                    CartonCount = s1.Select(x => x.CanNo).Where(c => !string.IsNullOrEmpty(c)).Distinct().Count(),
+                    SerialCount = s1.Count,
+                    Status = "DISPATCHED", Location = "Đại lý Cường Quốc Hà Nội", SealedAt = nowStr, SealedBy = "kcs01",
+                    Remark = "Pallet hàng mẫu xuất tuyến Hà Nội"
+                },
+                new InvInventoryPallet
+                {
+                    PalletSSCC = p2, InvCode = "TIENSON", DLCode = "TIENSON", AgentCode = "DL-BN01",
+                    CartonCount = s2.Select(x => x.CanNo).Where(c => !string.IsNullOrEmpty(c)).Distinct().Count(),
+                    SerialCount = s2.Count,
+                    Status = "DISPATCHED", Location = "TT VLXD Kinh Bắc · Bắc Ninh", SealedAt = nowStr, SealedBy = "kcs02",
+                    Remark = "Pallet Sứ Tiên Sơn xuất Bắc Ninh"
+                },
+                new InvInventoryPallet
+                {
+                    PalletSSCC = p3, InvCode = "TIENSON", DLCode = "TIENSON", AgentCode = null,
+                    CartonCount = s3.Select(x => x.CanNo).Where(c => !string.IsNullOrEmpty(c)).Distinct().Count(),
+                    SerialCount = s3.Count,
+                    Status = "SEALED", Location = "Kho Thành phẩm Tiên Sơn", SealedAt = nowStr, SealedBy = "kcs02",
+                    Remark = "Pallet đã đóng niêm phong GS1 chờ xuất kho"
+                }
+            );
+            await db.SaveChangesAsync();
+        }
     }
 
     private static async Task MigratePostgresAsync(AppDbContext db)

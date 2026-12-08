@@ -2,7 +2,7 @@
  * DashboardPage.jsx — Bảng điều khiển Điều hành Truy xuất nguồn gốc & Kho Serial InBrand.
  */
 import React, { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum, STAGES } from '../api'
 import { Badge, DetailDrawer, Field, Flash } from '../components/Ui'
 import { EnterpriseBarChart, EnterpriseDonutChart, Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
@@ -308,6 +308,9 @@ export default function DashboardPage() {
           <button type="button" className="btn ghost" onClick={() => nav('/units')}>+ Sinh lô &amp; Sự kiện GS1</button>
           <button type="button" className="btn ghost" onClick={() => nav('/serial-scan')}>Quét ghép Serial - Hộp - Thùng</button>
           <button type="button" className="btn ghost" onClick={() => nav('/inv-in')}>Lập phiếu nhập kho TP</button>
+          <button type="button" className="btn ghost" onClick={() => nav('/pallets')}>Đóng gói Pallet SSCC-18</button>
+          <button type="button" className="btn ghost" onClick={() => nav('/recalls')}>Mô phỏng Thu hồi &amp; Phạm vi</button>
+          <button type="button" className="btn ghost" onClick={() => nav('/reports?tab=bi')}>Báo cáo BI Chuỗi GS1</button>
           <button type="button" className="btn ghost" onClick={() => nav('/pin-verify')}>Kiểm tra PIN &amp; Bảo hành</button>
           <button type="button" className="btn ghost" onClick={() => nav('/media-library')}>Thư viện Ảnh &amp; Tài liệu</button>
         </div>
@@ -325,9 +328,12 @@ export default function DashboardPage() {
               <button type="button" className="btn ghost sm" onClick={() => nav(`/trace?code=${encodeURIComponent(unitDetail.code)}`)}>
                 Xem trang Tra cứu nội bộ
               </button>
-              <a href={`/Trace?code=${encodeURIComponent(unitDetail.code)}`} target="_blank" rel="noreferrer" className="btn sm">
-                Mở Cổng Công khai /Trace ↗
-              </a>
+              <Link to={`/recalls?q=${encodeURIComponent(unitDetail.lotNo || unitDetail.code)}`} className="btn warning sm">
+                Phân tích Thu hồi →
+              </Link>
+              <Link to={`/trace?code=${encodeURIComponent(unitDetail.code)}`} className="btn sm">
+                Mở Cổng Công khai /trace ↗
+              </Link>
             </>
           )}
         >

@@ -2,6 +2,7 @@
  * BrandPortalPages.jsx — Thư viện ảnh, Xác thực PIN bảo hành, Hỗ trợ & Đăng nhập.
  */
 import React, { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, fmtDateTime } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, usePagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
@@ -324,7 +325,7 @@ export function BrandPinPage() {
             rows: logs.map((x) => [x.serialNo_Actual, x.partCode, x.customerName, x.customerPhoneNo, x.prizeStampStatus, fmtDateTime(x.activatedAt)])
           })}
         />
-        <a href="/pi/Scripts" target="_blank" rel="noreferrer" className="btn ghost sm">Cổng Bảo hành NTD ↗</a>
+        <Link to="/pin-verify" className="btn ghost sm">Làm mới Cổng Bảo hành →</Link>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
@@ -403,9 +404,9 @@ export function BrandPinPage() {
           badge={<Badge text={detailLog.prizeStampStatus} css="success" />}
           onClose={() => setDetailLog(null)}
           footer={
-            <a href={`/Trace?code=${encodeURIComponent(detailLog.serialNo_Actual)}`} target="_blank" rel="noreferrer" className="btn sm">
-              Tra cứu /Trace ↗
-            </a>
+            <Link to={`/trace?code=${encodeURIComponent(detailLog.serialNo_Actual)}`} className="btn sm">
+              Tra cứu /trace ↗
+            </Link>
           }
         >
           <dl className="dl">
@@ -474,7 +475,7 @@ export function ContactSupportPage() {
             rows: inquiries.map((t) => [t.ticketNo, t.fullName, t.email, t.phoneNo || '', t.company || '', t.subject, t.status])
           })}
         />
-        <a href="/Home/Contact" target="_blank" rel="noreferrer" className="btn ghost sm">Trang Liên hệ Công khai ↗</a>
+        <Link to="/recalls" className="btn ghost sm">Trung tâm Thu hồi GS1 →</Link>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
