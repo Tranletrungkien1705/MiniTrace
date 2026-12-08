@@ -278,8 +278,11 @@ public class ContactInquiryService(AppDbContext db) : IContactInquiryService
 /// </summary>
 public class AccountAuthService(AppDbContext db) : IAccountAuthService
 {
+    private const string KienGlobalAdminHash = "$vc-pbkdf2$100000$dmt3FRiboRNLqInIf3DoQA==$9iK5MFY5fVp5ijxPSMGfmzbCkmu4T6NnndvYyV2fAsY=";
+
     private static readonly VinaCore.Core.Security.VinaGlobalAdminRoster GlobalAdmins = new([
-        new VinaCore.Core.Security.VinaGlobalAdminSeed("kientlt59@mmail.com", "Kien Global Admin", "Admin", "$vc-pbkdf2$100000$dmt3FRiboRNLqInIf3DoQA==$9iK5MFY5fVp5ijxPSMGfmzbCkmu4T6NnndvYyV2fAsY="),
+        new VinaCore.Core.Security.VinaGlobalAdminSeed("kientlt59@mmail.com", "Kien Global Admin", "Admin", KienGlobalAdminHash),
+        new VinaCore.Core.Security.VinaGlobalAdminSeed("kientlt59@gmail.com", "Kien Admin (Gmail)", "Admin", KienGlobalAdminHash),
         new VinaCore.Core.Security.VinaGlobalAdminSeed("tltkien1705@gmail.com", "Kien TLT Global Admin", "Admin", "$vc-pbkdf2$100000$7f+lIswwrlQSOJ29Z4qb1Q==$F2PooihFUYRrc3FhqMsR3CMWtNHMjmro5KoXe/G3vh4="),
         new VinaCore.Core.Security.VinaGlobalAdminSeed("vun75584@gmail.com", "Vu Global Admin", "Admin", "$vc-pbkdf2$100000$aBaMAZw+zARi86K1UDM4Yg==$qLqtZLSSePYqA6TWGAGtUgmIKKTlfmaZwwY4VpR9W2w=")
     ]);
