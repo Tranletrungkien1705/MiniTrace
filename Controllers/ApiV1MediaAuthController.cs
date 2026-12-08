@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using MiniTrace.Data;
 using MiniTrace.Models;
 using MiniTrace.Services;
 
@@ -188,10 +190,19 @@ public class ApiV1MediaAuthController(
         Response.Cookies.Append(UserCookieName, user.Code, opts);
         Response.Cookies.Append(DlCookieName, user.DLCode ?? "", opts);
 
+        string[] roles = ["QA/QC"];
+        var db = HttpContext?.RequestServices?.GetService<AppDbContext>();
+        if (db is not null)
+        {
+            roles = await TraceActorAuth.ResolveRolesForUserAsync(db, user);
+        }
+        TraceActorAuth.IssueCookie(Response, user.Code, user.Email, user.FullName, roles, req.RememberMe);
+
         return Ok(new
         {
             ok = true, msg,
-            user = new { user.Id, user.Code, user.FullName, user.Email, user.PhoneNo, user.DLCode, user.UserType, user.SysAdmin, user.Language }
+            roles,
+            user = new { user.Id, user.Code, user.FullName, user.Email, user.PhoneNo, user.DLCode, user.UserType, user.SysAdmin, user.Language, roles }
         });
     }
 
@@ -201,6 +212,7 @@ public class ApiV1MediaAuthController(
     {
         Response.Cookies.Delete(UserCookieName);
         Response.Cookies.Delete(DlCookieName);
+        TraceActorAuth.ClearCookie(Response);
         return Ok(new { ok = true, msg = "Đã đăng xuất khỏi phiên làm việc." });
     }
 

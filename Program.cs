@@ -4,6 +4,7 @@ using MiniTrace.Data;
 using MiniTrace.Models;
 using MiniTrace.Services;
 using Serilog;
+using VinaCore.Core;
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("minitrace");
@@ -32,6 +33,7 @@ builder.Services.AddScoped<IAccountAuthService, AccountAuthService>();
 builder.Services.AddScoped<IBrandPinService, BrandPinService>();
 builder.Services.AddScoped<ITraceExportService, TraceExportService>();
 builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
+builder.Services.AddMiniTraceVinaPlatform(conn);
 builder.Services.AddHttpClient();   // đồng bộ danh mục từ MiniPIM
 builder.Services.AddFleetObs();
 builder.Services.AddControllers();
@@ -210,6 +212,7 @@ app.MapPost("/api/import/units", async (List<ImportTraceUnitDto> rows, AppDbCont
     return Results.Ok(new { added, skipped, total = added + skipped });
 });
 
+app.UseVinaCorePlatform();
 app.MapControllers();
 app.MapFallbackToFile("index.html");
 app.Run();

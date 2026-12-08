@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { api, fmtDateTime } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, usePagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
+import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/index.js'
 
 export function MediaLibraryPage() {
   const [folders, setFolders] = useState([])
@@ -554,6 +555,9 @@ export function ContactSupportPage() {
 export function AccountLoginPage({ onAuthChanged }) {
   const [me, setMe] = useState(null)
   const [loginForm, setLoginForm] = useState({ userName: 'admin', password: '', rememberMe: true })
+  const [tier1, setTier1] = useState(true)
+  const [tier2, setTier2] = useState(true)
+  const [consentErr, setConsentErr] = useState(false)
   const [passForm, setPassForm] = useState({ newPassword: '', confirmPassword: '' })
   const [flash, setFlash] = useState(null)
 
@@ -572,8 +576,24 @@ export function AccountLoginPage({ onAuthChanged }) {
 
   const doLogin = async (e) => {
     e.preventDefault()
+    if (!tier1) {
+      setConsentErr(true)
+      setFlash({ ok: false, text: 'Vui lòng xác nhận đồng thuận lưu trữ thông tin cá nhân Mức 1 (NĐ 13/2023).' })
+      return
+    }
+    setConsentErr(false)
     try {
       const r = await api.authLogin(loginForm)
+      const u = r.data?.user
+      await submitVinaConsent('', {
+        userId: u?.code || loginForm.userName.trim(),
+        email: u?.email || `${loginForm.userName.trim()}@minitrace.vn`,
+        fullName: u?.fullName || loginForm.userName.trim(),
+        role: (r.data?.roles || [])[0] || 'QA/QC',
+        systemCode: 'MiniTrace',
+        consentProfileAndLogin: tier1,
+        consentPreferencesAndAiHistory: tier2
+      }).catch(() => {})
       setFlash({ ok: true, text: r.data.msg })
       await refreshMe()
     } catch (err) {
@@ -626,14 +646,23 @@ export function AccountLoginPage({ onAuthChanged }) {
             <Field label="Mật khẩu *">
               <input type="password" value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} placeholder="VD: Admin@123 hoặc Kcs@123" required />
             </Field>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+            <div style={{ marginTop: 10 }}>
+              <VinaConsentCheckbox
+                consentProfileAndLogin={tier1}
+                consentPreferencesAndAiHistory={tier2}
+                onChangeTier1={setTier1}
+                onChangeTier2={setTier2}
+                showError={consentErr}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, flexWrap: 'wrap', gap: 8 }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0 }}>
                 <input type="checkbox" checked={loginForm.rememberMe} onChange={(e) => setLoginForm({ ...loginForm, rememberMe: e.target.checked })} />
                 Ghi nhớ đăng nhập
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
                 {me && <button type="button" className="btn danger sm" onClick={doLogout}>Đăng xuất</button>}
-                <button type="submit" className="btn">Đăng nhập</button>
+                <button type="submit" className="btn" disabled={!tier1}>Đăng nhập</button>
               </div>
             </div>
           </form>

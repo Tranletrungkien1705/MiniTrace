@@ -1,0 +1,201 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using MiniTrace.Controllers;
+using MiniTrace.Data;
+using MiniTrace.Services;
+using VinaCore.Core;
+using Xunit;
+
+namespace MiniTrace.Tests;
+
+public sealed class TraceCopilotAndConsentTests
+{
+    private sealed class StubHttpFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new FailHandler());
+        private sealed class FailHandler : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken c)
+                => throw new HttpRequestException("stub");
+        }
+    }
+
+    private static async Task<(WebApplication app, HttpClient client, SqliteConnection efConn, string dbPath)> StartServerAsync()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"minitrace_vc_{Guid.NewGuid():N}.db");
+        var efConn = new SqliteConnection("DataSource=:memory:");
+        await efConn.OpenAsync();
+
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(efConn));
+        builder.Services.AddScoped<ITenantContext>(_ => new TenantContext { OrgId = TenantContext.DefaultOrgId });
+        builder.Services.AddSingleton<IHttpClientFactory, StubHttpFactory>();
+        builder.Services.AddScoped<ITraceService, TraceService>();
+        builder.Services.AddScoped<IInventoryReportAndSerialService, InventoryReportAndSerialService>();
+        builder.Services.AddScoped<IMasterCatalogService, MasterCatalogService>();
+        builder.Services.AddScoped<ISystemAndGeoService, SystemAndGeoService>();
+        builder.Services.AddScoped<IMediaLibraryService, MediaLibraryService>();
+        builder.Services.AddScoped<IContactInquiryService, ContactInquiryService>();
+        builder.Services.AddScoped<IAccountAuthService, AccountAuthService>();
+        builder.Services.AddScoped<IBrandPinService, BrandPinService>();
+        builder.Services.AddScoped<ITraceExportService, TraceExportService>();
+        builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
+        builder.Services.AddMiniTraceVinaPlatform($"Data Source={dbPath}");
+        builder.Services.AddControllers().AddApplicationPart(typeof(TraceClosingController).Assembly);
+
+        var app = builder.Build();
+        using (var scope = app.Services.CreateScope())
+        {
+            await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        }
+
+        app.UseVinaCorePlatform();
+        app.MapControllers();
+        await app.StartAsync();
+
+        var addr = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        var handler = new HttpClientHandler { UseCookies = true, CookieContainer = new CookieContainer() };
+        return (app, new HttpClient(handler) { BaseAddress = new Uri(addr) }, efConn, dbPath);
+    }
+
+    private static async Task CleanupAsync(WebApplication app, HttpClient client, SqliteConnection efConn, string dbPath)
+    {
+        client.Dispose();
+        await app.StopAsync();
+        await app.DisposeAsync();
+        await efConn.DisposeAsync();
+        SqliteConnection.ClearAllPools();
+        if (File.Exists(dbPath)) File.Delete(dbPath);
+    }
+
+    [Fact]
+    public async Task ConsentEndpoints_Policy_And_Accept400And200_Work()
+    {
+        var (app, client, efConn, dbPath) = await StartServerAsync();
+        try
+        {
+            var policyRes = await client.GetAsync("/api/v1/consent/policy");
+            Assert.Equal(HttpStatusCode.OK, policyRes.StatusCode);
+            Assert.Equal("2026.1", JsonDocument.Parse(await policyRes.Content.ReadAsStringAsync()).RootElement.GetProperty("policyVersion").GetString());
+
+            var badRes = await client.PostAsJsonAsync("/api/v1/consent/accept", new
+            {
+                userId = "kcs01",
+                email = "kcs01@viglacera.vn",
+                fullName = "Nguyễn Văn An",
+                systemCode = "MiniTrace",
+                consentProfileAndLogin = false,
+                consentPreferencesAndAiHistory = true
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, badRes.StatusCode);
+
+            var okRes = await client.PostAsJsonAsync("/api/v1/consent/accept", new
+            {
+                userId = "kcs01",
+                email = "kcs01@viglacera.vn",
+                fullName = "Nguyễn Văn An",
+                systemCode = "MiniTrace",
+                consentProfileAndLogin = true,
+                consentPreferencesAndAiHistory = true
+            });
+            Assert.Equal(HttpStatusCode.OK, okRes.StatusCode);
+        }
+        finally
+        {
+            await CleanupAsync(app, client, efConn, dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task TraceCopilot_EnforcesRbac_QueriesRealDb_And_ConfirmsReconcileJob()
+    {
+        var (app, guestClient, efConn, dbPath) = await StartServerAsync();
+        try
+        {
+            // 1. Guest meta only allows trace_serial_lot
+            var metaRes = await guestClient.GetAsync("/api/v1/copilot/meta");
+            Assert.Equal(HttpStatusCode.OK, metaRes.StatusCode);
+            var metaJson = JsonDocument.Parse(await metaRes.Content.ReadAsStringAsync()).RootElement;
+            Assert.Equal("TraceCopilot", metaJson.GetProperty("persona").GetProperty("botName").GetString());
+            var guestTools = metaJson.GetProperty("allowedTools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
+            Assert.Contains("trace_serial_lot", guestTools);
+            Assert.DoesNotContain("create_balance_reconcile_job", guestTools);
+
+            // Guest can trace public serial/lot
+            var traceRes = await guestClient.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Truy xuất nguồn gốc mã tem" });
+            Assert.Equal(HttpStatusCode.OK, traceRes.StatusCode);
+            Assert.Equal("trace_serial_lot", JsonDocument.Parse(await traceRes.Content.ReadAsStringAsync()).RootElement.GetProperty("toolExecuted").GetString());
+
+            // Guest is blocked by RBAC on reconcile job -> 403
+            var rbacBlock = await guestClient.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Chạy đối soát cân đối tồn kho kỳ 2026-08-01" });
+            Assert.Equal(HttpStatusCode.Forbidden, rbacBlock.StatusCode);
+            Assert.True(JsonDocument.Parse(await rbacBlock.Content.ReadAsStringAsync()).RootElement.GetProperty("blockedByRbac").GetBoolean());
+
+            // 2. Login as seeded QA/QC kcs02 (KCS_SX -> QA/QC only)
+            var addr = guestClient.BaseAddress!;
+            var qaHandler = new HttpClientHandler { UseCookies = true, CookieContainer = new CookieContainer() };
+            using var qaClient = new HttpClient(qaHandler) { BaseAddress = addr };
+            var loginRes = await qaClient.PostAsJsonAsync("/api/v1/auth/login", new { userName = "kcs02", password = "Kcs@123", rememberMe = true });
+            Assert.Equal(HttpStatusCode.OK, loginRes.StatusCode);
+
+            var qaMeta = JsonDocument.Parse(await (await qaClient.GetAsync("/api/v1/copilot/meta")).Content.ReadAsStringAsync()).RootElement;
+            var qaTools = qaMeta.GetProperty("allowedTools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
+            Assert.Equal(4, qaTools.Count);
+
+            // Read tools
+            var supRes = await qaClient.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Xem danh sách lô nhà cung cấp chờ duyệt bizSupplier" });
+            Assert.Equal(HttpStatusCode.OK, supRes.StatusCode);
+            Assert.Equal("list_supplier_lots_pending", JsonDocument.Parse(await supRes.Content.ReadAsStringAsync()).RootElement.GetProperty("toolExecuted").GetString());
+
+            var simRes = await qaClient.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Mô phỏng thu hồi lô hàng lỗi" });
+            Assert.Equal(HttpStatusCode.OK, simRes.StatusCode);
+            Assert.Equal("simulate_lot_recall", JsonDocument.Parse(await simRes.Content.ReadAsStringAsync()).RootElement.GetProperty("toolExecuted").GetString());
+
+            // Confirm-Before-Write for create_balance_reconcile_job
+            var targetPeriod = "2026-11-01";
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                Assert.False(await db.InvBalanceApprovalPeriods.AnyAsync(p => p.PeriodCode == targetPeriod));
+            }
+
+            var stageRes = await qaClient.PostAsJsonAsync("/api/v1/copilot/chat", new { message = $"Chạy đối soát cân đối tồn kho kỳ {targetPeriod}" });
+            Assert.Equal(HttpStatusCode.OK, stageRes.StatusCode);
+            var actionId = JsonDocument.Parse(await stageRes.Content.ReadAsStringAsync()).RootElement.GetProperty("pendingAction").GetProperty("actionId").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(actionId));
+
+            // Still NOT created before confirm
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                Assert.False(await db.InvBalanceApprovalPeriods.AnyAsync(p => p.PeriodCode == targetPeriod));
+            }
+
+            // Confirm executes real reconciliation
+            var confRes = await qaClient.PostAsync($"/api/v1/copilot/confirm/{actionId}", null);
+            Assert.Equal(HttpStatusCode.OK, confRes.StatusCode);
+            var confJson = JsonDocument.Parse(await confRes.Content.ReadAsStringAsync()).RootElement;
+            Assert.Equal("create_balance_reconcile_job", confJson.GetProperty("toolExecuted").GetString());
+            Assert.Equal(targetPeriod, confJson.GetProperty("entityCode").GetString());
+
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                Assert.True(await db.InvBalanceApprovalPeriods.AnyAsync(p => p.PeriodCode == targetPeriod));
+            }
+        }
+        finally
+        {
+            await CleanupAsync(app, guestClient, efConn, dbPath);
+        }
+    }
+}

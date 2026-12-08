@@ -19,6 +19,8 @@ import SupplierPortalPage from './pages/SupplierPortalPage'
 import InvBalApprovalPage from './pages/InvBalApprovalPage'
 import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
+import { Modal } from './components/Ui'
+import { VinaConsentCheckbox, VinaCopilotDrawer, submitVinaConsent } from './vinacore-ui/index.js'
 import { api } from './api'
 
 const PORTAL_URL = 'https://minisso.onrender.com/portal'
@@ -125,8 +127,66 @@ function matchItem(loc, it) {
  * @param {{ currentUser: any }} props
  * @returns {JSX.Element}
  */
+function ConsentModal({ currentUser, onClose }) {
+  const [tier1, setTier1] = useState(true)
+  const [tier2, setTier2] = useState(true)
+  const [email, setEmail] = useState(currentUser?.email || (currentUser?.code ? `${currentUser.code}@minitrace.vn` : 'qa@minitrace.vn'))
+  const [fullName, setFullName] = useState(currentUser?.fullName || 'Chuyên viên QA/QC MiniTrace')
+  const [flash, setFlash] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  const save = async (e) => {
+    e.preventDefault(); setFlash(null); setBusy(true)
+    try {
+      const saved = await submitVinaConsent('', {
+        userId: currentUser?.code || email.trim(),
+        email: email.trim(),
+        fullName: fullName.trim(),
+        role: (currentUser?.roles || [])[0] || 'QA/QC',
+        systemCode: 'MiniTrace',
+        consentProfileAndLogin: tier1,
+        consentPreferencesAndAiHistory: tier2
+      })
+      setFlash({ ok: true, text: `Đã lưu đồng thuận NĐ 13/2023 (v${saved.policyVersion || '2026.1'}).` })
+    } catch (ex) {
+      setFlash({ ok: false, text: ex.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Quyền riêng tư & Đồng thuận Dữ liệu (NĐ 13/2023)" onClose={onClose}>
+      <form onSubmit={save}>
+        {flash && (
+          <div className={`flash ${flash.ok ? 'ok' : 'err'}`} style={{ marginBottom: 10 }}>
+            <span>{flash.text}</span>
+          </div>
+        )}
+        <div className="grid-2" style={{ marginBottom: 10 }}>
+          <div><label>Họ và tên *</label><input value={fullName} onChange={(e) => setFullName(e.target.value)} required /></div>
+          <div><label>Email *</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
+        </div>
+        <VinaConsentCheckbox
+          consentProfileAndLogin={tier1}
+          consentPreferencesAndAiHistory={tier2}
+          onChangeTier1={setTier1}
+          onChangeTier2={setTier2}
+          showError={!tier1}
+        />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+          <button type="button" className="btn gray" onClick={onClose}>Đóng</button>
+          <button type="submit" className="btn" disabled={busy || !tier1}>{busy ? 'Đang lưu...' : 'Lưu đồng thuận'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 function Layout({ currentUser }) {
   const [collapsed, setCollapsed] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [showConsent, setShowConsent] = useState(false)
   const [navFilter, setNavFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const location = useLocation()
@@ -149,7 +209,8 @@ function Layout({ currentUser }) {
   useEffect(() => {
     setActiveModId(matched.mod.id)
     setNavFilter('')
-  }, [matched.mod.id])
+    setMobileNavOpen(false)
+  }, [matched.mod.id, location.pathname])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -157,7 +218,10 @@ function Layout({ currentUser }) {
         e.preventDefault()
         setCmdOpen((v) => !v)
       }
-      if (e.key === 'Escape') setCmdOpen(false)
+      if (e.key === 'Escape') {
+        setCmdOpen(false)
+        setMobileNavOpen(false)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -182,6 +246,7 @@ function Layout({ currentUser }) {
   const handleSelectModule = (mod) => {
     setActiveModId(mod.id)
     setNavFilter('')
+    setMobileNavOpen(false)
     const staysInModule = mod.items.some((it) => matchItem(location, it))
     if (!staysInModule && mod.items.length > 0) {
       navigate(mod.items[0].to)
@@ -191,7 +256,16 @@ function Layout({ currentUser }) {
   return (
     <div className="mt-shell">
       <header className="mt-topbar">
-        <Link to="/" className="mt-brand" aria-label="Trang chủ MiniTrace">
+        <button
+          type="button"
+          className="vc-hamburger-btn"
+          onClick={() => setMobileNavOpen((v) => !v)}
+          aria-label="Mở menu điều hướng"
+          aria-expanded={mobileNavOpen}
+        >
+          ☰
+        </button>
+        <Link to="/" className="mt-brand" aria-label="Trang chủ MiniTrace" onClick={() => setMobileNavOpen(false)}>
           <div className="mt-brand-mark">MT</div>
           <div>
             <div className="mt-brand-name">MiniTrace</div>
@@ -228,18 +302,36 @@ function Layout({ currentUser }) {
       </header>
 
       <div className="mt-body">
-        <aside className={`mt-sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Menu phân hệ đang chọn">
+        {mobileNavOpen && (
+          <div
+            className="mobile-nav-backdrop vc-mobile-backdrop"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+        <aside className={`mt-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`} aria-label="Menu phân hệ đang chọn">
           <div className="mt-sidebar-head">
             <span className="mt-sidebar-title" title={activeModule.label}>{activeModule.label}</span>
-            <button
-              type="button"
-              className="mt-collapse-btn"
-              onClick={() => setCollapsed((v) => !v)}
-              aria-label={collapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-              title={collapsed ? 'Mở rộng' : 'Thu gọn'}
-            >
-              <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} size={15} />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                className="mt-collapse-btn"
+                onClick={() => setCollapsed((v) => !v)}
+                aria-label={collapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+                title={collapsed ? 'Mở rộng' : 'Thu gọn'}
+              >
+                <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} size={15} />
+              </button>
+              <button
+                type="button"
+                className="vc-sidebar-close"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Đóng menu"
+                style={{ background: '#f1f5f9', color: '#0f172a', border: '1px solid var(--border)' }}
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
           <div className="mt-sidebar-search">
@@ -258,6 +350,7 @@ function Layout({ currentUser }) {
                 to={it.to}
                 end={it.end}
                 title={it.label}
+                onClick={() => setMobileNavOpen(false)}
                 className={() => `mt-sublink ${matchItem(location, it) ? 'active' : ''}`}
               >
                 <Icon name={it.icon} size={15} />
@@ -272,11 +365,15 @@ function Layout({ currentUser }) {
           </nav>
 
           <div className="mt-sidebar-foot">
-            <span style={{ color: 'var(--brand)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {currentUser ? `@${currentUser.code}` : 'Phiên mở (Guest)'}
-            </span>
-            <button type="button" className="btn xs ghost" onClick={() => navigate('/login')}>
-              {currentUser ? 'Hồ sơ' : 'Đăng nhập'}
+            <button
+              type="button"
+              onClick={() => { setShowConsent(true); setMobileNavOpen(false) }}
+              style={{ background: 'none', border: 'none', padding: 0, color: 'var(--brand)', fontWeight: 600, fontSize: 11.5, cursor: 'pointer' }}
+            >
+              NĐ 13/2023
+            </button>
+            <button type="button" className="btn xs ghost" onClick={() => { navigate('/login'); setMobileNavOpen(false) }}>
+              {currentUser ? `@${currentUser.code}` : 'Đăng nhập'}
             </button>
           </div>
         </aside>
@@ -320,6 +417,19 @@ function Layout({ currentUser }) {
         onClose={() => setCmdOpen(false)}
         items={flatItems}
         onNavigate={(path) => navigate(path)}
+      />
+      {showConsent && <ConsentModal currentUser={currentUser} onClose={() => setShowConsent(false)} />}
+      <VinaCopilotDrawer
+        key={currentUser?.code || 'guest'}
+        botName="TraceCopilot"
+        roleLabel={currentUser ? (currentUser.sysAdmin ? 'Admin, QA/QC' : currentUser.code?.startsWith('kcs') ? 'QA/QC' : 'QL NCC') : 'Guest (Truy xuất công khai)'}
+        welcomeMessage="Xin chào! Tôi là TraceCopilot — trợ lý truy xuất GS1, kiểm soát chất lượng QA/QC & đối soát tồn kho ApprInvBal."
+        suggestedPrompts={[
+          'Truy xuất nguồn gốc mã tem hoặc lô hàng',
+          'Xem danh sách lô nhà cung cấp chờ duyệt bizSupplier',
+          'Mô phỏng thu hồi lô hàng lỗi',
+          'Chạy đối soát cân đối tồn kho kỳ hiện tại'
+        ]}
       />
     </div>
   )

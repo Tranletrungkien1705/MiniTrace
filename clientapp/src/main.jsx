@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 import './styles.css'
+import './vinacore-ui/styles/vinacore-responsive.css'
 
 if (window.location.hash && window.location.hash.startsWith('#/')) {
   const target = window.location.hash.slice(1)
