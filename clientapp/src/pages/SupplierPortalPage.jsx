@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
@@ -20,8 +21,16 @@ const STATUS_BADGE = {
 }
 
 export default function SupplierPortalPage() {
-  const [tab, setTab] = useState('suppliers')
+  const [searchParams] = useSearchParams()
+  const qTab = searchParams.get('tab')
+  const [tab, setTab] = useState(() => (['suppliers', 'lots', 'asns', 'recalls'].includes(qTab) ? qTab : 'suppliers'))
   const [flash, setFlash] = useState(null)
+
+  useEffect(() => {
+    if (qTab && ['suppliers', 'lots', 'asns', 'recalls'].includes(qTab)) {
+      setTab(qTab)
+    }
+  }, [qTab])
   const [summary, setSummary] = useState(null)
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState('')

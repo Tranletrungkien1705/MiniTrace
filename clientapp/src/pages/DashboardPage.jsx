@@ -6,6 +6,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum, STAGES } from '../api'
 import { Badge, DetailDrawer, Field, Flash } from '../components/Ui'
 import { EnterpriseBarChart, EnterpriseDonutChart, Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
+import { VinaWorkflowMap } from '../vinacore-ui/index.js'
 
 const STAGE_SHORT = [
   'Sản xuất',
@@ -24,6 +25,8 @@ export default function DashboardPage() {
   const [about, setAbout] = useState(null)
   const [recentUnits, setRecentUnits] = useState([])
   const [serialRows, setSerialRows] = useState([])
+  const [supSummary, setSupSummary] = useState(null)
+  const [pallets, setPallets] = useState([])
   const [quickCode, setQuickCode] = useState('')
   const [selectedUnitId, setSelectedUnitId] = useState(null)
   const [unitDetail, setUnitDetail] = useState(null)
@@ -35,17 +38,22 @@ export default function DashboardPage() {
 
   const load = async () => {
     try {
-      const [dRes, aRes, uRes, sRes] = await Promise.all([
+      const [dRes, aRes, uRes, sRes, supRes, palRes] = await Promise.allSettled([
         api.dashboard(),
         api.systemAbout(),
         api.units(''),
-        api.serialBalances({})
+        api.serialBalances({}),
+        api.supplierSummary(),
+        api.pallets('')
       ])
-      setDash(dRes.data)
-      setAbout(aRes.data)
-      setRecentUnits((uRes.data || []).slice(0, 8))
-      setSerialRows(sRes.data || [])
-      setErr('')
+      if (dRes.status === 'fulfilled') setDash(dRes.value.data)
+      if (aRes.status === 'fulfilled') setAbout(aRes.value.data)
+      if (uRes.status === 'fulfilled') setRecentUnits((uRes.value.data || []).slice(0, 8))
+      if (sRes.status === 'fulfilled') setSerialRows(sRes.value.data || [])
+      if (supRes.status === 'fulfilled') setSupSummary(supRes.value.data || null)
+      if (palRes.status === 'fulfilled') setPallets(palRes.value.data || [])
+      if (dRes.status === 'rejected') setErr(dRes.reason?.message || 'Lỗi tải dữ liệu tổng quan')
+      else setErr('')
     } catch (e) {
       setErr(e.message)
     }
@@ -130,8 +138,110 @@ export default function DashboardPage() {
 
   const counts = about?.counts || {}
 
+  const workflowSteps = useMemo(() => {
+    const recalledCount = recentUnits.filter(u => u.flagRecall === '1').length + Number(supSummary?.openRecalls || 0)
+    const pendingSups = Number(supSummary?.pendingSuppliers || 0)
+    const pendingLots = Number(supSummary?.pendingLots || 0)
+    const packedCount = pallets.length || serialRows.filter(s => s.flagCan === '1' || s.flagBox === '1').length
+
+    return [
+      {
+        id: 'mt-b1',
+        stepNo: 1,
+        phase: 'input',
+        title: 'Khai báo NCC & Vùng nguyên liệu',
+        subtitle: 'Onboarding nhà cung cấp, chứng nhận ISO/CoA/CoO & quản lý vùng nguyên liệu.',
+        role: 'QL NCC',
+        count: supSummary?.totalSuppliers ?? 0,
+        countLabel: pendingSups > 0 ? `(${pendingSups} chờ duyệt)` : 'NCC',
+        status: pendingSups > 0 ? 'warn' : 'ok',
+        route: '/supplier-portal',
+      },
+      {
+        id: 'mt-b2',
+        stepNo: 2,
+        phase: 'input',
+        title: 'Tạo Lô sản xuất & Serial/QR',
+        subtitle: 'Khởi tạo đơn vị truy xuất GS1, sinh dải Serial định danh & mã QR xác thực.',
+        role: 'Sản xuất',
+        count: dash?.units ?? 0,
+        countLabel: 'lô sản xuất',
+        status: 'ok',
+        route: '/units',
+      },
+      {
+        id: 'mt-b3',
+        stepNo: 3,
+        phase: 'process',
+        title: 'Kiểm định QA/QC & Chốt Lô đạt',
+        subtitle: 'Kiểm tra chất lượng CoA/KCS lô hàng & phê duyệt chốt cân đối tồn kho.',
+        role: 'QA/QC',
+        count: pendingLots || (counts.inDocs ?? 0),
+        countLabel: pendingLots > 0 ? 'lô chờ KCS' : 'phiếu nhập TP',
+        status: pendingLots > 0 ? 'warn' : 'ok',
+        route: '/inv-bal-approval',
+      },
+      {
+        id: 'mt-b4',
+        stepNo: 4,
+        phase: 'process',
+        title: 'Đóng gói & Ghi nhận Chuỗi lưu ký',
+        subtitle: 'Quét ghép Serial → Hộp → Thùng, đóng Pallet SSCC-18 & ghi nhận lưu ký GS1.',
+        role: 'Kho vận',
+        count: packedCount || (counts.serialBalances ?? 0),
+        countLabel: pallets.length ? 'pallet SSCC' : 'serial đóng gói',
+        status: 'ok',
+        route: '/pallets',
+      },
+      {
+        id: 'mt-b5',
+        stepNo: 5,
+        phase: 'approve',
+        title: 'Xuất hàng Đại lý & Chặn Lô NG/Recall',
+        subtitle: 'Xuất thành phẩm tới đại lý, khóa lô không đạt NG & mô phỏng thu hồi khẩn cấp.',
+        role: 'Điều phối',
+        count: recalledCount || (counts.outDocs ?? 0),
+        countLabel: recalledCount > 0 ? 'cảnh báo thu hồi' : 'phiếu xuất ĐL',
+        status: recalledCount > 0 ? 'danger' : 'ok',
+        route: recalledCount > 0 ? '/recalls' : '/inv-out',
+      },
+      {
+        id: 'mt-b6',
+        stepNo: 6,
+        phase: 'finance',
+        title: 'Quét Xác thực Người tiêu dùng & Bảo hành',
+        subtitle: 'Kiểm tra tem VerifiedID, xác thực PIN phủ cào & kích hoạt bảo hành khách hàng.',
+        role: 'CSKH',
+        count: dash?.completed ?? 0,
+        countLabel: 'đã xác thực',
+        status: 'ok',
+        route: '/pin-verify',
+      },
+      {
+        id: 'mt-b7',
+        stepNo: 7,
+        phase: 'done',
+        title: 'Truy xuất Nguồn gốc 8 chặng & BI',
+        subtitle: 'Cổng tra cứu chuỗi 8 chặng GS1 công khai & báo cáo phân tích BI chuỗi cung ứng.',
+        role: 'Quản lý',
+        count: dash?.events ?? 0,
+        countLabel: 'sự kiện GS1',
+        status: 'ok',
+        route: '/reports?tab=bi',
+      },
+    ]
+  }, [supSummary, dash, counts, pallets, serialRows, recentUnits])
+
   return (
     <>
+      <VinaWorkflowMap
+        title="Bản đồ Chuỗi Truy xuất Nguồn gốc GS1 — 7 Bước Chuẩn"
+        subtitle="Lọc theo vai trò (QL NCC, Sản xuất, QA/QC, Kho vận, Điều phối, CSKH, Quản lý) hoặc bấm trực tiếp để mở màn hình nghiệp vụ."
+        steps={workflowSteps}
+        activeStepId="mt-b4"
+        onSelectStep={(step) => step?.route && nav(step.route)}
+      />
+
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Tổng quan Điều hành InBrand × GS1</h1>

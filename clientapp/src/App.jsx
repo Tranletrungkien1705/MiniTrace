@@ -28,19 +28,29 @@ const PORTAL_URL = 'https://minisso.onrender.com/portal'
 const NAV_MODULES = [
   {
     id: 'overview',
-    label: 'Báo cáo & Tổng quan',
+    label: 'Chuỗi GS1 (4 Tầng)',
     icon: 'dashboard',
     items: [
-      { to: '/', label: 'Tổng quan điều hành', icon: 'dashboard', end: true },
-      { to: '/reports?tab=bi', label: 'BI Chuỗi cung ứng GS1', icon: 'chart' },
-      { to: '/reports?tab=bal', label: 'BC 1: Tồn kho Serial', icon: 'chart' },
-      { to: '/reports?tab=month', label: 'BC 2: XNT theo Tháng', icon: 'chart' },
-      { to: '/reports?tab=in', label: 'BC 3: Nhập kho Tổng hợp', icon: 'chart' },
-      { to: '/reports?tab=out', label: 'BC 4: Xuất kho Tổng hợp', icon: 'chart' },
-      { to: '/reports?tab=tx', label: 'Sổ cái Phát sinh Kho', icon: 'order' },
-      { to: '/inv-bal-approval', label: 'Chốt Tồn kho (ApprInvBal)', icon: 'shield' },
-      { to: '/enterprise-ops?tab=reportserver', label: 'ReportServer & Chứng từ', icon: 'chart' },
-      { to: '/contact', label: 'Liên hệ & Hỗ trợ', icon: 'phone' }
+      { to: '/', label: 'Tổng quan Điều hành', icon: 'dashboard', end: true, section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
+      { to: '/supplier-portal', label: 'B1. Cổng NCC & Vùng NL', icon: 'building', section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
+      { to: '/units', label: 'B2. Tạo Lô & Đơn vị GS1', icon: 'layers', section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
+      { to: '/products', label: 'Sản phẩm GS1 & PIM', icon: 'package', section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
+      { to: '/secrets-boxes', label: 'Kho Sinh số & Mã hộp', icon: 'lock', section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
+
+      { to: '/inv-bal-approval', label: 'B3. QA/QC & Chốt Tồn (ApprInvBal)', icon: 'shield', section: 'Tầng 2 · QA/QC, Đóng gói & Lưu ký (B3–B4)' },
+      { to: '/pallets', label: 'B4. Đóng gói Pallet SSCC-18', icon: 'package', section: 'Tầng 2 · QA/QC, Đóng gói & Lưu ký (B3–B4)' },
+      { to: '/serial-scan?mode=part-box-can', label: 'B4. Quét ghép Serial · Hộp · Thùng', icon: 'search', section: 'Tầng 2 · QA/QC, Đóng gói & Lưu ký (B3–B4)' },
+      { to: '/inv-in', label: 'Nhập kho Thành phẩm FG', icon: 'inbox', section: 'Tầng 2 · QA/QC, Đóng gói & Lưu ký (B3–B4)' },
+
+      { to: '/inv-out', label: 'B5. Xuất hàng đến Đại lý', icon: 'car', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
+      { to: '/recalls', label: 'B5. Chặn Lô NG & Thu hồi', icon: 'shield', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
+      { to: '/pin-verify', label: 'B6. Xác thực PIN & Bảo hành', icon: 'shield', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
+      { to: '/enterprise-ops?tab=verified', label: 'Tem VerifiedID & Scan', icon: 'qr', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
+
+      { to: '/trace', label: 'B7. Truy xuất 8 chặng Công khai', icon: 'qr', section: 'Tầng 4 · Truy xuất 8 chặng, BI & Master (B7)' },
+      { to: '/reports?tab=bi', label: 'B7. BI Chuỗi cung ứng & 5 Báo cáo', icon: 'chart', section: 'Tầng 4 · Truy xuất 8 chặng, BI & Master (B7)' },
+      { to: '/mst-part', label: 'Danh mục Master Hàng hóa', icon: 'warehouse', section: 'Tầng 4 · Truy xuất 8 chặng, BI & Master (B7)' },
+      { to: '/sys-group', label: 'Quản trị & Hệ thống', icon: 'settings', section: 'Tầng 4 · Truy xuất 8 chặng, BI & Master (B7)' }
     ]
   },
   {
@@ -207,10 +217,16 @@ function Layout({ currentUser }) {
   const [activeModId, setActiveModId] = useState(matched.mod.id)
 
   useEffect(() => {
-    setActiveModId(matched.mod.id)
+    setActiveModId((prev) => {
+      const current = NAV_MODULES.find((m) => m.id === prev)
+      if (current && current.items.some((it) => matchItem(location, it) || it.to.split('?')[0] === location.pathname)) {
+        return prev
+      }
+      return matched.mod.id
+    })
     setNavFilter('')
     setMobileNavOpen(false)
-  }, [matched.mod.id, location.pathname])
+  }, [matched.mod.id, location.pathname, location.search])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -344,19 +360,25 @@ function Layout({ currentUser }) {
           </div>
 
           <nav className="mt-subnav">
-            {filteredSubItems.map((it) => (
-              <NavLink
-                key={it.to}
-                to={it.to}
-                end={it.end}
-                title={it.label}
-                onClick={() => setMobileNavOpen(false)}
-                className={() => `mt-sublink ${matchItem(location, it) ? 'active' : ''}`}
-              >
-                <Icon name={it.icon} size={15} />
-                <span>{it.label}</span>
-              </NavLink>
-            ))}
+            {filteredSubItems.map((it, idx) => {
+              const prevSec = idx > 0 ? filteredSubItems[idx - 1].section : null
+              const showSection = Boolean(it.section && it.section !== prevSec)
+              return (
+                <React.Fragment key={it.to}>
+                  {showSection && <div className="mt-subnav-group">{it.section}</div>}
+                  <NavLink
+                    to={it.to}
+                    end={it.end}
+                    title={it.label}
+                    onClick={() => setMobileNavOpen(false)}
+                    className={() => `mt-sublink ${matchItem(location, it) ? 'active' : ''}`}
+                  >
+                    <Icon name={it.icon} size={15} />
+                    <span>{it.label}</span>
+                  </NavLink>
+                </React.Fragment>
+              )
+            })}
             {filteredSubItems.length === 0 && (
               <div className="muted center" style={{ padding: '14px 8px', fontSize: 12 }}>
                 Không tìm thấy mục phù hợp.
@@ -422,8 +444,9 @@ function Layout({ currentUser }) {
       <VinaCopilotDrawer
         key={currentUser?.code || 'guest'}
         botName="TraceCopilot"
+        providerLabel="Gemini 3.5 Flash"
         roleLabel={currentUser ? (currentUser.sysAdmin ? 'Admin, QA/QC' : currentUser.code?.startsWith('kcs') ? 'QA/QC' : 'QL NCC') : 'Guest (Truy xuất công khai)'}
-        welcomeMessage="Xin chào! Tôi là TraceCopilot — trợ lý truy xuất GS1, kiểm soát chất lượng QA/QC & đối soát tồn kho ApprInvBal."
+        welcomeMessage="Xin chào! Tôi là TraceCopilot (Gemini 3.5 Flash AI v1.2.0) — trợ lý truy xuất GS1, kiểm soát chất lượng QA/QC & đối soát tồn kho ApprInvBal."
         suggestedPrompts={[
           'Truy xuất nguồn gốc mã tem hoặc lô hàng',
           'Xem danh sách lô nhà cung cấp chờ duyệt bizSupplier',
