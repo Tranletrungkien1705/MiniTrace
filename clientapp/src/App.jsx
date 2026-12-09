@@ -99,7 +99,7 @@ const NAV_MODULES = [
       { to: '/can-box-replace', label: '10. Thay thế Thùng/Hộp KCS', icon: 'wrench' },
       { to: '/serial-scan?mode=history', label: 'Lịch sử Quét & Ghép Tem', icon: 'order' },
       { to: '/inv-in', label: 'Nhập kho Thành phẩm FG', icon: 'inbox' },
-      { to: '/inv-in?tab=import', label: 'Import Excel Nhập FG', icon: 'inbox' },
+      { to: '/inv-in?tab=import', label: 'Nhập Excel Thành phẩm FG', icon: 'inbox' },
       { to: '/inv-out', label: 'Xuất kho Thành phẩm FG', icon: 'car' }
     ]
   },
@@ -160,7 +160,7 @@ function SessionModal({ ssoSession, currentUser, onLogout, onClose }) {
       footer={
         <>
           <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="btn ghost sm">
-            Mở VinaCore Portal ↗
+            Mở Cổng VinaCore ↗
           </a>
           <button type="button" className="btn danger sm" onClick={onLogout}>
             Đăng xuất MiniSSO
@@ -299,8 +299,8 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
   const copilotRoles = ssoSession?.authenticated && ssoSession?.roles?.length
     ? ssoSession.roles.join(', ')
     : currentUser
-      ? (currentUser.sysAdmin ? 'Admin, QA/QC' : currentUser.code?.startsWith('kcs') ? 'QA/QC' : 'QL NCC')
-      : 'Guest (Truy xuất công khai)'
+      ? (currentUser.sysAdmin ? 'Quản trị, QA/QC' : currentUser.code?.startsWith('kcs') ? 'QA/QC' : 'QL NCC')
+      : 'Khách (Truy xuất công khai)'
 
   return (
     <div className="mt-shell">
@@ -360,7 +360,7 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
             </a>
           )}
           <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="mt-top-btn">
-            <span>Portal</span>
+            <span>Cổng thông tin</span>
             <Icon name="external" size={13} />
           </a>
         </div>

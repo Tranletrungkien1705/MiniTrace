@@ -43,7 +43,9 @@ builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
 builder.Services.AddMiniTraceVinaPlatform(conn);
 builder.Services.AddHttpClient();   // đồng bộ danh mục từ MiniPIM & MiniSSO OIDC
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
-var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
+if (string.IsNullOrEmpty(ssoClientSecret))
+    Log.Warning("SSO_CLIENT_SECRET chưa được cấu hình; đăng nhập mật khẩu legacy sẽ không hoạt động.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -63,9 +65,56 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         }
     };
 });
-builder.Services.AddAuthorization();
+static bool IsPublicPath(PathString p) =>
+    p.StartsWithSegments("/health") || p.StartsWithSegments("/healthz")
+    || p.StartsWithSegments("/api/v1/auth") || p.StartsWithSegments("/api/auth")
+    || p.StartsWithSegments("/api/trace") || p.StartsWithSegments("/api/lookup");
+
+static HttpContext? ResolveHttpContext(object? resource) => resource switch
+{
+    HttpContext h => h,
+    Microsoft.AspNetCore.Mvc.Filters.AuthorizationFilterContext f => f.HttpContext,
+    _ => null
+};
+
+builder.Services.AddAuthorization(o =>
+{
+    // Mặc định: bắt buộc đăng nhập, trừ các đường dẫn công khai (health, auth, tra cứu QR).
+    var defaultPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAssertion(c =>
+        {
+            if (c.User.Identity?.IsAuthenticated == true) return true;
+            var h = ResolveHttpContext(c.Resource);
+            return h != null && IsPublicPath(h.Request.Path);
+        }).Build();
+    o.FallbackPolicy = defaultPolicy;
+    o.AddPolicy("AuthOrApiKey", p => p.RequireAssertion(c =>
+    {
+        if (c.User.Identity?.IsAuthenticated == true) return true;
+        var h = ResolveHttpContext(c.Resource);
+        return h != null && h.Items.ContainsKey("ValidApiKeyOrg");
+    }));
+});
 builder.Services.AddFleetObs();
-builder.Services.AddControllers();
+builder.Services.AddCors(o => o.AddPolicy("MiniTraceCors", p => p
+    .SetIsOriginAllowed(origin =>
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
+        return u.Host == "localhost" || u.Host == "127.0.0.1"
+            || u.Host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase);
+    })
+    .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+builder.Services.AddControllers(o =>
+{
+    var policy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAssertion(c =>
+        {
+            if (c.User.Identity?.IsAuthenticated == true) return true;
+            var h = ResolveHttpContext(c.Resource);
+            return h != null && IsPublicPath(h.Request.Path);
+        }).Build();
+    o.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(policy));
+});
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
@@ -115,7 +164,31 @@ else
 app.UseForwardedHeaders();
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minitrace");
+app.UseCors("MiniTraceCors");
 app.UseAuthentication();
+
+// Nhận diện tenant qua X-Api-Key (header) hoặc cookie; chạy TRƯỚC UseAuthorization để policy ApiKey đọc được.
+app.Use(async (ctx, next) =>
+{
+    if (!ctx.Request.Path.StartsWithSegments("/healthz"))
+    {
+        var headerKey = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
+        var key = headerKey;
+        if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            using var lookup = app.Services.CreateScope();
+            var ldb = lookup.ServiceProvider.GetRequiredService<AppDbContext>();
+            var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key);
+            if (org != null)
+            {
+                ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
+                if (!string.IsNullOrWhiteSpace(headerKey)) ctx.Items["ValidApiKeyOrg"] = org.Id;
+            }
+        }
+    }
+    await next();
+});
 app.UseAuthorization();
 
 app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
@@ -136,23 +209,6 @@ app.MapVinaSsoAuthEndpoints(o =>
 
 app.Use(async (ctx, next) =>
 {
-    if (!ctx.Request.Path.StartsWithSegments("/healthz"))
-    {
-        var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
-        if (!string.IsNullOrWhiteSpace(key))
-        {
-            using var lookup = app.Services.CreateScope();
-            var ldb = lookup.ServiceProvider.GetRequiredService<AppDbContext>();
-            var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key);
-            if (org != null) ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
-        }
-    }
-    await next();
-});
-
-app.Use(async (ctx, next) =>
-{
     if (ctx.Request.Path.Equals("/index.html", StringComparison.OrdinalIgnoreCase))
     {
         ctx.Response.Redirect("/" + ctx.Request.QueryString.Value, permanent: true);
@@ -162,7 +218,8 @@ app.Use(async (ctx, next) =>
 });
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.MapGet("/healthz", () => "ok");
+app.MapGet("/healthz", () => "ok").AllowAnonymous();
+app.MapGet("/health", () => "ok").AllowAnonymous();
 
 // API truy xuất công khai theo mã (người tiêu dùng/ứng dụng)
 app.MapGet("/api/trace", async (string code, ITraceService svc) =>
@@ -187,7 +244,7 @@ app.MapGet("/api/trace", async (string code, ITraceService svc) =>
         custodyVerification = u.CustodyVerification,
         events = u.Events.Select(e => new { stage = e.StageText, at = e.OccurredAt.ToString("yyyy-MM-dd HH:mm"), location = e.Location, actor = e.Actor, note = e.Note })
     });
-});
+}).AllowAnonymous();
 
 // API tích hợp: MiniWMS ghi sổ phiếu kho → ghi sự kiện truy xuất cho lô hàng (mã lô = số phiếu).
 app.MapPost("/api/ext/wh-event", async (WhEventDto dto, ITraceService svc, AppDbContext db, HttpContext ctx) =>
@@ -207,7 +264,7 @@ app.MapPost("/api/ext/wh-event", async (WhEventDto dto, ITraceService svc, AppDb
     var u2 = await svc.GetUnitAsync(unitId);
     var baseUrl = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
     return Results.Ok(new { code = u2!.Code, ok, msg, traceUrl = $"{baseUrl}/trace?code={u2.Code}" });
-});
+}).RequireAuthorization("AuthOrApiKey");
 
 app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 {
@@ -215,7 +272,7 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
     var org = new Org { Name = dto.Name.Trim(), ApiKey = "trc_" + Guid.NewGuid().ToString("N") };
     db.Orgs.Add(org); await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
-});
+}).RequireAuthorization();
 
 // Import sản phẩm truy xuất từ Mst_Part (dedupe theo Code)
 app.MapPost("/api/import/products", async (List<ImportTraceProdDto> rows, AppDbContext db, ITenantContext tc) =>
@@ -233,7 +290,7 @@ app.MapPost("/api/import/products", async (List<ImportTraceProdDto> rows, AppDbC
     }
     await db.SaveChangesAsync();
     return Results.Ok(new { added, skipped, total = added + skipped });
-});
+}).RequireAuthorization("AuthOrApiKey");
 
 // Import lô hàng truy xuất (dedupe theo LotNo+ProductCode), tự thêm sự kiện Produced
 app.MapPost("/api/import/units", async (List<ImportTraceUnitDto> rows, AppDbContext db, ITraceService svc, ITenantContext tc) =>
@@ -257,11 +314,11 @@ app.MapPost("/api/import/units", async (List<ImportTraceUnitDto> rows, AppDbCont
         added++;
     }
     return Results.Ok(new { added, skipped, total = added + skipped });
-});
+}).RequireAuthorization("AuthOrApiKey");
 
 app.UseVinaCorePlatform();
 app.MapControllers();
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html").AllowAnonymous();
 app.Run();
 
 record RegisterOrgDto(string Name);
