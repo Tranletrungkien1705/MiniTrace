@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { api } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export function SerialBalancePage() {
   const nav = useNavigate()
@@ -75,27 +76,29 @@ export function SerialBalancePage() {
 
   const pg = usePagination(rows, 15)
 
+  const serialExportRef = useRef(null)
+  serialExportRef.current = (isPdf) => ({
+    title: 'Báo cáo Tồn kho Chi tiết Serial & Đóng gói',
+    subtitle: `${rows.length} dòng · Kho: ${filters.invCode || 'Tất cả'}`,
+    fileName: 'MiniTrace-TonKhoSerial',
+    headers: ['Kho', 'Mã SP', 'Serial thực tế', 'Mã hộp', 'Mã thùng', 'Pallet SSCC', 'Đại lý', 'Trạng thái'],
+    rows: (isPdf ? rows.slice(0, 200) : rows).map(r => [
+      r.invCode, r.partCode, r.serialNo_Actual, r.boxNo || '—', r.canNo || '—',
+      r.palletSSCC || '—', r.agentCode || '—',
+      r.flagRecall === '1' ? 'Thu hồi' : r.flagSales === '1' ? 'Đã bán' : 'Tồn kho'
+    ])
+  })
+
+  useVinaPageExport({
+    onExcel: () => api.exportTableExcel(serialExportRef.current(false)).catch(e => setFlash({ ok: false, text: e.message })),
+    onPdf: () => api.exportTablePdf(serialExportRef.current(true)).catch(e => setFlash({ ok: false, text: e.message }))
+  }, [])
+
   return (
     <>
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Tồn kho chi tiết Serial &amp; Đóng gói</h1>
         <div className="sp" />
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
-          title: 'Ton kho Serial',
-          fileName: 'MiniTrace-SerialBalance.xlsx',
-          headers: ['Kho', 'Mã SP', 'Số Serial', 'Serial thực tế', 'Mã hộp', 'Mã thùng', 'Đại lý', 'Trạng thái'],
-          rows: rows.map(r => [r.invCode, r.partCode, r.serialNo, r.serialNo_Actual, r.boxNo || '', r.canNo || '', r.agentCode || '', r.flagRecall === '1' ? 'Thu hồi' : r.flagSales === '1' ? 'Đã bán' : 'Tồn'])
-        }).catch(e => setFlash({ ok: false, text: e.message }))}>
-          Xuất Excel (.xlsx)
-        </button>
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-          title: 'BÁO CÁO TỒN KHO CHI TIẾT SERIAL',
-          fileName: 'MiniTrace-SerialBalance.pdf',
-          headers: ['Kho', 'Mã SP', 'Serial thực tế', 'Mã hộp', 'Mã thùng', 'Đại lý', 'Trạng thái'],
-          rows: rows.slice(0, 200).map(r => [r.invCode, r.partCode, r.serialNo_Actual, r.boxNo || '—', r.canNo || '—', r.agentCode || '—', r.flagRecall === '1' ? 'Thu hồi' : r.flagSales === '1' ? 'Đã bán' : 'Tồn'])
-        }).catch(e => setFlash({ ok: false, text: e.message }))}>
-          In / Tải PDF
-        </button>
         <button type="button" className="btn ghost sm" onClick={() => { const empty = { partCode: '', serialNo: '', boxNo: '', canNo: '', agentCode: '', invCode: '' }; setFilters(empty); load(empty) }}>
           Xóa lọc
         </button>

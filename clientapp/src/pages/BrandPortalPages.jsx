@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { api, fmtDateTime } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, usePagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
-import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/index.js'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export function MediaLibraryPage() {
   const [folders, setFolders] = useState([])
@@ -144,7 +144,7 @@ export function MediaLibraryPage() {
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
 
-      <div className="charts-grid" style={{ gridTemplateColumns: '320px 1fr' }}>
+      <div className="charts-grid split-media">
         <div className="card">
           <div className="card-header">
             <h2 className="card-title">Cây thư mục</h2>
@@ -552,12 +552,9 @@ export function ContactSupportPage() {
   )
 }
 
-export function AccountLoginPage({ onAuthChanged }) {
+export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
   const [me, setMe] = useState(null)
   const [loginForm, setLoginForm] = useState({ userName: 'admin', password: '', rememberMe: true })
-  const [tier1, setTier1] = useState(true)
-  const [tier2, setTier2] = useState(true)
-  const [consentErr, setConsentErr] = useState(false)
   const [passForm, setPassForm] = useState({ newPassword: '', confirmPassword: '' })
   const [flash, setFlash] = useState(null)
 
@@ -574,26 +571,33 @@ export function AccountLoginPage({ onAuthChanged }) {
 
   useEffect(() => { refreshMe() }, [])
 
+  useVinaPageExport({
+    onExcel: () => api.exportTableExcel({
+      title: 'Thông tin Phiên Đăng nhập MiniTrace',
+      fileName: 'MiniTrace-AccountSession',
+      headers: ['Kênh xác thực', 'Tài khoản / Email', 'Đơn vị / Tenant', 'Vai trò'],
+      rows: [
+        ssoSession?.authenticated
+          ? ['MiniSSO OIDC', ssoSession.email || ssoSession.name || '—', ssoSession.tenant || 'VinaCore', (ssoSession.roles || []).join(', ')]
+          : ['Cục bộ (SysUser)', me?.code || 'Chưa đăng nhập', me?.dlCode || '—', me?.sysAdmin ? 'Admin' : me ? 'User' : 'Guest']
+      ]
+    }).catch(e => setFlash({ ok: false, text: e.message })),
+    onPdf: () => api.exportTablePdf({
+      title: 'Hồ sơ Phiên Đăng nhập & Tài khoản MiniTrace',
+      fileName: 'MiniTrace-AccountSession',
+      headers: ['Kênh xác thực', 'Tài khoản / Email', 'Đơn vị / Tenant', 'Vai trò'],
+      rows: [
+        ssoSession?.authenticated
+          ? ['MiniSSO OIDC', ssoSession.email || ssoSession.name || '—', ssoSession.tenant || 'VinaCore', (ssoSession.roles || []).join(', ')]
+          : ['Cục bộ (SysUser)', me?.code || 'Chưa đăng nhập', me?.dlCode || '—', me?.sysAdmin ? 'Admin' : me ? 'User' : 'Guest']
+      ]
+    }).catch(e => setFlash({ ok: false, text: e.message }))
+  }, [ssoSession, me])
+
   const doLogin = async (e) => {
     e.preventDefault()
-    if (!tier1) {
-      setConsentErr(true)
-      setFlash({ ok: false, text: 'Vui lòng xác nhận đồng thuận lưu trữ thông tin cá nhân Mức 1 (NĐ 13/2023).' })
-      return
-    }
-    setConsentErr(false)
     try {
       const r = await api.authLogin(loginForm)
-      const u = r.data?.user
-      await submitVinaConsent('', {
-        userId: u?.code || loginForm.userName.trim(),
-        email: u?.email || `${loginForm.userName.trim()}@minitrace.vn`,
-        fullName: u?.fullName || loginForm.userName.trim(),
-        role: (r.data?.roles || [])[0] || 'QA/QC',
-        systemCode: 'MiniTrace',
-        consentProfileAndLogin: tier1,
-        consentPreferencesAndAiHistory: tier2
-      }).catch(() => {})
       setFlash({ ok: true, text: r.data.msg })
       await refreshMe()
     } catch (err) {
@@ -622,21 +626,49 @@ export function AccountLoginPage({ onAuthChanged }) {
     }
   }
 
+  const returnTo = encodeURIComponent(`${window.location.pathname || '/'}${window.location.search || ''}`)
+
   return (
     <>
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Phiên Đăng nhập &amp; Bảo mật Tài khoản</h1>
-          <div className="muted">Xác thực người dùng, phân vùng đơn vị &amp; đổi mật khẩu</div>
+          <div className="muted">Đăng nhập tập trung MiniSSO (OAuth2/OIDC), phiên cục bộ &amp; đổi mật khẩu</div>
         </div>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
 
+      <div className="card" style={{ borderLeft: '4px solid var(--brand)', marginBottom: 18 }}>
+        <div className="card-header" style={{ marginBottom: 10 }}>
+          <div>
+            <h2 className="card-title"><Icon name="shield" /> Đăng nhập tập trung qua MiniSSO (OAuth2 / OIDC)</h2>
+            <div className="muted">Sử dụng một tài khoản duy nhất cho toàn bộ hệ sinh thái VinaCore; đồng thuận NĐ 13/2023 chỉ áp dụng khi đăng ký tài khoản mới.</div>
+          </div>
+          {ssoSession?.authenticated ? (
+            <Badge text={`MiniSSO: [${ssoSession.tenant || 'VinaCore'}] ${ssoSession.name || ssoSession.email}`} css="success" />
+          ) : (
+            <Badge text="Chưa đăng nhập MiniSSO" css="secondary" />
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          {ssoSession?.authenticated ? (
+            <button type="button" className="btn danger sm" onClick={onLogout}>Đăng xuất MiniSSO</button>
+          ) : (
+            <a href={`/api/auth/sso/login?returnTo=${returnTo}`} className="btn sm">
+              <Icon name="lock" size={14} /> Đăng nhập tập trung qua MiniSSO
+            </a>
+          )}
+          <a href="https://minisso.onrender.com/register" target="_blank" rel="noreferrer" className="btn ghost sm">
+            Đăng ký tài khoản mới (NĐ 13/2023) ↗
+          </a>
+        </div>
+      </div>
+
       <div className="grid-2">
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title"><Icon name="lock" /> Đăng nhập hệ thống</h2>
+            <h2 className="card-title"><Icon name="lock" /> Đăng nhập cục bộ (SysUser)</h2>
             {me ? <Badge text={`Đang đăng nhập: ${me.code}`} css="success" /> : <Badge text="Chưa đăng nhập" css="secondary" />}
           </div>
           <form onSubmit={doLogin}>
@@ -644,17 +676,8 @@ export function AccountLoginPage({ onAuthChanged }) {
               <input className="mono" value={loginForm.userName} onChange={(e) => setLoginForm({ ...loginForm, userName: e.target.value })} required />
             </Field>
             <Field label="Mật khẩu *">
-              <input type="password" value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} placeholder="VD: Admin@123 hoặc Kcs@123" required />
+              <input type="password" value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} placeholder="Nhập mật khẩu tài khoản" required />
             </Field>
-            <div style={{ marginTop: 10 }}>
-              <VinaConsentCheckbox
-                consentProfileAndLogin={tier1}
-                consentPreferencesAndAiHistory={tier2}
-                onChangeTier1={setTier1}
-                onChangeTier2={setTier2}
-                showError={consentErr}
-              />
-            </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, flexWrap: 'wrap', gap: 8 }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0 }}>
                 <input type="checkbox" checked={loginForm.rememberMe} onChange={(e) => setLoginForm({ ...loginForm, rememberMe: e.target.checked })} />
@@ -662,7 +685,7 @@ export function AccountLoginPage({ onAuthChanged }) {
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
                 {me && <button type="button" className="btn danger sm" onClick={doLogout}>Đăng xuất</button>}
-                <button type="submit" className="btn" disabled={!tier1}>Đăng nhập</button>
+                <button type="submit" className="btn">Đăng nhập</button>
               </div>
             </div>
           </form>
@@ -692,7 +715,7 @@ export function AccountLoginPage({ onAuthChanged }) {
             </>
           ) : (
             <div className="muted" style={{ padding: '16px 0' }}>
-              Vui lòng đăng nhập bên trái bằng tài khoản mẫu <code>admin / Admin@123</code> hoặc <code>kcs01 / Kcs@123</code> để xem hồ sơ và đổi mật khẩu.
+              Đăng nhập qua <b>MiniSSO</b> ở trên hoặc dùng tài khoản nội bộ ở khung bên trái để xem hồ sơ và đổi mật khẩu.
             </div>
           )}
         </div>

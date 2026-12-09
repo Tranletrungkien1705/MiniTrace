@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { api, fmtDateTime, fmtNum } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const PERIOD_BADGE = {
   LOCKED: 'dark',
@@ -84,6 +85,38 @@ export default function InvBalApprovalPage() {
 
   const isLocked = header?.status === 'LOCKED'
 
+  const approvalExportRef = useRef(null)
+  approvalExportRef.current = { tab, periodCode, logs }
+
+  useVinaPageExport({
+    onExcel: () => {
+      const cur = approvalExportRef.current
+      if (cur.tab === 'logs') {
+        return api.exportTableExcel({
+          title: `Nhật ký Thực thi Job ApprInvBal (${cur.periodCode || 'Hiện tại'})`,
+          subtitle: `${cur.logs.length} sự kiện`,
+          fileName: `MiniTrace-ApprInvBal-Logs-${cur.periodCode || 'cur'}`,
+          headers: ['Thời gian (UTC)', 'Hành động', 'Người thực hiện', 'Tóm tắt kết quả', 'Chi tiết'],
+          rows: cur.logs.map(lg => [fmtDateTime(lg.createdAtUtc), lg.actionType, lg.actor, lg.summary, lg.detailText || ''])
+        }).catch(e => setFlash({ ok: false, text: e.message }))
+      }
+      return api.exportApprovalExcel(cur.periodCode).catch(e => setFlash({ ok: false, text: e.message }))
+    },
+    onPdf: () => {
+      const cur = approvalExportRef.current
+      if (cur.tab === 'logs') {
+        return api.exportTablePdf({
+          title: `Nhật ký Thực thi Job ApprInvBal (${cur.periodCode || 'Hiện tại'})`,
+          subtitle: `${cur.logs.length} sự kiện`,
+          fileName: `MiniTrace-ApprInvBal-Logs-${cur.periodCode || 'cur'}`,
+          headers: ['Thời gian (UTC)', 'Hành động', 'Người thực hiện', 'Tóm tắt kết quả', 'Chi tiết'],
+          rows: cur.logs.map(lg => [fmtDateTime(lg.createdAtUtc), lg.actionType, lg.actor, lg.summary, lg.detailText || ''])
+        }).catch(e => setFlash({ ok: false, text: e.message }))
+      }
+      return api.exportApprovalPdf(cur.periodCode).catch(e => setFlash({ ok: false, text: e.message }))
+    }
+  }, [])
+
   return (
     <div>
       <div className="card-header-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
@@ -92,12 +125,6 @@ export default function InvBalApprovalPage() {
           <div className="muted">Đối soát tự động Sổ tồn kho (InvBalances) vs Tem Serial thực tế quét · Giải trình chênh lệch · Chốt InvBalanceMonthDtl &amp; Khóa kỳ</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn ghost sm" onClick={() => api.exportApprovalExcel(periodCode).catch(e => setFlash({ ok: false, text: e.message }))}>
-            <Icon name="order" size={14} /> Xuất Excel (.xlsx)
-          </button>
-          <button type="button" className="btn ghost sm" onClick={() => api.exportApprovalPdf(periodCode).catch(e => setFlash({ ok: false, text: e.message }))}>
-            <Icon name="printer" size={14} /> In / Tải PDF
-          </button>
           <button type="button" className="btn sm" disabled={isLocked} onClick={() => runAction(api.reconcile ? api.reconcile : api.runReconciliation)}>
             Chạy Đối soát Engine
           </button>

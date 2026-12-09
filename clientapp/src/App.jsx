@@ -1,10 +1,10 @@
 /**
- * App.jsx — Khung ứng dụng SPA 2-level Enterprise cho MiniTrace (InBrand GS1 Trace Pro).
- * - Top Navbar 56px (#065f46) với 5 phân hệ cấp 1 + Ctrl+K + Portal.
- * - Sub-Sidebar trắng sáng thu gọn được, chỉ hiển thị các màn hình thuộc phân hệ đang chọn.
- * - Định tuyến đầy đủ toàn bộ 18 màn hình nghiệp vụ 1:1.
+ * App.jsx — Khung ứng dụng SPA Single Collapsible Left Sidebar cho MiniTrace (InBrand GS1 Trace Pro).
+ * - Top Navbar 56px (#065f46) gọn gàng với Context Breadcrumb + MiniSSO OIDC + Ctrl+K + Portal.
+ * - Left Sidebar duy nhất với 5 phân hệ thu gọn được + Mobile Slide-Over Drawer (390×844).
+ * - Định tuyến đầy đủ 26 routes & export ngữ cảnh từng màn hình qua VinaPageExportContext.
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import DashboardPage from './pages/DashboardPage'
 import { TraceUnitsPage, TraceProductsPage, PublicTracePage } from './pages/TracePages'
@@ -19,11 +19,21 @@ import SupplierPortalPage from './pages/SupplierPortalPage'
 import InvBalApprovalPage from './pages/InvBalApprovalPage'
 import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
-import { Modal } from './components/Ui'
-import { VinaConsentCheckbox, VinaCopilotDrawer, submitVinaConsent } from './vinacore-ui/index.js'
+import { Badge, Modal } from './components/Ui'
+import { VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { api } from './api'
 
-const PORTAL_URL = 'https://minisso.onrender.com/portal'
+const SSO_AUTHORITY = 'https://minisso.onrender.com'
+const SSO_REGISTER_URL = `${SSO_AUTHORITY}/register`
+const PORTAL_URL = `${SSO_AUTHORITY}/portal`
+
+const SSO_ERROR_MESSAGES = {
+  access_denied: 'Bạn đã hủy yêu cầu đăng nhập trên MiniSSO.',
+  invalid_callback: 'Phiên phản hồi MiniSSO không hợp lệ hoặc thiếu tham số xác thực.',
+  state_expired: 'Phiên đăng nhập MiniSSO đã hết hạn, vui lòng thử lại.',
+  token_exchange_failed: 'Không đổi được mã xác thực với máy chủ MiniSSO. Vui lòng thử lại.',
+  missing_token: 'MiniSSO không trả về token truy cập hợp lệ.'
+}
 
 const NAV_MODULES = [
   {
@@ -137,70 +147,54 @@ function matchItem(loc, it) {
  * @param {{ currentUser: any }} props
  * @returns {JSX.Element}
  */
-function ConsentModal({ currentUser, onClose }) {
-  const [tier1, setTier1] = useState(true)
-  const [tier2, setTier2] = useState(true)
-  const [email, setEmail] = useState(currentUser?.email || (currentUser?.code ? `${currentUser.code}@minitrace.vn` : 'qa@minitrace.vn'))
-  const [fullName, setFullName] = useState(currentUser?.fullName || 'Chuyên viên QA/QC MiniTrace')
-  const [flash, setFlash] = useState(null)
-  const [busy, setBusy] = useState(false)
+function buildSsoLoginUrl() {
+  const rt = `${window.location.pathname || '/'}${window.location.search || ''}`
+  return `/api/auth/sso/login?returnTo=${encodeURIComponent(rt)}`
+}
 
-  const save = async (e) => {
-    e.preventDefault(); setFlash(null); setBusy(true)
-    try {
-      const saved = await submitVinaConsent('', {
-        userId: currentUser?.code || email.trim(),
-        email: email.trim(),
-        fullName: fullName.trim(),
-        role: (currentUser?.roles || [])[0] || 'QA/QC',
-        systemCode: 'MiniTrace',
-        consentProfileAndLogin: tier1,
-        consentPreferencesAndAiHistory: tier2
-      })
-      setFlash({ ok: true, text: `Đã lưu đồng thuận NĐ 13/2023 (v${saved.policyVersion || '2026.1'}).` })
-    } catch (ex) {
-      setFlash({ ok: false, text: ex.message })
-    } finally {
-      setBusy(false)
-    }
-  }
-
+function SessionModal({ ssoSession, currentUser, onLogout, onClose }) {
   return (
-    <Modal title="Quyền riêng tư & Đồng thuận Dữ liệu (NĐ 13/2023)" onClose={onClose}>
-      <form onSubmit={save}>
-        {flash && (
-          <div className={`flash ${flash.ok ? 'ok' : 'err'}`} style={{ marginBottom: 10 }}>
-            <span>{flash.text}</span>
-          </div>
-        )}
-        <div className="grid-2" style={{ marginBottom: 10 }}>
-          <div><label>Họ và tên *</label><input value={fullName} onChange={(e) => setFullName(e.target.value)} required /></div>
-          <div><label>Email *</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
-        </div>
-        <VinaConsentCheckbox
-          consentProfileAndLogin={tier1}
-          consentPreferencesAndAiHistory={tier2}
-          onChangeTier1={setTier1}
-          onChangeTier2={setTier2}
-          showError={!tier1}
-        />
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-          <button type="button" className="btn gray" onClick={onClose}>Đóng</button>
-          <button type="submit" className="btn" disabled={busy || !tier1}>{busy ? 'Đang lưu...' : 'Lưu đồng thuận'}</button>
-        </div>
-      </form>
+    <Modal
+      title="Phiên đăng nhập MiniSSO"
+      onClose={onClose}
+      footer={
+        <>
+          <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="btn ghost sm">
+            Mở VinaCore Portal ↗
+          </a>
+          <button type="button" className="btn danger sm" onClick={onLogout}>
+            Đăng xuất MiniSSO
+          </button>
+        </>
+      }
+    >
+      <dl className="dl">
+        <dt>Trạng thái SSO</dt>
+        <dd>{ssoSession?.authenticated ? <Badge text="Đã xác thực MiniSSO" css="success" /> : <Badge text="Phiên cục bộ" css="info" />}</dd>
+        <dt>Đơn vị (Tenant)</dt>
+        <dd className="mono"><b>{ssoSession?.tenant || currentUser?.dlCode || 'VinaCore'}</b></dd>
+        <dt>Người dùng</dt>
+        <dd><b>{ssoSession?.name || currentUser?.fullName || currentUser?.code || '—'}</b></dd>
+        <dt>Email</dt>
+        <dd className="mono">{ssoSession?.email || currentUser?.email || '—'}</dd>
+        <dt>Vai trò</dt>
+        <dd className="mono">{(ssoSession?.roles?.length ? ssoSession.roles : currentUser?.roles || ['User']).join(', ')}</dd>
+      </dl>
     </Modal>
   )
 }
 
-function Layout({ currentUser }) {
+function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [showConsent, setShowConsent] = useState(false)
+  const [showSessionModal, setShowSessionModal] = useState(false)
   const [navFilter, setNavFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
+  const [exportBusy, setExportBusy] = useState(false)
+  const [exportErr, setExportErr] = useState('')
   const location = useLocation()
   const navigate = useNavigate()
+  const { exportConfig } = useVinaPageExportContext()
 
   const matched = useMemo(() => {
     for (const mod of NAV_MODULES) {
@@ -214,18 +208,17 @@ function Layout({ currentUser }) {
     return { mod: NAV_MODULES[0], item: NAV_MODULES[0].items[0] }
   }, [location.pathname, location.search])
 
-  const [activeModId, setActiveModId] = useState(matched.mod.id)
+  const [openGroups, setOpenGroups] = useState(() => ({
+    overview: true,
+    master: true,
+    [matched.mod.id]: true
+  }))
 
   useEffect(() => {
-    setActiveModId((prev) => {
-      const current = NAV_MODULES.find((m) => m.id === prev)
-      if (current && current.items.some((it) => matchItem(location, it) || it.to.split('?')[0] === location.pathname)) {
-        return prev
-      }
-      return matched.mod.id
-    })
+    setOpenGroups((prev) => ({ ...prev, [matched.mod.id]: true }))
     setNavFilter('')
     setMobileNavOpen(false)
+    setExportErr('')
   }, [matched.mod.id, location.pathname, location.search])
 
   useEffect(() => {
@@ -243,31 +236,56 @@ function Layout({ currentUser }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const activeModule = useMemo(
-    () => NAV_MODULES.find((m) => m.id === activeModId) || NAV_MODULES[0],
-    [activeModId]
-  )
-
-  const filteredSubItems = useMemo(() => {
+  const filteredModules = useMemo(() => {
     const q = navFilter.trim().toLowerCase()
-    if (!q) return activeModule.items
-    return activeModule.items.filter((it) => it.label.toLowerCase().includes(q) || it.to.toLowerCase().includes(q))
-  }, [activeModule, navFilter])
+    return NAV_MODULES.map((mod) => ({
+      ...mod,
+      items: q
+        ? mod.items.filter((it) => it.label.toLowerCase().includes(q) || it.to.toLowerCase().includes(q) || mod.label.toLowerCase().includes(q))
+        : mod.items
+    })).filter((mod) => !q || mod.items.length > 0)
+  }, [navFilter])
 
   const flatItems = useMemo(
     () => NAV_MODULES.flatMap((m) => m.items.map((it) => ({ ...it, path: it.to, group: m.label }))),
     []
   )
 
-  const handleSelectModule = (mod) => {
-    setActiveModId(mod.id)
-    setNavFilter('')
-    setMobileNavOpen(false)
-    const staysInModule = mod.items.some((it) => matchItem(location, it))
-    if (!staysInModule && mod.items.length > 0) {
-      navigate(mod.items[0].to)
+  const toggleGroup = (id) => {
+    if (collapsed) {
+      setCollapsed(false)
+      setOpenGroups((prev) => ({ ...prev, [id]: true }))
+      return
+    }
+    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  const runPageExport = async (kind) => {
+    const fn = kind === 'excel' ? exportConfig?.onExcel : exportConfig?.onPdf
+    if (!fn) {
+      setExportErr('Màn hình này chưa sẵn sàng xuất dữ liệu. Vui lòng đợi dữ liệu tải xong.')
+      return
+    }
+    setExportBusy(true)
+    setExportErr('')
+    try {
+      await fn()
+    } catch (e) {
+      setExportErr(e?.message || 'Lỗi xuất tệp.')
+    } finally {
+      setExportBusy(false)
     }
   }
+
+  const ssoDisplayName = ssoSession?.authenticated
+    ? `[${ssoSession.tenant || 'VinaCore'}] ${ssoSession.name || ssoSession.email || 'Tài khoản'}`
+    : null
+
+  const copilotRoles = ssoSession?.authenticated && ssoSession?.roles?.length
+    ? ssoSession.roles.join(', ')
+    : currentUser
+      ? (currentUser.sysAdmin ? 'Admin, QA/QC' : currentUser.code?.startsWith('kcs') ? 'QA/QC' : 'QL NCC')
+      : 'Guest (Truy xuất công khai)'
 
   return (
     <div className="mt-shell">
@@ -289,20 +307,11 @@ function Layout({ currentUser }) {
           </div>
         </Link>
 
-        <nav className="mt-top-tabs" aria-label="Phân hệ chính">
-          {NAV_MODULES.map((mod) => (
-            <button
-              key={mod.id}
-              type="button"
-              className={`mt-top-tab ${activeModule.id === mod.id ? 'active' : ''}`}
-              onClick={() => handleSelectModule(mod)}
-              data-module={mod.id}
-            >
-              <Icon name={mod.icon} size={15} />
-              <span>{mod.label}</span>
-            </button>
-          ))}
-        </nav>
+        <div className="mt-top-context" aria-label="Ngữ cảnh màn hình hiện tại">
+          <span className="mt-top-crumb-group">{matched.mod.label}</span>
+          <span className="mt-top-crumb-sep">›</span>
+          <span className="mt-top-crumb-page">{matched.item.label}</span>
+        </div>
 
         <div className="mt-top-right">
           <button type="button" className="mt-top-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh chức năng (Ctrl+K)">
@@ -310,6 +319,22 @@ function Layout({ currentUser }) {
             <span>Tìm nhanh</span>
             <span className="mt-kbd">Ctrl+K</span>
           </button>
+          {ssoDisplayName ? (
+            <button
+              type="button"
+              className="mt-sso-user-btn"
+              onClick={() => setShowSessionModal(true)}
+              title="Xem phiên MiniSSO & Đăng xuất"
+            >
+              <Icon name="users" size={13} />
+              <span>{ssoDisplayName}</span>
+            </button>
+          ) : (
+            <a href={buildSsoLoginUrl()} className="mt-top-btn" title="Đăng nhập một lần qua MiniSSO">
+              <Icon name="lock" size={13} />
+              <span>Đăng nhập MiniSSO</span>
+            </a>
+          )}
           <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="mt-top-btn">
             <span>Portal</span>
             <Icon name="external" size={13} />
@@ -325,9 +350,9 @@ function Layout({ currentUser }) {
             aria-hidden="true"
           />
         )}
-        <aside className={`mt-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`} aria-label="Menu phân hệ đang chọn">
+        <aside className={`mt-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`} aria-label="Menu điều hướng chính">
           <div className="mt-sidebar-head">
-            <span className="mt-sidebar-title" title={activeModule.label}>{activeModule.label}</span>
+            <span className="mt-sidebar-title">Phân hệ MiniTrace</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <button
                 type="button"
@@ -354,32 +379,57 @@ function Layout({ currentUser }) {
             <input
               value={navFilter}
               onChange={(e) => setNavFilter(e.target.value)}
-              placeholder="Lọc màn hình…"
-              aria-label="Lọc màn hình trong phân hệ"
+              placeholder="Lọc màn hình, Master…"
+              aria-label="Lọc màn hình điều hướng"
             />
           </div>
 
           <nav className="mt-subnav">
-            {filteredSubItems.map((it, idx) => {
-              const prevSec = idx > 0 ? filteredSubItems[idx - 1].section : null
-              const showSection = Boolean(it.section && it.section !== prevSec)
+            {filteredModules.map((mod) => {
+              const isFiltering = Boolean(navFilter.trim())
+              const isOpen = isFiltering || collapsed || Boolean(openGroups[mod.id])
+              const hasActiveItem = mod.items.some((it) => matchItem(location, it))
               return (
-                <React.Fragment key={it.to}>
-                  {showSection && <div className="mt-subnav-group">{it.section}</div>}
-                  <NavLink
-                    to={it.to}
-                    end={it.end}
-                    title={it.label}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={() => `mt-sublink ${matchItem(location, it) ? 'active' : ''}`}
+                <div key={mod.id} style={{ marginBottom: 4 }}>
+                  <button
+                    type="button"
+                    className={`mt-nav-group-btn ${hasActiveItem ? 'active' : ''}`}
+                    onClick={() => toggleGroup(mod.id)}
+                    aria-expanded={isOpen}
+                    title={mod.label}
                   >
-                    <Icon name={it.icon} size={15} />
-                    <span>{it.label}</span>
-                  </NavLink>
-                </React.Fragment>
+                    <span className="mt-nav-group-meta">
+                      <Icon name={mod.icon} size={14} />
+                      <span className="mt-nav-group-label">{mod.label}</span>
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <span className="mt-nav-group-count">{mod.items.length}</span>
+                      <span className="mt-nav-group-chevron" style={{ fontSize: 10 }}>{isOpen ? '▾' : '▸'}</span>
+                    </span>
+                  </button>
+                  {isOpen && mod.items.map((it, idx) => {
+                    const prevSec = idx > 0 ? mod.items[idx - 1].section : null
+                    const showSection = !collapsed && Boolean(it.section && it.section !== prevSec)
+                    return (
+                      <React.Fragment key={`${mod.id}:${it.to}`}>
+                        {showSection && <div className="mt-subnav-group">{it.section}</div>}
+                        <NavLink
+                          to={it.to}
+                          end={it.end}
+                          title={it.label}
+                          onClick={() => setMobileNavOpen(false)}
+                          className={() => `mt-sublink ${matchItem(location, it) ? 'active' : ''}`}
+                        >
+                          <Icon name={it.icon} size={15} />
+                          <span>{it.label}</span>
+                        </NavLink>
+                      </React.Fragment>
+                    )
+                  })}
+                </div>
               )
             })}
-            {filteredSubItems.length === 0 && (
+            {filteredModules.length === 0 && (
               <div className="muted center" style={{ padding: '14px 8px', fontSize: 12 }}>
                 Không tìm thấy mục phù hợp.
               </div>
@@ -387,16 +437,18 @@ function Layout({ currentUser }) {
           </nav>
 
           <div className="mt-sidebar-foot">
-            <button
-              type="button"
-              onClick={() => { setShowConsent(true); setMobileNavOpen(false) }}
-              style={{ background: 'none', border: 'none', padding: 0, color: 'var(--brand)', fontWeight: 600, fontSize: 11.5, cursor: 'pointer' }}
-            >
-              NĐ 13/2023
-            </button>
-            <button type="button" className="btn xs ghost" onClick={() => { navigate('/login'); setMobileNavOpen(false) }}>
-              {currentUser ? `@${currentUser.code}` : 'Đăng nhập'}
-            </button>
+            <a href={SSO_REGISTER_URL} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, fontSize: 11.5 }}>
+              Đăng ký MiniSSO ↗
+            </a>
+            {ssoSession?.authenticated ? (
+              <button type="button" className="btn xs ghost" onClick={() => { setShowSessionModal(true); setMobileNavOpen(false) }}>
+                Tài khoản
+              </button>
+            ) : (
+              <button type="button" className="btn xs ghost" onClick={() => { navigate('/login'); setMobileNavOpen(false) }}>
+                {currentUser ? `@${currentUser.code}` : 'Đăng nhập'}
+              </button>
+            )}
           </div>
         </aside>
 
@@ -413,14 +465,18 @@ function Layout({ currentUser }) {
               <button
                 type="button"
                 className="btn ghost sm"
-                onClick={() => api.exportTraceExcel().catch(e => alert(e.message))}
+                disabled={exportBusy}
+                onClick={() => runPageExport('excel')}
+                title="Xuất Excel theo dữ liệu màn hình hiện tại"
               >
                 <Icon name="order" size={14} /> Xuất Excel (.xlsx)
               </button>
               <button
                 type="button"
                 className="btn ghost sm"
-                onClick={() => api.exportTracePdf().catch(e => alert(e.message))}
+                disabled={exportBusy}
+                onClick={() => runPageExport('pdf')}
+                title="In / Tải PDF theo dữ liệu màn hình hiện tại"
               >
                 <Icon name="printer" size={14} /> In / Tải PDF
               </button>
@@ -429,6 +485,18 @@ function Layout({ currentUser }) {
           </div>
 
           <main className="content-body">
+            {ssoError && (
+              <div className="flash err" style={{ marginBottom: 14 }}>
+                <span><b>Lỗi đăng nhập MiniSSO:</b> {SSO_ERROR_MESSAGES[ssoError] || ssoError}</span>
+                <button type="button" className="btn xs gray" onClick={onDismissSsoError}>×</button>
+              </div>
+            )}
+            {exportErr && (
+              <div className="flash err" style={{ marginBottom: 14 }}>
+                <span>{exportErr}</span>
+                <button type="button" className="btn xs gray" onClick={() => setExportErr('')}>×</button>
+              </div>
+            )}
             <Outlet />
           </main>
         </div>
@@ -440,13 +508,23 @@ function Layout({ currentUser }) {
         items={flatItems}
         onNavigate={(path) => navigate(path)}
       />
-      {showConsent && <ConsentModal currentUser={currentUser} onClose={() => setShowConsent(false)} />}
+      {showSessionModal && (
+        <SessionModal
+          ssoSession={ssoSession}
+          currentUser={currentUser}
+          onLogout={async () => {
+            setShowSessionModal(false)
+            await onLogout()
+          }}
+          onClose={() => setShowSessionModal(false)}
+        />
+      )}
       <VinaCopilotDrawer
-        key={currentUser?.code || 'guest'}
+        key={ssoSession?.email || currentUser?.code || 'guest'}
         botName="TraceCopilot"
         providerLabel="Gemini 3.5 Flash"
-        roleLabel={currentUser ? (currentUser.sysAdmin ? 'Admin, QA/QC' : currentUser.code?.startsWith('kcs') ? 'QA/QC' : 'QL NCC') : 'Guest (Truy xuất công khai)'}
-        welcomeMessage="Xin chào! Tôi là TraceCopilot (Gemini 3.5 Flash AI v1.2.0) — trợ lý truy xuất GS1, kiểm soát chất lượng QA/QC & đối soát tồn kho ApprInvBal."
+        roleLabel={copilotRoles}
+        welcomeMessage="Xin chào! Tôi là TraceCopilot (Gemini 3.5 Flash AI v1.3.0) — trợ lý truy xuất GS1, kiểm soát chất lượng QA/QC & đối soát tồn kho ApprInvBal."
         suggestedPrompts={[
           'Truy xuất nguồn gốc mã tem hoặc lô hàng',
           'Xem danh sách lô nhà cung cấp chờ duyệt bizSupplier',
@@ -464,48 +542,100 @@ function EnterpriseOpsRouter() {
 }
 
 /**
- * Thành phần gốc điều phối router của ứng dụng MiniTrace.
+ * Thành phần gốc điều phối router và MiniSSO OIDC cho ứng dụng MiniTrace.
  * @returns {JSX.Element}
  */
 export default function App() {
   const [currentUser, setCurrentUser] = useState(null)
+  const [ssoSession, setSsoSession] = useState(null)
+  const [ssoError, setSsoError] = useState('')
 
-  useEffect(() => {
-    api.authMe().then((r) => {
-      if (r.data?.authenticated) setCurrentUser(r.data.user)
-    }).catch((err) => { console.warn('authMe skipped:', err?.message || err) })
+  const refreshAuth = useCallback(async () => {
+    const [ssoRes, localRes] = await Promise.allSettled([api.ssoSession(), api.authMe()])
+    if (ssoRes.status === 'fulfilled') setSsoSession(ssoRes.value.data)
+    if (localRes.status === 'fulfilled') {
+      setCurrentUser(localRes.value.data?.authenticated ? localRes.value.data.user : null)
+    }
   }, [])
 
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search)
+    const errCode = sp.get('sso_error')
+    if (errCode) {
+      setSsoError(errCode)
+      sp.delete('sso_error')
+      const qs = sp.toString()
+      window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`)
+    }
+    refreshAuth()
+  }, [refreshAuth])
+
+  const handleLogout = useCallback(async () => {
+    const wasSso = Boolean(ssoSession?.authenticated)
+    await api.authLogout().catch(() => {})
+    const res = await api.ssoLogout().catch(() => null)
+    setCurrentUser(null)
+    setSsoSession((prev) => (prev ? { ...prev, authenticated: false, name: null, email: null, roles: [] } : null))
+    if (wasSso && res?.data?.ssoLogoutUrl) {
+      window.location.href = res.data.ssoLogoutUrl
+    }
+  }, [ssoSession])
+
   return (
-    <Routes>
-      <Route path="/" element={<Layout currentUser={currentUser} />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="units" element={<TraceUnitsPage />} />
-        <Route path="products" element={<TraceProductsPage />} />
-        <Route path="trace" element={<PublicTracePage />} />
-        <Route path="recalls" element={<RecallImpactPage />} />
-        <Route path="pallets" element={<PalletHierarchyPage />} />
-        <Route path="pin-verify" element={<BrandPinPage />} />
-        <Route path="serial-balance" element={<SerialBalancePage />} />
-        <Route path="serial-scan" element={<SerialScanWorkspacePage />} />
-        <Route path="can-box-replace" element={<CanBoxReplacePage />} />
-        <Route path="secrets-boxes" element={<SecretsAndBoxesPage />} />
-        <Route path="inv-in" element={<InvInFGPage />} />
-        <Route path="inv-out" element={<InvOutFGPage />} />
-        <Route path="reports" element={<ReportsPage />} />
-        <Route path="mst-part" element={<MstPartPage />} />
-        <Route path="mst-org" element={<MstOrgMasterPage />} />
-        <Route path="mst-district" element={<MstOrgMasterPage initialTab="geo" />} />
-        <Route path="media-library" element={<MediaLibraryPage />} />
-        <Route path="sys-admin" element={<SystemAdminPage />} />
-        <Route path="sys-group" element={<SystemAdminPage initialTab="groups" />} />
-        <Route path="khuyen-mai" element={<SystemAdminPage initialTab="notify" />} />
-        <Route path="supplier-portal" element={<SupplierPortalPage />} />
-        <Route path="inv-bal-approval" element={<InvBalApprovalPage />} />
-        <Route path="enterprise-ops" element={<EnterpriseOpsRouter />} />
-        <Route path="contact" element={<ContactSupportPage />} />
-        <Route path="login" element={<AccountLoginPage onAuthChanged={setCurrentUser} />} />
-      </Route>
-    </Routes>
+    <VinaPageExportProvider>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <Layout
+              currentUser={currentUser}
+              ssoSession={ssoSession}
+              ssoError={ssoError}
+              onDismissSsoError={() => setSsoError('')}
+              onLogout={handleLogout}
+            />
+          }
+        >
+          <Route index element={<DashboardPage />} />
+          <Route path="units" element={<TraceUnitsPage />} />
+          <Route path="products" element={<TraceProductsPage />} />
+          <Route path="trace" element={<PublicTracePage />} />
+          <Route path="recalls" element={<RecallImpactPage />} />
+          <Route path="pallets" element={<PalletHierarchyPage />} />
+          <Route path="pin-verify" element={<BrandPinPage />} />
+          <Route path="serial-balance" element={<SerialBalancePage />} />
+          <Route path="serial-scan" element={<SerialScanWorkspacePage />} />
+          <Route path="can-box-replace" element={<CanBoxReplacePage />} />
+          <Route path="secrets-boxes" element={<SecretsAndBoxesPage />} />
+          <Route path="inv-in" element={<InvInFGPage />} />
+          <Route path="inv-out" element={<InvOutFGPage />} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="mst-part" element={<MstPartPage />} />
+          <Route path="mst-org" element={<MstOrgMasterPage />} />
+          <Route path="mst-district" element={<MstOrgMasterPage initialTab="geo" />} />
+          <Route path="media-library" element={<MediaLibraryPage />} />
+          <Route path="sys-admin" element={<SystemAdminPage />} />
+          <Route path="sys-group" element={<SystemAdminPage initialTab="groups" />} />
+          <Route path="khuyen-mai" element={<SystemAdminPage initialTab="notify" />} />
+          <Route path="supplier-portal" element={<SupplierPortalPage />} />
+          <Route path="inv-bal-approval" element={<InvBalApprovalPage />} />
+          <Route path="enterprise-ops" element={<EnterpriseOpsRouter />} />
+          <Route path="contact" element={<ContactSupportPage />} />
+          <Route
+            path="login"
+            element={
+              <AccountLoginPage
+                ssoSession={ssoSession}
+                onLogout={handleLogout}
+                onAuthChanged={async (u) => {
+                  setCurrentUser(u)
+                  await refreshAuth()
+                }}
+              />
+            }
+          />
+        </Route>
+      </Routes>
+    </VinaPageExportProvider>
   )
 }

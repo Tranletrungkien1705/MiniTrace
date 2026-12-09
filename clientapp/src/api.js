@@ -190,7 +190,9 @@ export const api = {
   contactInfo: (q) => req(`${v1}/system/contact${qs({ q })}`),
   submitContact: (b) => req(`${v1}/system/contact`, { method: 'POST', body: b }),
 
-  // Auth & Session
+  // Auth & Session (MiniSSO OIDC + local SysUser fallback)
+  ssoSession: () => req('/api/auth/session'),
+  ssoLogout: () => req('/api/auth/logout', { method: 'POST' }),
   authMe: () => req(`${v1}/auth/me`),
   authLogin: (b) => req(`${v1}/auth/login`, { method: 'POST', body: b }),
   authLogout: () => req(`${v1}/auth/logout`, { method: 'POST' }),

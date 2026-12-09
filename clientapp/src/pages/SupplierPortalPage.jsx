@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const STATUS_BADGE = {
   APPROVED: 'success',
@@ -145,6 +146,49 @@ export default function SupplierPortalPage() {
     } catch (err) { setFlash({ ok: false, text: err.message }) }
   }
 
+  const supExportRef = useRef(null)
+  supExportRef.current = () => {
+    if (tab === 'lots') {
+      return {
+        title: 'Cổng NCC — Danh sách Khai báo Lô & CoA/CoO',
+        subtitle: `Tổng số dòng: ${totalCount}`,
+        fileName: 'MiniTrace-NCC-LoCoA',
+        headers: ['Mã HS', 'Mã NCC', 'Mã SP', 'Số lô', 'Số lượng', 'CoA', 'Trạng thái'],
+        rows: rows.map(l => [l.submissionNo, l.supCode, l.partCode, l.lotNo, l.quantity, l.coaRefNo || l.coaFileName || '', l.approvalStatus])
+      }
+    }
+    if (tab === 'asns') {
+      return {
+        title: 'Cổng NCC — Vận đơn Giao hàng ASN Tracking',
+        subtitle: `Tổng số dòng: ${totalCount}`,
+        fileName: 'MiniTrace-NCC-ASN',
+        headers: ['Số ASN', 'Mã NCC', 'Mã HS Lô', 'Kho đích', 'SL Giao', 'SL Nhận', 'Dự kiến đến', 'Trạng thái'],
+        rows: rows.map(a => [a.asnNo, a.supCode, a.submissionNo, a.invCode, a.shippedQty, a.receivedQty, a.expectedArrival || '', a.status])
+      }
+    }
+    if (tab === 'recalls') {
+      return {
+        title: 'Cổng NCC — Phản hồi Thu hồi Lô',
+        subtitle: `Tổng số dòng: ${totalCount}`,
+        fileName: 'MiniTrace-NCC-ThuHoi',
+        headers: ['Mã phản hồi', 'Lệnh thu hồi', 'Mã NCC', 'Số lô', 'Ảnh hưởng', 'Cách ly', 'Trạng thái'],
+        rows: rows.map(r => [r.responseNo, r.recallRefNo, r.supCode, r.lotNo, r.affectedQty, r.quarantinedQty, r.status])
+      }
+    }
+    return {
+      title: 'Cổng NCC — Danh sách Nhà cung cấp & Onboarding',
+      subtitle: `Tổng số NCC: ${totalCount}`,
+      fileName: 'MiniTrace-NCC-Suppliers',
+      headers: ['Mã NCC', 'Tên Nhà cung cấp', 'Loại', 'MST', 'Chứng chỉ ISO', 'Trạng thái'],
+      rows: rows.map(s => [s.supCode, s.supName, s.supType, s.taxCode || '', s.certIso || '', s.onboardingStatus])
+    }
+  }
+
+  useVinaPageExport({
+    onExcel: () => api.exportTableExcel(supExportRef.current()).catch(e => setFlash({ ok: false, text: e.message })),
+    onPdf: () => api.exportTablePdf(supExportRef.current()).catch(e => setFlash({ ok: false, text: e.message }))
+  }, [])
+
   return (
     <div>
       <div className="card-header-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
@@ -153,12 +197,6 @@ export default function SupplierPortalPage() {
           <div className="muted">Quản trị Onboarding Nhà cung cấp · Khai báo Lô &amp; CoA/CoO · Vận đơn ASN đồng bộ Truy xuất · Phản hồi Thu hồi</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn ghost sm" onClick={() => api.exportSupplierExcel().catch(e => setFlash({ ok: false, text: e.message }))}>
-            <Icon name="order" size={14} /> Xuất Excel (.xlsx)
-          </button>
-          <button type="button" className="btn ghost sm" onClick={() => api.exportSupplierPdf().catch(e => setFlash({ ok: false, text: e.message }))}>
-            <Icon name="printer" size={14} /> In / Tải PDF
-          </button>
           <button
             type="button"
             className="btn sm"

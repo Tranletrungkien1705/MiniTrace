@@ -1,10 +1,9 @@
 /* ============================================================================
-   VinaCore Enterprise 2-Level Layout — MiniTrace (Forest Supply Traceability)
-   - Solid Brand Top Navbar (56px, #065f46) with 5 top-level module tabs
-   - Clean Light White Collapsible Left Sub-Sidebar (236px) showing ONLY active module items
+   VinaCore Enterprise Single-Sidebar Layout — MiniTrace (Forest Supply Traceability)
+   - Solid Brand Top Navbar (56px, #065f46) with Context Breadcrumb + MiniSSO Auth + Ctrl+K
+   - Clean Light White Collapsible Left Sidebar (256px) with all 5 module groups + Mobile Drawer
    - Spacious Crisp Workspace (#f6f8fb) + Executive KPI Cards, SVG Charts, Workflow Stepper
    ============================================================================ */
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
   --brand: #065f46;
@@ -73,20 +72,28 @@ code, .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Conso
 .mt-brand-name { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; color: #fff; }
 .mt-brand-sub { font-size: 10.5px; color: rgba(255,255,255,0.8); font-weight: 500; }
 
-.mt-top-tabs { display: flex; align-items: stretch; gap: 4px; height: 100%; overflow-x: auto; flex: 1; padding: 0 8px; scrollbar-width: none; }
-.mt-top-tabs::-webkit-scrollbar { display: none; }
-.mt-top-tab {
-  border: none; background: transparent; color: rgba(255,255,255,0.84);
-  padding: 0 14px; font-family: inherit; font-size: 13.5px; font-weight: 600;
-  cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
-  position: relative; transition: color .14s, background .14s; flex-shrink: 0;
+.mt-top-context {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;
+  padding: 0 8px; color: rgba(255,255,255,0.92); font-size: 13px; overflow: hidden;
 }
-.mt-top-tab:hover { color: #fff; background: rgba(255,255,255,0.1); }
-.mt-top-tab.active { color: #fff; font-weight: 700; background: rgba(255,255,255,0.08); }
-.mt-top-tab.active::after {
-  content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px;
-  background: #ffffff; border-radius: 3px 3px 0 0;
+.mt-top-crumb-group {
+  color: rgba(255,255,255,0.78); font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
 }
+.mt-top-crumb-sep { color: rgba(255,255,255,0.48); flex-shrink: 0; }
+.mt-top-crumb-page {
+  color: #fff; font-weight: 700; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+
+.mt-sso-user-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+  border-radius: 999px; border: 1px solid rgba(255,255,255,0.3);
+  background: rgba(255,255,255,0.16); color: #fff; font-family: inherit;
+  font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+}
+.mt-sso-user-btn:hover { background: rgba(255,255,255,0.25); }
 
 .mt-top-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .mt-top-btn {
@@ -102,7 +109,7 @@ code, .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Conso
 
 /* Clean Light White Sub-Sidebar (showing ONLY active module items) */
 .mt-sidebar {
-  width: 236px; min-width: 236px; background: #ffffff; border-right: 1px solid var(--border);
+  width: 256px; min-width: 256px; background: #ffffff; border-right: 1px solid var(--border);
   display: flex; flex-direction: column; position: sticky; top: 56px; height: calc(100vh - 56px);
   transition: width .18s ease, min-width .18s ease; z-index: 20;
 }
@@ -137,6 +144,29 @@ code, .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Conso
   color: var(--text-muted); padding: 10px 10px 4px; margin-top: 4px;
 }
 .mt-subnav-group:first-child { margin-top: 0; padding-top: 4px; }
+.mt-nav-group-btn {
+  width: 100%; border: none; background: transparent; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 10px; margin-top: 4px; border-radius: 8px;
+  font-family: inherit; font-size: 12px; font-weight: 700; color: var(--brand);
+  text-transform: uppercase; letter-spacing: 0.03em; transition: background .12s;
+}
+.mt-nav-group-btn:hover { background: #f1f5f9; }
+.mt-nav-group-btn.active { background: var(--brand-soft); }
+.mt-nav-group-meta {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+}
+.mt-nav-group-label {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mt-nav-group-count {
+  font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+  background: #f1f5f9; color: var(--text-muted); flex-shrink: 0;
+}
+.mt-sidebar.collapsed .mt-nav-group-btn { justify-content: center; padding: 9px; }
+.mt-sidebar.collapsed .mt-nav-group-label,
+.mt-sidebar.collapsed .mt-nav-group-count,
+.mt-sidebar.collapsed .mt-nav-group-chevron { display: none; }
 .mt-sublink {
   display: flex; align-items: center; gap: 9px; padding: 9px 11px; margin: 2px 0;
   border-radius: 8px; color: #334155; text-decoration: none; font-size: 13px; font-weight: 500;
@@ -200,7 +230,8 @@ h3 { font-size: 14.5px; margin: 0 0 8px; font-weight: 700; }
 .delta-down { color: var(--err); background: var(--err-bg); padding: 1px 7px; border-radius: 99px; font-weight: 700; font-size: 11px; }
 
 .charts-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; margin-bottom: 18px; }
-@media (max-width: 1024px) { .charts-grid { grid-template-columns: 1fr; } }
+.charts-grid.split-media { grid-template-columns: 320px 1fr; }
+@media (max-width: 1024px) { .charts-grid, .charts-grid.split-media { grid-template-columns: 1fr; } }
 
 /* Layout helpers (backward-compatible across all existing pages) */
 .grid { display: grid; gap: 14px; }
@@ -389,10 +420,8 @@ tr.selected td { background: var(--brand-soft); }
 .recall-alert-title { font-weight: 800; font-size: 13.5px; display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 
 @media (max-width: 1024px) {
-  .mt-topbar { padding: 6px 12px; gap: 8px; flex-wrap: wrap; height: auto; min-height: 54px; }
-  .mt-brand-sub { display: none; }
-  .mt-top-tabs { order: 3; flex: 1 0 100%; padding: 4px 0 2px; border-top: 1px solid rgba(255,255,255,0.14); }
-  .mt-top-tab { padding: 6px 10px; font-size: 12.5px; }
+  .mt-topbar { padding: 6px 12px; gap: 8px; height: auto; min-height: 54px; }
+  .mt-brand-sub, .mt-top-context { display: none; }
   .mt-sidebar {
     position: fixed; top: 0; left: 0; bottom: 0; width: min(290px, 84vw); min-width: 0; height: 100dvh;
     z-index: 1200; transform: translateX(-100%); transition: transform 0.22s ease; box-shadow: var(--shadow-lg);

@@ -6,7 +6,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum, STAGES } from '../api'
 import { Badge, DetailDrawer, Field, Flash } from '../components/Ui'
 import { EnterpriseBarChart, EnterpriseDonutChart, Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
-import { VinaWorkflowMap } from '../vinacore-ui/index.js'
+import { VinaWorkflowMap, useVinaPageExport } from '../vinacore-ui/index.js'
 
 const STAGE_SHORT = [
   'Sản xuất',
@@ -60,6 +60,11 @@ export default function DashboardPage() {
   }
 
   useEffect(() => { load() }, [])
+
+  useVinaPageExport({
+    onExcel: () => api.exportTraceExcel().catch(e => setErr(e.message)),
+    onPdf: () => api.exportTracePdf().catch(e => setErr(e.message))
+  }, [])
 
   const openUnitDrawer = async (id) => {
     setSelectedUnitId(id)
@@ -248,12 +253,6 @@ export default function DashboardPage() {
           <div className="muted">Giám sát chuỗi truy xuất 8 chặng GS1 và tồn kho tem xác thực</div>
         </div>
         <div className="sp" />
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTraceExcel().catch(e => setErr(e.message))}>
-          <Icon name="order" size={14} /> Xuất Excel (.xlsx)
-        </button>
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTracePdf().catch(e => setErr(e.message))}>
-          <Icon name="printer" size={14} /> In / Tải PDF
-        </button>
         <button type="button" className="btn ghost sm" onClick={load}>↻ Làm mới dữ liệu</button>
       </div>
 

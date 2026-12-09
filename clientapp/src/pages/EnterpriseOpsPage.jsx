@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { api, fmtDateTime, fmtNum } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
   const [tab, setTab] = useState(initialTab)
@@ -102,20 +103,82 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
     } catch (err) { setFlash({ ok: false, text: err.message }) }
   }
 
+  const exportRef = useRef(null)
+  exportRef.current = () => {
+    if (tab === 'verified') {
+      return {
+        title: 'Danh sách Tem VerifiedID & Trạng thái Xác thực',
+        subtitle: `Tổng số bản ghi: ${vidData.totalCount}`,
+        fileName: 'MiniTrace-VerifiedID',
+        headers: ['IDNo', 'PIN', 'Mã SP', 'Số lô', 'Kho', 'Mã hộp', 'Mã thùng', 'Lượt quét', 'Thu hồi', 'Khóa'],
+        rows: (vidData.items || []).map(v => [v.idNo, v.pin, v.productCode, v.productionLotNo || '', v.invCode, v.boxNo || '', v.canNo || '', v.scanCount ?? 0, v.flagRecall === '1' ? 'Thu hồi' : 'Không', v.flagBlock === '1' ? 'Khóa' : 'Không'])
+      }
+    }
+    if (tab === 'mapbox') {
+      return {
+        title: 'Danh sách Đóng gói Tem ID vào Hộp (MapIDInBox)',
+        subtitle: `Tổng số bản ghi: ${boxData.totalCount}`,
+        fileName: 'MiniTrace-MapIDInBox',
+        headers: ['BoxNo', 'IDNo', 'Kho', 'Mã SP', 'Hộp tham chiếu', 'Ngày ghép'],
+        rows: (boxData.items || []).map(m => [m.boxNo, m.idNo, m.invCode, m.productCode, m.refBoxNo || '', fmtDateTime(m.dTimeCreate)])
+      }
+    }
+    if (tab === 'sync') {
+      return {
+        title: 'Hàng đợi Đồng bộ QueSync & Chỉ mục ELTS',
+        subtitle: `Hàng đợi: ${queList.totalCount} · Lịch sử ELTS: ${eltsLogs.totalCount}`,
+        fileName: 'MiniTrace-QueSync-ELTS',
+        headers: ['QueueNo', 'Loại', 'RefKey', 'Trạng thái', 'Retry', 'Thời gian tạo'],
+        rows: (queList.items || []).map(it => [it.queueNo, it.queueType, it.refKey, it.status, it.retryCount ?? 0, fmtDateTime(it.createdAtUtc)])
+      }
+    }
+    if (tab === 'nnt') {
+      return {
+        title: 'Danh mục Người nộp thuế (Mst_NNT)',
+        subtitle: `Tổng số doanh nghiệp: ${nntData.totalCount}`,
+        fileName: 'MiniTrace-MstNNT',
+        headers: ['MST', 'Tên Doanh nghiệp / NNT', 'GLN', 'Đại diện PL', 'Trạng thái ĐK'],
+        rows: (nntData.items || []).map(n => [n.mst, n.nntFullName, n.gln || '', n.presentBy || '', n.registerStatus])
+      }
+    }
+    if (tab === 'osinos') {
+      return {
+        title: 'Danh sách Đơn hàng & Bản quyền OSInos',
+        subtitle: `${licenses.length} license · ${orders.length} đơn gia hạn`,
+        fileName: 'MiniTrace-OSInos',
+        headers: ['Mã đơn', 'Gói cước', 'MST', 'Tổng tiền (VNĐ)', 'Trạng thái'],
+        rows: (orders || []).map(o => [o.orderNo, o.packageCode, o.mst || '', o.totalAmount ?? 0, o.status])
+      }
+    }
+    if (rsTab === 'balance') {
+      return {
+        title: 'ReportServer — Tổng hợp Tồn Kho & Serial',
+        subtitle: `${(rsBal.rows || []).length} dòng tồn kho`,
+        fileName: 'MiniTrace-ReportServer-TonKho',
+        headers: ['Kho', 'Mã SP', 'Tổng OK', 'Khả dụng OK', 'Tổng NG'],
+        rows: (rsBal.rows || []).map(b => [b.invCode, b.partCode, b.qtyTotalOK, b.qtyAvailOK, b.qtyTotalNG])
+      }
+    }
+    return {
+      title: 'ReportServer — Báo cáo Chứng từ & Hóa đơn',
+      subtitle: `${rsRows.length} chứng từ`,
+      fileName: 'MiniTrace-ReportServer-ChungTu',
+      headers: ['Số chứng từ', 'Loại', 'Đối tượng', 'Kho / Gói', 'Trạng thái', 'Ngày phát sinh', 'Ghi chú'],
+      rows: (rsRows || []).map(r => [r.invoiceNo, r.sourceType, r.refCode, r.invCode, r.status, r.issuedAt, r.remark || ''])
+    }
+  }
+
+  useVinaPageExport({
+    onExcel: () => api.exportTableExcel(exportRef.current()).catch(e => setFlash({ ok: false, text: e.message })),
+    onPdf: () => api.exportTablePdf(exportRef.current()).catch(e => setFlash({ ok: false, text: e.message }))
+  }, [])
+
   return (
     <div>
       <div className="card-header-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
         <div>
           <h1>Trung tâm Vận hành InBrand Pro (7 Phân hệ Tích hợp)</h1>
           <div className="muted">InvInventoryVerifiedID · MapIDInBox · ELTS &amp; QueSync · Mst_NNT · OSInos License · ReportServer</div>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn ghost sm" onClick={() => api.exportTraceExcel().catch(e => setFlash({ ok: false, text: e.message }))}>
-            <Icon name="order" size={14} /> Xuất Excel (.xlsx)
-          </button>
-          <button type="button" className="btn ghost sm" onClick={() => api.exportTracePdf().catch(e => setFlash({ ok: false, text: e.message }))}>
-            <Icon name="printer" size={14} /> In / Tải PDF
-          </button>
         </div>
       </div>
 

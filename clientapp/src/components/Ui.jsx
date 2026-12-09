@@ -1,25 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export function ExportButtons({ getPayload, onError }) {
-  return (
-    <>
-      <button
-        type="button"
-        className="btn ghost sm"
-        onClick={() => api.exportTableExcel(getPayload()).catch((e) => onError?.(e.message))}
-      >
-        Xuất Excel (.xlsx)
-      </button>
-      <button
-        type="button"
-        className="btn ghost sm"
-        onClick={() => api.exportTablePdf(getPayload()).catch((e) => onError?.(e.message))}
-      >
-        In / Tải PDF
-      </button>
-    </>
-  )
+  const getPayloadRef = useRef(getPayload)
+  const onErrorRef = useRef(onError)
+  getPayloadRef.current = getPayload
+  onErrorRef.current = onError
+
+  useVinaPageExport({
+    onExcel: () => api.exportTableExcel(getPayloadRef.current()).catch((e) => onErrorRef.current?.(e.message)),
+    onPdf: () => api.exportTablePdf(getPayloadRef.current()).catch((e) => onErrorRef.current?.(e.message))
+  }, [])
+
+  return null
 }
 
 export function Badge({ text, css }) {
@@ -40,6 +34,7 @@ export function Flash({ msg, onClose }) {
 }
 
 export function DetailDrawer({ title, subtitle, badge, onClose, wide, children, footer }) {
+  const downOnBackdrop = useRef(false)
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose?.() }
     window.addEventListener('keydown', onKey)
@@ -47,7 +42,14 @@ export function DetailDrawer({ title, subtitle, badge, onClose, wide, children, 
   }, [onClose])
 
   return (
-    <div className="drawer-bg" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      className="drawer-bg"
+      onMouseDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={(e) => { if (downOnBackdrop.current && e.target === e.currentTarget) onClose?.() }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
       <div className={wide ? 'drawer wide' : 'drawer'} onClick={(e) => e.stopPropagation()} data-testid="detail-drawer">
         <div className="drawer-head">
           <div style={{ minWidth: 0 }}>
@@ -67,9 +69,14 @@ export function DetailDrawer({ title, subtitle, badge, onClose, wide, children, 
 }
 
 export function Modal({ title, onClose, wide, xl, children, footer }) {
+  const downOnBackdrop = useRef(false)
   const cls = xl ? 'modal xl' : wide ? 'modal wide' : 'modal'
   return (
-    <div className="modal-bg" onClick={onClose}>
+    <div
+      className="modal-bg"
+      onMouseDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={(e) => { if (downOnBackdrop.current && e.target === e.currentTarget) onClose?.() }}
+    >
       <div className={cls} onClick={(e) => e.stopPropagation()}>
         <div className="card-header-row" style={{ marginBottom: 14, borderBottom: '1px solid var(--line)', paddingBottom: 10 }}>
           <h2 style={{ margin: 0 }}>{title}</h2>

@@ -1,11 +1,12 @@
 /**
  * TracePages.jsx — Quản lý Đơn vị truy xuất, Sản phẩm GS1 và Tra cứu công khai QR.
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, STAGES } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 import { WorkflowStepper } from '../components/EnterprisePrimitives'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const GS1_STEPS = ['Sản xuất', 'Kiểm định', 'Đóng gói', 'Nhập kho', 'Vận chuyển', 'Đại lý', 'Bày bán', 'Đã bán']
 
@@ -61,6 +62,29 @@ export function TraceUnitsPage() {
     })
   }, [rows, stageFilter, recallOnly])
 
+  const unitsExportRef = useRef(null)
+  unitsExportRef.current = () => ({
+    title: 'Danh sách Đơn vị & Lô Truy xuất Nguồn gốc GS1',
+    subtitle: `Tổng số dòng lọc: ${filtered.length}`,
+    fileName: 'MiniTrace-LoTruyXuat',
+    headers: ['Mã truy xuất', 'Mã GTIN', 'Tên sản phẩm', 'Số lô (LotNo)', 'Sự kiện', 'Chặng hiện tại', 'Thu hồi', 'Ngày tạo'],
+    rows: filtered.map((u) => [
+      u.code,
+      u.productCode || '',
+      u.product || '',
+      u.lotNo || '',
+      u.events ?? 0,
+      u.lastStage || 'Chưa ghi',
+      u.flagRecall === '1' ? 'Thu hồi' : 'Bình thường',
+      fmtDate(u.createdAt)
+    ])
+  })
+
+  useVinaPageExport({
+    onExcel: () => api.exportTableExcel(unitsExportRef.current()).catch(e => setFlash({ ok: false, text: e.message })),
+    onPdf: () => api.exportTablePdf(unitsExportRef.current()).catch(e => setFlash({ ok: false, text: e.message }))
+  }, [])
+
   const pg = usePagination(filtered, 10)
 
   return (
@@ -88,12 +112,6 @@ export function TraceUnitsPage() {
           Chỉ lô thu hồi
         </label>
         <button type="button" className="btn ghost sm" onClick={() => load(q)}>Tìm</button>
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTraceExcel().catch(e => setFlash({ ok: false, text: e.message }))}>
-          Xuất Excel (.xlsx)
-        </button>
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTracePdf().catch(e => setFlash({ ok: false, text: e.message }))}>
-          In / Tải PDF
-        </button>
         <button type="button" className="btn ghost sm" onClick={() => setShowBatch(true)} data-testid="btn-open-batch-units">
           + Sinh hàng loạt Lô/Serial
         </button>
@@ -972,6 +990,25 @@ export function PublicTracePage() {
     const initial = searchParams.get('code') || '89VGC2026001'
     setCode(initial)
     doTrace(initial)
+  }, [])
+
+  const traceExportRef = useRef(null)
+  traceExportRef.current = () => {
+    const journey = res?.journey || []
+    return {
+      title: `Hồ sơ Truy xuất Nguồn gốc: ${res?.code || code}`,
+      subtitle: res ? `${res.product || '—'} · Lô: ${res.lotNo || '—'} · ${journey.length} chặng` : `Mã truy vấn: ${code}`,
+      fileName: `MiniTrace-TruyXuat-${(res?.code || code || 'QR').replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+      headers: ['Mã tra cứu', 'Sản phẩm', 'Số lô', 'Chặng (CTE)', 'Thời gian', 'Đơn vị thực hiện', 'Địa điểm', 'Ghi chú'],
+      rows: journey.length > 0
+        ? journey.map((j) => [res?.code || code, res?.product || '—', res?.lotNo || '—', j.stage, fmtDateTime(j.occurredAt), j.actor || '—', j.location || '—', j.note || ''])
+        : [[res?.code || code, res?.product || 'Chưa có dữ liệu', res?.lotNo || '—', '—', '—', '—', '—', err || '']]
+    }
+  }
+
+  useVinaPageExport({
+    onExcel: () => api.exportTableExcel(traceExportRef.current()).catch(e => setErr(e.message)),
+    onPdf: () => api.exportTablePdf(traceExportRef.current()).catch(e => setErr(e.message))
   }, [])
 
   return (

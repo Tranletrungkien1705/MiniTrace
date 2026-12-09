@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { api, downloadCsv, fmtNum } from '../api'
 import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 import { EnterpriseBarChart } from '../components/EnterprisePrimitives'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export default function ReportsPage() {
   const nav = useNavigate()
@@ -162,25 +163,27 @@ export default function ReportsPage() {
   const pgTx = usePagination(txFiltered, 15)
   const pgBiParts = usePagination(filterByQ(biData?.topParts || []), 15)
 
+  const reportExportRef = useRef(null)
+  reportExportRef.current = { tab, payload: buildCurrentExportPayload() }
+
+  useVinaPageExport({
+    onExcel: () => {
+      const cur = reportExportRef.current
+      return (cur.tab === 'bi' ? api.exportTraceabilityBiExcel() : api.exportTableExcel(cur.payload))
+        .catch(e => setFlash({ ok: false, text: e.message }))
+    },
+    onPdf: () => {
+      const cur = reportExportRef.current
+      return (cur.tab === 'bi' ? api.exportTraceabilityBiPdf() : api.exportTablePdf(cur.payload))
+        .catch(e => setFlash({ ok: false, text: e.message }))
+    }
+  }, [])
+
   return (
     <>
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Báo cáo Tồn kho · XNT · BI Chuỗi cung ứng GS1</h1>
         <div className="sp" />
-        <button
-          type="button"
-          className="btn ghost sm"
-          onClick={() => (tab === 'bi' ? api.exportTraceabilityBiExcel() : api.exportTableExcel(buildCurrentExportPayload())).catch(e => setFlash({ ok: false, text: e.message }))}
-        >
-          Xuất Excel (.xlsx)
-        </button>
-        <button
-          type="button"
-          className="btn ghost sm"
-          onClick={() => (tab === 'bi' ? api.exportTraceabilityBiPdf() : api.exportTablePdf(buildCurrentExportPayload())).catch(e => setFlash({ ok: false, text: e.message }))}
-        >
-          In / Tải PDF
-        </button>
         <button type="button" className="btn ghost sm" onClick={exportCurrent}>⭳ Xuất CSV</button>
         <button type="button" className="btn sm" onClick={() => runReport(tab)}>Xem báo cáo</button>
       </div>
@@ -264,14 +267,6 @@ export default function ReportsPage() {
           <div className="card">
             <div className="card-header">
               <h2 className="card-title">Phễu Hoàn thành Chuỗi Truy xuất 8 Chặng EPCIS</h2>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn ghost sm" onClick={() => api.exportTraceabilityBiExcel().catch(e => setFlash({ ok: false, text: e.message }))}>
-                  Xuất BI Excel (.xlsx)
-                </button>
-                <button type="button" className="btn ghost sm" onClick={() => api.exportTraceabilityBiPdf().catch(e => setFlash({ ok: false, text: e.message }))}>
-                  Xuất BI PDF (.pdf)
-                </button>
-              </div>
             </div>
             <EnterpriseBarChart
               items={(biData.stageFunnel || []).map((s) => ({
