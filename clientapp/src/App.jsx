@@ -185,7 +185,7 @@ function SessionModal({ ssoSession, currentUser, onLogout, onClose }) {
 }
 
 function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout }) {
-  const [collapsed, setCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [showSessionModal, setShowSessionModal] = useState(false)
   const [navFilter, setNavFilter] = useState('')
@@ -214,8 +214,18 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
     [matched.mod.id]: true
   }))
 
+  const [openSections, setOpenSections] = useState(() => {
+    const first = NAV_MODULES[0].items[0].section
+    const init = { [`${NAV_MODULES[0].id}:${first}`]: true }
+    if (matched.item.section) init[`${matched.mod.id}:${matched.item.section}`] = true
+    return init
+  })
+
   useEffect(() => {
     setOpenGroups((prev) => ({ ...prev, [matched.mod.id]: true }))
+    if (matched.item.section) {
+      setOpenSections((prev) => ({ ...prev, [`${matched.mod.id}:${matched.item.section}`]: true }))
+    }
     setNavFilter('')
     setMobileNavOpen(false)
     setExportErr('')
@@ -252,16 +262,21 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
   )
 
   const toggleGroup = (id) => {
-    if (collapsed) {
-      setCollapsed(false)
-      setOpenGroups((prev) => ({ ...prev, [id]: true }))
-      return
-    }
     setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }))
   }
 
+  const toggleSection = (key) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  // Màn hình không phải dạng bảng/báo cáo: tuyệt đẹp KHÔNG hiển thị nút xuất.
+  const NO_EXPORT_PATHS = ['/login', '/sys-admin', '/sys-group', '/khuyen-mai', '/contact', '/pin-verify', '/trace', '/recalls', '/', '/serial-scan', '/can-box-replace']
+  const exportAllowed = !NO_EXPORT_PATHS.includes(location.pathname)
+  const excelFn = exportAllowed ? (exportConfig?.onExportExcel || exportConfig?.onExcel) : null
+  const pdfFn = exportAllowed ? (exportConfig?.onExportPdf || exportConfig?.onPdf) : null
+
   const runPageExport = async (kind) => {
-    const fn = kind === 'excel' ? exportConfig?.onExcel : exportConfig?.onPdf
+    const fn = kind === 'excel' ? excelFn : pdfFn
     if (!fn) {
       setExportErr('Màn hình này chưa sẵn sàng xuất dữ liệu. Vui lòng đợi dữ liệu tải xong.')
       return
@@ -298,6 +313,15 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
           aria-expanded={mobileNavOpen}
         >
           ☰
+        </button>
+        <button
+          type="button"
+          className="mt-top-btn mt-desktop-toggle"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+          title={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+        >
+          {sidebarCollapsed ? '☰' : '⇄'}
         </button>
         <Link to="/" className="mt-brand" aria-label="Trang chủ MiniTrace" onClick={() => setMobileNavOpen(false)}>
           <div className="mt-brand-mark">MT</div>
@@ -350,19 +374,10 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
             aria-hidden="true"
           />
         )}
-        <aside className={`mt-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`} aria-label="Menu điều hướng chính">
+        <aside className={`mt-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`} aria-label="Menu điều hướng chính">
           <div className="mt-sidebar-head">
             <span className="mt-sidebar-title">Phân hệ MiniTrace</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <button
-                type="button"
-                className="mt-collapse-btn"
-                onClick={() => setCollapsed((v) => !v)}
-                aria-label={collapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-                title={collapsed ? 'Mở rộng' : 'Thu gọn'}
-              >
-                <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} size={15} />
-              </button>
               <button
                 type="button"
                 className="vc-sidebar-close"
@@ -387,7 +402,7 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
           <nav className="mt-subnav">
             {filteredModules.map((mod) => {
               const isFiltering = Boolean(navFilter.trim())
-              const isOpen = isFiltering || collapsed || Boolean(openGroups[mod.id])
+              const isOpen = isFiltering || Boolean(openGroups[mod.id])
               const hasActiveItem = mod.items.some((it) => matchItem(location, it))
               return (
                 <div key={mod.id} style={{ marginBottom: 4 }}>
@@ -409,11 +424,23 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
                   </button>
                   {isOpen && mod.items.map((it, idx) => {
                     const prevSec = idx > 0 ? mod.items[idx - 1].section : null
-                    const showSection = !collapsed && Boolean(it.section && it.section !== prevSec)
+                    const showSection = Boolean(it.section && it.section !== prevSec)
+                    const secKey = `${mod.id}:${it.section}`
+                    const secOpen = !it.section || isFiltering || Boolean(openSections[secKey])
                     return (
                       <React.Fragment key={`${mod.id}:${it.to}`}>
-                        {showSection && <div className="mt-subnav-group">{it.section}</div>}
-                        <NavLink
+                        {showSection && (
+                          <button
+                            type="button"
+                            className="mt-subnav-group mt-subnav-group-btn"
+                            aria-expanded={secOpen}
+                            onClick={() => toggleSection(secKey)}
+                          >
+                            <span>{it.section}</span>
+                            <span style={{ fontSize: 10 }}>{secOpen ? '▾' : '▸'}</span>
+                          </button>
+                        )}
+                        {secOpen && <NavLink
                           to={it.to}
                           end={it.end}
                           title={it.label}
@@ -422,7 +449,7 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
                         >
                           <Icon name={it.icon} size={15} />
                           <span>{it.label}</span>
-                        </NavLink>
+                        </NavLink>}
                       </React.Fragment>
                     )
                   })}
@@ -462,29 +489,25 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
               <strong>{matched.item.label}</strong>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn ghost sm"
-                disabled={exportBusy}
-                onClick={() => runPageExport('excel')}
-                title="Xuất Excel theo dữ liệu màn hình hiện tại"
-              >
-                <Icon name="order" size={14} /> Xuất Excel (.xlsx)
-              </button>
-              <button
-                type="button"
-                className="btn ghost sm"
-                disabled={exportBusy}
-                onClick={() => runPageExport('pdf')}
-                title="In / Tải PDF theo dữ liệu màn hình hiện tại"
-              >
-                <Icon name="printer" size={14} /> In / Tải PDF
-              </button>
               <Link to="/trace" className="pill">Cổng Tra cứu NTD ↗</Link>
             </div>
           </div>
 
           <main className="content-body">
+            {(excelFn || pdfFn) && (
+              <div className="mt-page-export-bar" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                {excelFn && (
+                  <button type="button" className="btn ghost sm" disabled={exportBusy} onClick={() => runPageExport('excel')} title="Xuất Excel theo dữ liệu màn hình hiện tại">
+                    <Icon name="order" size={14} /> Xuất Excel (.xlsx)
+                  </button>
+                )}
+                {pdfFn && (
+                  <button type="button" className="btn ghost sm" disabled={exportBusy} onClick={() => runPageExport('pdf')} title="In / Tải PDF theo dữ liệu màn hình hiện tại">
+                    <Icon name="printer" size={14} /> In / Tải PDF
+                  </button>
+                )}
+              </div>
+            )}
             {ssoError && (
               <div className="flash err" style={{ marginBottom: 14 }}>
                 <span><b>Lỗi đăng nhập MiniSSO:</b> {SSO_ERROR_MESSAGES[ssoError] || ssoError}</span>
@@ -549,6 +572,17 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(null)
   const [ssoSession, setSsoSession] = useState(null)
   const [ssoError, setSsoError] = useState('')
+  const [checked, setChecked] = useState(false)
+  const location = useLocation()
+  const pathname = location.pathname || '/'
+  const isPublicRoute = pathname.startsWith('/public') || pathname.startsWith('/trace-public')
+  const authenticated = Boolean(ssoSession?.authenticated || currentUser)
+
+  const startSsoLogin = useCallback(() => {
+    window.location.assign(
+      `${ssoSession?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`
+    )
+  }, [ssoSession])
 
   const refreshAuth = useCallback(async () => {
     const [ssoRes, localRes] = await Promise.allSettled([api.ssoSession(), api.authMe()])
@@ -556,7 +590,12 @@ export default function App() {
     if (localRes.status === 'fulfilled') {
       setCurrentUser(localRes.value.data?.authenticated ? localRes.value.data.user : null)
     }
+    setChecked(true)
   }, [])
+
+  useEffect(() => {
+    if (!isPublicRoute && checked && !authenticated && !ssoError) startSsoLogin()
+  }, [isPublicRoute, checked, authenticated, ssoError, startSsoLogin])
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
@@ -577,9 +616,34 @@ export default function App() {
     setCurrentUser(null)
     setSsoSession((prev) => (prev ? { ...prev, authenticated: false, name: null, email: null, roles: [] } : null))
     if (wasSso && res?.data?.ssoLogoutUrl) {
-      window.location.href = res.data.ssoLogoutUrl
+      window.location.assign(res.data.ssoLogoutUrl)
     }
   }, [ssoSession])
+
+  if (!isPublicRoute && (!checked || (!authenticated && !ssoError))) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', fontSize: 15, padding: 24, textAlign: 'center' }}>
+        Đang đồng bộ phiên đăng nhập tập trung MiniSSO...
+      </div>
+    )
+  }
+
+  if (!isPublicRoute && !authenticated) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', padding: 24 }}>
+        <div className="card" style={{ maxWidth: 420, width: '100%', textAlign: 'center' }}>
+          <h2>MiniTrace</h2>
+          <div className="flash err" style={{ justifyContent: 'center' }}>
+            {SSO_ERROR_MESSAGES[ssoError] || ssoError}
+          </div>
+          <button type="button" className="btn" style={{ width: '100%', marginBottom: 12 }} onClick={startSsoLogin}>
+            Đăng nhập tập trung qua MiniSSO
+          </button>
+          <a href={SSO_REGISTER_URL} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <VinaPageExportProvider>
