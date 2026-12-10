@@ -557,6 +557,7 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
   const [loginForm, setLoginForm] = useState({ userName: 'admin', password: '', rememberMe: true })
   const [passForm, setPassForm] = useState({ newPassword: '', confirmPassword: '' })
   const [flash, setFlash] = useState(null)
+  const [showPw, setShowPw] = useState(false)
 
   const refreshMe = async () => {
     try {
@@ -676,7 +677,10 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
               <input className="mono" value={loginForm.userName} onChange={(e) => setLoginForm({ ...loginForm, userName: e.target.value })} required />
             </Field>
             <Field label="Mật khẩu *">
-              <input type="password" value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} placeholder="Nhập mật khẩu tài khoản" required />
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input style={{ flex: 1 }} type={showPw ? 'text' : 'password'} value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} placeholder="Nhập mật khẩu tài khoản" required />
+                <button type="button" className="btn ghost sm" onClick={() => setShowPw(!showPw)} aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPw ? '🙈' : '👁'}</button>
+              </div>
             </Field>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, flexWrap: 'wrap', gap: 8 }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0 }}>

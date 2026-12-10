@@ -20,7 +20,7 @@ import InvBalApprovalPage from './pages/InvBalApprovalPage'
 import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Badge, Modal } from './components/Ui'
-import { VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
+import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { api } from './api'
 
 const SSO_AUTHORITY = 'https://minisso.onrender.com'
@@ -647,6 +647,9 @@ export default function App() {
 
   return (
     <VinaPageExportProvider>
+      <div style={{ display: 'flex', width: '100%' }}>
+      <VinaAppRail activeKey="WMS" />
+      <div style={{ flex: 1, minWidth: 0 }}>
       <Routes>
         <Route
           path="/"
@@ -700,6 +703,8 @@ export default function App() {
           />
         </Route>
       </Routes>
+      </div>
+      </div>
     </VinaPageExportProvider>
   )
 }
