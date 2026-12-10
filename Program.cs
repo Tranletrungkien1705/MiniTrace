@@ -165,6 +165,8 @@ app.UseForwardedHeaders();
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minitrace");
 app.UseCors("MiniTraceCors");
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseAuthentication();
 
 // Nhận diện tenant qua X-Api-Key (header) hoặc cookie; chạy TRƯỚC UseAuthorization để policy ApiKey đọc được.
@@ -216,8 +218,6 @@ app.Use(async (ctx, next) =>
     }
     await next();
 });
-app.UseDefaultFiles();
-app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok").AllowAnonymous();
 app.MapGet("/health", () => "ok").AllowAnonymous();
 
