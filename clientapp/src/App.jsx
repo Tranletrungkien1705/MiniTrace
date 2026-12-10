@@ -23,9 +23,7 @@ import { Badge, Modal, RowDetailHost } from './components/Ui'
 import { VinaAppRail, VinaLanguageSwitcher, VinaCopilotDrawer,VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { api } from './api'
 
-const SSO_AUTHORITY = 'https://minisso.onrender.com'
-const SSO_REGISTER_URL = `${SSO_AUTHORITY}/register`
-const PORTAL_URL = `${SSO_AUTHORITY}/portal`
+// URL SSO lấy từ /api/auth/session (ssoPortalUrl / ssoRegisterUrl), không hardcode host.
 
 const SSO_ERROR_MESSAGES = {
   access_denied: 'Bạn đã hủy yêu cầu đăng nhập trên MiniSSO.',
@@ -159,9 +157,11 @@ function SessionModal({ ssoSession, currentUser, onLogout, onClose }) {
       onClose={onClose}
       footer={
         <>
-          <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="btn ghost sm">
-            Mở Cổng VinaCore ↗
-          </a>
+          {ssoSession?.ssoPortalUrl && (
+            <a href={ssoSession.ssoPortalUrl} target="_blank" rel="noreferrer" className="btn ghost sm">
+              Mở Cổng thông tin ↗
+            </a>
+          )}
           <button type="button" className="btn danger sm" onClick={onLogout}>
             Đăng xuất MiniSSO
           </button>
@@ -293,7 +293,7 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
   }
 
   const ssoDisplayName = ssoSession?.authenticated
-    ? `[${ssoSession.tenant || 'VinaCore'}] ${ssoSession.name || ssoSession.email || 'Tài khoản'}`
+    ? `[${ssoSession.tenant || '—'}] ${ssoSession.name || ssoSession.email || 'Tài khoản'}`
     : null
 
   const copilotRoles = ssoSession?.authenticated && ssoSession?.roles?.length
@@ -360,10 +360,12 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
             </a>
           )}
           <VinaLanguageSwitcher />
-          <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="mt-top-btn">
-            <span>Cổng thông tin</span>
-            <Icon name="external" size={13} />
-          </a>
+          {ssoSession?.ssoPortalUrl && (
+            <a href={ssoSession.ssoPortalUrl} target="_blank" rel="noreferrer" className="mt-top-btn">
+              <span>Cổng thông tin</span>
+              <Icon name="external" size={13} />
+            </a>
+          )}
         </div>
       </header>
 
@@ -465,9 +467,11 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
           </nav>
 
           <div className="mt-sidebar-foot">
-            <a href={SSO_REGISTER_URL} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, fontSize: 11.5 }}>
-              Đăng ký MiniSSO ↗
-            </a>
+            {ssoSession?.ssoRegisterUrl && (
+              <a href={ssoSession.ssoRegisterUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, fontSize: 11.5 }}>
+                Đăng ký MiniSSO ↗
+              </a>
+            )}
             {ssoSession?.authenticated ? (
               <button type="button" className="btn xs ghost" onClick={() => { setShowSessionModal(true); setMobileNavOpen(false) }}>
                 Tài khoản
@@ -640,7 +644,9 @@ export default function App() {
           <button type="button" className="btn" style={{ width: '100%', marginBottom: 12 }} onClick={startSsoLogin}>
             Đăng nhập tập trung qua MiniSSO
           </button>
-          <a href={SSO_REGISTER_URL} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+          {ssoSession?.ssoRegisterUrl && (
+            <a href={ssoSession.ssoRegisterUrl} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+          )}
         </div>
       </div>
     )
