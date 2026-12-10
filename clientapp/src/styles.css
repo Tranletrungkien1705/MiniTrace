@@ -55,7 +55,7 @@ code, .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Conso
 .tnum { font-variant-numeric: tabular-nums; }
 
 /* ── 2-Level Enterprise App Shell ────────────────────────────────────────── */
-.mt-shell { display: flex; flex-direction: column; min-height: 100vh; width: 100%; background: var(--bg); }
+.mt-shell { display: flex; flex-direction: column; min-height: 100vh; width: 100%; background: var(--bg); overflow-x: clip; }
 
 .mt-topbar {
   height: 56px; background: var(--brand); color: #fff;
@@ -428,7 +428,7 @@ tr.selected td { background: var(--brand-soft); }
 .recall-alert-title { font-weight: 800; font-size: 13.5px; display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 
 @media (max-width: 1024px) {
-  .mt-topbar { padding: 6px 12px; gap: 8px; height: auto; min-height: 54px; }
+  .mt-topbar { padding: 6px 12px; gap: 8px; height: auto; min-height: 54px; flex-wrap: wrap; }
   .mt-brand-sub, .mt-top-context { display: none; }
   .mt-sidebar {
     position: fixed; top: 0; left: 0; bottom: 0; width: min(290px, 84vw); min-width: 0; height: 100dvh;
@@ -441,6 +441,7 @@ tr.selected td { background: var(--brand-soft); }
 }
 
 @media (max-width: 768px) {
+  .mt-top-right { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
   .mt-top-right .mt-kbd { display: none; }
   .mt-subbar { padding: 10px 12px; gap: 8px; }
   .content-body, .wrap { padding: 12px 12px 76px; }
