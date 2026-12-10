@@ -42,7 +42,13 @@ builder.Services.AddScoped<ITraceExportService, TraceExportService>();
 builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
 builder.Services.AddMiniTraceVinaPlatform(conn);
 builder.Services.AddHttpClient();   // đồng bộ danh mục từ MiniPIM & MiniSSO OIDC
-var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
+if (string.IsNullOrWhiteSpace(ssoAuthority))
+{
+    if (builder.Environment.IsProduction())
+        throw new InvalidOperationException("SSO_AUTHORITY is required in Production (no default MiniSSO host).");
+    ssoAuthority = "http://localhost:5099";
+}
 var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
 if (string.IsNullOrEmpty(ssoClientSecret))
     Log.Warning("SSO_CLIENT_SECRET chưa được cấu hình; đăng nhập mật khẩu legacy sẽ không hoạt động.");

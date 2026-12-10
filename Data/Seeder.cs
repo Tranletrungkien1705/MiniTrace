@@ -18,7 +18,7 @@ public static class Seeder
 
         if (!await db.Orgs.AnyAsync(o => o.Id == TenantContext.DefaultOrgId))
         {
-            db.Orgs.Add(new Org { Id = TenantContext.DefaultOrgId, Name = "Viglacera × InBrand Trace", ApiKey = TenantContext.DefaultApiKey });
+            db.Orgs.Add(new Org { Id = TenantContext.DefaultOrgId, Name = Environment.GetEnvironmentVariable("MINITRACE_DEFAULT_ORG_NAME") ?? "Viglacera × InBrand Trace", ApiKey = TenantContext.DefaultApiKey });
             await db.SaveChangesAsync();
         }
         await SeedTraceProductsAndUnitsAsync(db);
@@ -358,7 +358,8 @@ public static class Seeder
             );
             await db.SaveChangesAsync();
         }
-        if (!await db.MstPartWarrantyTypes.AnyAsync())
+        // Loại bảo hành mẫu (tenant VGLA) chỉ nạp cho môi trường demo; đặt MINITRACE_SEED_DEMO=0 để tắt.
+        if (Environment.GetEnvironmentVariable("MINITRACE_SEED_DEMO") != "0" && !await db.MstPartWarrantyTypes.AnyAsync())
         {
             db.MstPartWarrantyTypes.AddRange(
                 new MstPartWarrantyType { TenantId = "VGLA", WarrantyType = "A10", WarrantyName = "Bảo hành 12 tháng", FlagActive = "1", Remark = "Linh kiện tiêu chuẩn", CreateBy = "system", LogLUDTime = nowStr, LogLUBy = "system" },
@@ -960,12 +961,19 @@ public static class Seeder
         }
 
         // 4. Đảm bảo mật khẩu mặc định cho SysUser phục vụ Account/Login
-        var users = await db.SysUsers.Where(u => u.Password == null || u.Password == "").ToListAsync();
-        foreach (var u in users)
+        // Chỉ seed ở Development; mật khẩu lấy từ TRACE_SEED_PASSWORD (hoặc sinh ngẫu nhiên) và luôn được băm.
+        var isDev = string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase);
+        if (isDev)
         {
-            u.Password = u.Code.Equals("admin", StringComparison.OrdinalIgnoreCase) ? "Admin@123"
-                : u.Code.StartsWith("kcs", StringComparison.OrdinalIgnoreCase) ? "Kcs@123"
-                : "User@123";
+            var users = await db.SysUsers.Where(u => u.Password == null || u.Password == "").ToListAsync();
+            var seedPw = Environment.GetEnvironmentVariable("TRACE_SEED_PASSWORD");
+            foreach (var u in users)
+            {
+                var pw = string.IsNullOrWhiteSpace(seedPw)
+                    ? Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24))
+                    : seedPw;
+                u.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword(pw);
+            }
         }
 
         // 5. Thư viện ảnh NetAdvImage (Pickup.aspx)

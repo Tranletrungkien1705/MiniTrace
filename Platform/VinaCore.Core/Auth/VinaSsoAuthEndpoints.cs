@@ -12,7 +12,7 @@ namespace VinaCore.Core.Auth;
 public sealed class VinaSsoAuthOptions
 {
     public string Authority { get; set; } =
-        Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+        Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? string.Empty;
 
     public string ClientId { get; set; } =
         Environment.GetEnvironmentVariable("SSO_CLIENT_ID") ?? "vinacore-fleet-sso";
@@ -45,6 +45,13 @@ public static class VinaSsoAuthEndpoints
     {
         var opts = new VinaSsoAuthOptions();
         configure?.Invoke(opts);
+        if (string.IsNullOrWhiteSpace(opts.Authority))
+        {
+            var envName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+            if (string.IsNullOrEmpty(envName) || string.Equals(envName, "Production", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("SSO_AUTHORITY is required in Production (no default MiniSSO host).");
+            opts.Authority = "http://localhost:5099";
+        }
         var authority = opts.Authority.TrimEnd('/');
 
         // 1. Start centralized MiniSSO OAuth2 Authorization Code + PKCE S256 login

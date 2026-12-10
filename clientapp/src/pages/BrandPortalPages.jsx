@@ -576,20 +576,20 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
     onExcel: () => api.exportTableExcel({
       title: 'Thông tin Phiên Đăng nhập MiniTrace',
       fileName: 'MiniTrace-AccountSession',
-      headers: ['Kênh xác thực', 'Tài khoản / Email', 'Đơn vị / Tenant', 'Vai trò'],
+      headers: ['Kênh xác thực', 'Tài khoản / Email', 'Đơn vị', 'Vai trò'],
       rows: [
         ssoSession?.authenticated
-          ? ['MiniSSO OIDC', ssoSession.email || ssoSession.name || '—', ssoSession.tenant || 'VinaCore', (ssoSession.roles || []).join(', ')]
+          ? ['Đăng nhập tập trung', ssoSession.email || ssoSession.name || '—', ssoSession.tenant || '—', (ssoSession.roles || []).join(', ')]
           : ['Cục bộ (SysUser)', me?.code || 'Chưa đăng nhập', me?.dlCode || '—', me?.sysAdmin ? 'Admin' : me ? 'User' : 'Guest']
       ]
     }).catch(e => setFlash({ ok: false, text: e.message })),
     onPdf: () => api.exportTablePdf({
       title: 'Hồ sơ Phiên Đăng nhập & Tài khoản MiniTrace',
       fileName: 'MiniTrace-AccountSession',
-      headers: ['Kênh xác thực', 'Tài khoản / Email', 'Đơn vị / Tenant', 'Vai trò'],
+      headers: ['Kênh xác thực', 'Tài khoản / Email', 'Đơn vị', 'Vai trò'],
       rows: [
         ssoSession?.authenticated
-          ? ['MiniSSO OIDC', ssoSession.email || ssoSession.name || '—', ssoSession.tenant || 'VinaCore', (ssoSession.roles || []).join(', ')]
+          ? ['Đăng nhập tập trung', ssoSession.email || ssoSession.name || '—', ssoSession.tenant || '—', (ssoSession.roles || []).join(', ')]
           : ['Cục bộ (SysUser)', me?.code || 'Chưa đăng nhập', me?.dlCode || '—', me?.sysAdmin ? 'Admin' : me ? 'User' : 'Guest']
       ]
     }).catch(e => setFlash({ ok: false, text: e.message }))
@@ -634,7 +634,7 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Phiên Đăng nhập &amp; Bảo mật Tài khoản</h1>
-          <div className="muted">Đăng nhập tập trung MiniSSO (OAuth2/OIDC), phiên cục bộ &amp; đổi mật khẩu</div>
+          <div className="muted">Đăng nhập tập trung MiniSSO, phiên cục bộ &amp; đổi mật khẩu</div>
         </div>
       </div>
 
@@ -643,11 +643,11 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
       <div className="card" style={{ borderLeft: '4px solid var(--brand)', marginBottom: 18 }}>
         <div className="card-header" style={{ marginBottom: 10 }}>
           <div>
-            <h2 className="card-title"><Icon name="shield" /> Đăng nhập tập trung qua MiniSSO (OAuth2 / OIDC)</h2>
+            <h2 className="card-title"><Icon name="shield" /> Đăng nhập tập trung qua MiniSSO</h2>
             <div className="muted">Sử dụng một tài khoản duy nhất cho toàn bộ hệ sinh thái VinaCore; đồng thuận NĐ 13/2023 chỉ áp dụng khi đăng ký tài khoản mới.</div>
           </div>
           {ssoSession?.authenticated ? (
-            <Badge text={`MiniSSO: [${ssoSession.tenant || 'VinaCore'}] ${ssoSession.name || ssoSession.email}`} css="success" />
+            <Badge text={`MiniSSO${ssoSession.tenant ? `: [${ssoSession.tenant}]` : ':'} ${ssoSession.name || ssoSession.email}`} css="success" />
           ) : (
             <Badge text="Chưa đăng nhập MiniSSO" css="secondary" />
           )}
@@ -660,13 +660,16 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
               <Icon name="lock" size={14} /> Đăng nhập tập trung qua MiniSSO
             </a>
           )}
-          <a href="https://minisso.onrender.com/register" target="_blank" rel="noreferrer" className="btn ghost sm">
-            Đăng ký tài khoản mới (NĐ 13/2023) ↗
-          </a>
+          {import.meta.env.VITE_SSO_REGISTER_URL && (
+            <a href={import.meta.env.VITE_SSO_REGISTER_URL} target="_blank" rel="noreferrer" className="btn ghost sm">
+              Đăng ký tài khoản mới (NĐ 13/2023) ↗
+            </a>
+          )}
         </div>
       </div>
 
       <div className="grid-2">
+        {import.meta.env.VITE_ALLOW_LOCAL_LOGIN === 'true' && (
         <div className="card">
           <div className="card-header">
             <h2 className="card-title"><Icon name="lock" /> Đăng nhập cục bộ (SysUser)</h2>
@@ -694,6 +697,7 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
             </div>
           </form>
         </div>
+        )}
 
         <div className="card">
           <div className="card-header">

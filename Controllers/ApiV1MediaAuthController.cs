@@ -183,6 +183,10 @@ public class ApiV1MediaAuthController(
     [HttpPost("auth/login")]
     public async Task<IActionResult> AuthLogin([FromBody] AccountLoginReq req)
     {
+        // Production: MiniSSO (PKCE) là luồng duy nhất; đăng nhập cục bộ chỉ bật khi ALLOW_LOCAL_LOGIN=true.
+        if (!string.Equals(Environment.GetEnvironmentVariable("ALLOW_LOCAL_LOGIN"), "true", StringComparison.OrdinalIgnoreCase))
+            return StatusCode(StatusCodes.Status403Forbidden, new { ok = false, error = "Đăng nhập cục bộ đã bị tắt. Vui lòng đăng nhập qua MiniSSO." });
+
         var (ok, msg, user) = await authSvc.AuthenticateAsync(req.UserName, req.Password);
         if (!ok || user == null) return Unauthorized(new { ok = false, error = msg });
 

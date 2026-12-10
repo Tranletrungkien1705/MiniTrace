@@ -20,7 +20,7 @@ import InvBalApprovalPage from './pages/InvBalApprovalPage'
 import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Badge, Modal, RowDetailHost } from './components/Ui'
-import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
+import { VinaAppRail, VinaLanguageSwitcher, VinaCopilotDrawer,VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { api } from './api'
 
 const SSO_AUTHORITY = 'https://minisso.onrender.com'
@@ -186,8 +186,8 @@ function SessionModal({ ssoSession, currentUser, onLogout, onClose }) {
             <dl className="dl" style={{ marginBottom: 0 }}>
               <dt>Trạng thái phiên</dt>
               <dd>{ssoSession?.authenticated ? <Badge text="● Đang hoạt động · MiniSSO" css="success" /> : <Badge text="Phiên cục bộ" css="info" />}</dd>
-              <dt>Đơn vị (Tenant)</dt>
-              <dd className="mono"><b>{ssoSession?.tenant || currentUser?.dlCode || 'VinaCore'}</b></dd>
+              <dt>Đơn vị</dt>
+              <dd className="mono"><b>{ssoSession?.tenant || currentUser?.dlCode || '—'}</b></dd>
             </dl>
           </div>
         )
@@ -359,6 +359,7 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
               <span>Đăng nhập MiniSSO</span>
             </a>
           )}
+          <VinaLanguageSwitcher />
           <a href={PORTAL_URL} target="_blank" rel="noreferrer" className="mt-top-btn">
             <span>Cổng thông tin</span>
             <Icon name="external" size={13} />
