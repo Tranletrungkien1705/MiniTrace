@@ -167,7 +167,7 @@ export function SerialBalancePage() {
                 <tr><td colSpan={10} className="muted center" style={{ padding: 20 }}>Đang tải tồn kho Serial…</td></tr>
               )}
               {!loading && pg.pagedRows.map((s) => (
-                <tr key={s.id} className="clickable" onClick={() => openDetail(s)}>
+                <tr key={s.id} className="clickable" onDoubleClick={() => openDetail(s)} onClick={() => openDetail(s)}>
                   <td className="mono">{s.invCode}</td>
                   <td className="mono"><b>{s.partCode}</b></td>
                   <td className="mono" style={{ maxWidth: 230, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={s.serialNo_Actual}>

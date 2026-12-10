@@ -38,29 +38,29 @@ const SSO_ERROR_MESSAGES = {
 const NAV_MODULES = [
   {
     id: 'overview',
-    label: 'Chuỗi GS1 (4 Tầng)',
+    label: 'Chuỗi cung ứng (4 giai đoạn)',
     icon: 'dashboard',
     items: [
-      { to: '/', label: 'Tổng quan Điều hành', icon: 'dashboard', end: true, section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
-      { to: '/supplier-portal', label: 'B1. Cổng NCC & Vùng NL', icon: 'building', section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
-      { to: '/units', label: 'B2. Tạo Lô & Đơn vị GS1', icon: 'layers', section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
-      { to: '/products', label: 'Sản phẩm GS1 & PIM', icon: 'package', section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
-      { to: '/secrets-boxes', label: 'Kho Sinh số & Mã hộp', icon: 'lock', section: 'Tầng 1 · NCC, Vùng NL & Tạo Lô/Serial (B1–B2)' },
+      { to: '/', label: 'Tổng quan Điều hành', icon: 'dashboard', end: true, section: 'Giai đoạn 1 · Nguồn hàng & Tạo lô' },
+      { to: '/supplier-portal', label: 'B1. Cổng NCC & Vùng NL', icon: 'building', section: 'Giai đoạn 1 · Nguồn hàng & Tạo lô' },
+      { to: '/units', label: 'B2. Tạo Lô & Đơn vị truy xuất', icon: 'layers', section: 'Giai đoạn 1 · Nguồn hàng & Tạo lô' },
+      { to: '/products', label: 'Sản phẩm', icon: 'package', section: 'Giai đoạn 1 · Nguồn hàng & Tạo lô' },
+      { to: '/secrets-boxes', label: 'Kho mã & Mã hộp', icon: 'lock', section: 'Giai đoạn 1 · Nguồn hàng & Tạo lô' },
 
-      { to: '/inv-bal-approval', label: 'B3. QA/QC & Chốt Tồn (ApprInvBal)', icon: 'shield', section: 'Tầng 2 · QA/QC, Đóng gói & Lưu ký (B3–B4)' },
-      { to: '/pallets', label: 'B4. Đóng gói Pallet SSCC-18', icon: 'package', section: 'Tầng 2 · QA/QC, Đóng gói & Lưu ký (B3–B4)' },
-      { to: '/serial-scan?mode=part-box-can', label: 'B4. Quét ghép Serial · Hộp · Thùng', icon: 'search', section: 'Tầng 2 · QA/QC, Đóng gói & Lưu ký (B3–B4)' },
-      { to: '/inv-in', label: 'Nhập kho Thành phẩm FG', icon: 'inbox', section: 'Tầng 2 · QA/QC, Đóng gói & Lưu ký (B3–B4)' },
+      { to: '/inv-bal-approval', label: 'B3. Kiểm tra chất lượng & Chốt tồn', icon: 'shield', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
+      { to: '/pallets', label: 'B4. Đóng gói Pallet', icon: 'package', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
+      { to: '/serial-scan?mode=part-box-can', label: 'B4. Quét ghép Serial · Hộp · Thùng', icon: 'search', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
+      { to: '/inv-in', label: 'Nhập kho Thành phẩm FG', icon: 'inbox', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
 
-      { to: '/inv-out', label: 'B5. Xuất hàng đến Đại lý', icon: 'car', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
-      { to: '/recalls', label: 'B5. Chặn Lô NG & Thu hồi', icon: 'alert', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
-      { to: '/pin-verify', label: 'B6. Xác thực PIN & Bảo hành', icon: 'key', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
-      { to: '/enterprise-ops?tab=verified', label: 'Tem VerifiedID & Scan', icon: 'qr', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
+      { to: '/inv-out', label: 'B5. Xuất hàng đến Đại lý', icon: 'car', section: 'Giai đoạn 3 · Xuất đại lý & Thu hồi' },
+      { to: '/recalls', label: 'B5. Chặn Lô NG & Thu hồi', icon: 'alert', section: 'Giai đoạn 3 · Xuất đại lý & Thu hồi' },
+      { to: '/pin-verify', label: 'B6. Xác thực PIN & Bảo hành', icon: 'key', section: 'Giai đoạn 3 · Xuất đại lý & Thu hồi' },
+      { to: '/enterprise-ops?tab=verified', label: 'Tem xác thực & Quét', icon: 'qr', section: 'Giai đoạn 3 · Xuất đại lý & Thu hồi' },
 
-      { to: '/trace', label: 'B7. Truy xuất 8 chặng Công khai', icon: 'qr', section: 'Tầng 4 · Truy xuất 8 chặng, BI & Master (B7)' },
-      { to: '/reports?tab=bi', label: 'B7. BI Chuỗi cung ứng & 5 Báo cáo', icon: 'chart', section: 'Tầng 4 · Truy xuất 8 chặng, BI & Master (B7)' },
-      { to: '/mst-part', label: 'Danh mục Master Hàng hóa', icon: 'warehouse', section: 'Tầng 4 · Truy xuất 8 chặng, BI & Master (B7)' },
-      { to: '/sys-group', label: 'Quản trị & Hệ thống', icon: 'settings', section: 'Tầng 4 · Truy xuất 8 chặng, BI & Master (B7)' }
+      { to: '/trace', label: 'B7. Truy xuất 8 chặng Công khai', icon: 'qr', section: 'Giai đoạn 4 · Truy xuất & Báo cáo' },
+      { to: '/reports?tab=bi', label: 'B7. BI Chuỗi cung ứng & 5 Báo cáo', icon: 'chart', section: 'Giai đoạn 4 · Truy xuất & Báo cáo' },
+      { to: '/mst-part', label: 'Danh mục Master Hàng hóa', icon: 'warehouse', section: 'Giai đoạn 4 · Truy xuất & Báo cáo' },
+      { to: '/sys-group', label: 'Quản trị & Hệ thống', icon: 'settings', section: 'Giai đoạn 4 · Truy xuất & Báo cáo' }
     ]
   },
   {
@@ -68,15 +68,15 @@ const NAV_MODULES = [
     label: 'Danh mục Master',
     icon: 'layers',
     items: [
-      { to: '/mst-part', label: 'Hàng hóa (Mst_Part)', icon: 'warehouse' },
+      { to: '/mst-part', label: 'Hàng hóa', icon: 'warehouse' },
       { to: '/mst-org', label: 'Đơn vị · Đại lý · Kho', icon: 'building' },
-      { to: '/supplier-portal', label: 'Cổng Nhà Cung Cấp (bizSupplier)', icon: 'building' },
-      { to: '/enterprise-ops?tab=nnt', label: 'Người nộp thuế (Mst_NNT)', icon: 'building' },
+      { to: '/supplier-portal', label: 'Cổng Nhà cung cấp', icon: 'building' },
+      { to: '/enterprise-ops?tab=nnt', label: 'Người nộp thuế', icon: 'building' },
       { to: '/mst-district', label: 'Địa giới Quận/Huyện', icon: 'building' },
-      { to: '/sys-group', label: 'Nhóm quyền SysGroup', icon: 'settings' },
-      { to: '/khuyen-mai', label: 'Khuyến mãi (Popup KM)', icon: 'tag' },
+      { to: '/sys-group', label: 'Nhóm quyền', icon: 'settings' },
+      { to: '/khuyen-mai', label: 'Khuyến mãi', icon: 'tag' },
       { to: '/units', label: 'Đơn vị & Lô truy xuất', icon: 'layers' },
-      { to: '/products', label: 'Sản phẩm GS1 & PIM', icon: 'package' }
+      { to: '/products', label: 'Sản phẩm', icon: 'package' }
     ]
   },
   {
@@ -84,9 +84,9 @@ const NAV_MODULES = [
     label: 'Ghép Tem & Kho FG',
     icon: 'warehouse',
     items: [
-      { to: '/serial-balance', label: 'Tồn kho Serial (45 cột)', icon: 'order' },
-      { to: '/pallets', label: 'Đóng gói Pallet SSCC-18', icon: 'package' },
-      { to: '/enterprise-ops?tab=mapbox', label: 'Đóng hộp MapIDInBox', icon: 'package' },
+      { to: '/serial-balance', label: 'Tồn kho Serial', icon: 'order' },
+      { to: '/pallets', label: 'Đóng gói Pallet', icon: 'package' },
+      { to: '/enterprise-ops?tab=mapbox', label: 'Đóng hộp', icon: 'package' },
       { to: '/serial-scan?mode=part-box-can', label: '1. SP + Serial + Hộp + Thùng', icon: 'search' },
       { to: '/serial-scan?mode=serial-box-part', label: '2. Serial + Hộp + SP', icon: 'search' },
       { to: '/serial-scan?mode=serial-can-part', label: '3. Serial + Thùng + SP', icon: 'search' },
@@ -109,10 +109,10 @@ const NAV_MODULES = [
     icon: 'qr',
     items: [
       { to: '/trace', label: 'Tra cứu QR công khai', icon: 'qr' },
-      { to: '/enterprise-ops?tab=verified', label: 'Tem VerifiedID & Scan', icon: 'qr' },
+      { to: '/enterprise-ops?tab=verified', label: 'Tem xác thực & Quét', icon: 'qr' },
       { to: '/recalls', label: 'Mô phỏng Thu hồi & Phạm vi', icon: 'alert' },
       { to: '/pin-verify', label: 'Xác thực PIN & Bảo hành', icon: 'key' },
-      { to: '/secrets-boxes', label: 'Kho sinh số & Mã hộp', icon: 'lock' },
+      { to: '/secrets-boxes', label: 'Kho mã & Mã hộp', icon: 'lock' },
       { to: '/media-library', label: 'Thư viện Ảnh & Tài liệu', icon: 'image' }
     ]
   },
@@ -121,11 +121,11 @@ const NAV_MODULES = [
     label: 'Quản trị & Hệ thống',
     icon: 'settings',
     items: [
-      { to: '/sys-group', label: 'Nhóm quyền SysGroup', icon: 'settings' },
-      { to: '/enterprise-ops?tab=sync', label: 'ELTS & Hàng đợi QueSync', icon: 'layers' },
-      { to: '/enterprise-ops?tab=osinos', label: 'Gói & Bản quyền OSInos', icon: 'key' },
+      { to: '/sys-group', label: 'Nhóm quyền', icon: 'settings' },
+      { to: '/enterprise-ops?tab=sync', label: 'Đồng bộ dữ liệu', icon: 'layers' },
+      { to: '/enterprise-ops?tab=osinos', label: 'Gói & Bản quyền', icon: 'key' },
       { to: '/khuyen-mai', label: 'Khuyến mãi quét tem', icon: 'tag' },
-      { to: '/sys-admin?tab=orgs', label: 'Tổ chức / Tenant', icon: 'building' },
+      { to: '/sys-admin?tab=orgs', label: 'Tổ chức', icon: 'building' },
       { to: '/login', label: 'Tài khoản & Đăng nhập', icon: 'users' }
     ]
   }
@@ -220,24 +220,12 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
     return { mod: NAV_MODULES[0], item: NAV_MODULES[0].items[0] }
   }, [location.pathname, location.search])
 
-  const [openGroups, setOpenGroups] = useState(() => ({
-    overview: true,
-    master: true,
-    [matched.mod.id]: true
-  }))
+  // Mặc định ĐÓNG tất cả nhóm menu khi mới vào; người dùng tự mở.
+  const [openGroups, setOpenGroups] = useState({})
 
-  const [openSections, setOpenSections] = useState(() => {
-    const first = NAV_MODULES[0].items[0].section
-    const init = { [`${NAV_MODULES[0].id}:${first}`]: true }
-    if (matched.item.section) init[`${matched.mod.id}:${matched.item.section}`] = true
-    return init
-  })
+  const [openSections, setOpenSections] = useState({})
 
   useEffect(() => {
-    setOpenGroups((prev) => ({ ...prev, [matched.mod.id]: true }))
-    if (matched.item.section) {
-      setOpenSections((prev) => ({ ...prev, [`${matched.mod.id}:${matched.item.section}`]: true }))
-    }
     setNavFilter('')
     setMobileNavOpen(false)
     setExportErr('')

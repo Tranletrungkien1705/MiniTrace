@@ -140,7 +140,7 @@ export function TraceUnitsPage() {
             </thead>
             <tbody>
               {pg.pagedRows.map((u) => (
-                <tr key={u.id} className="clickable" onClick={() => setOpenId(u.id)}>
+                <tr key={u.id} className="clickable" onDoubleClick={() => setOpenId(u.id)} onClick={() => setOpenId(u.id)}>
                   <td className="mono"><b>{u.code}</b></td>
                   <td>
                     <b>{u.product}</b>
@@ -713,7 +713,7 @@ export function TraceProductsPage() {
             </thead>
             <tbody>
               {pg.pagedRows.map((p) => (
-                <tr key={p.id} className="clickable" onClick={() => setDetailProd(p)}>
+                <tr key={p.id} className="clickable" onDoubleClick={() => setDetailProd(p)} onClick={() => setDetailProd(p)}>
                   <td>{p.id}</td>
                   <td className="mono">{p.code}</td>
                   <td><b>{p.name}</b></td>
@@ -1066,7 +1066,8 @@ export function PublicTracePage() {
           <div className="grid-2">
             <div className="card" style={{ borderLeft: `5px solid ${res.flagRecall === '1' ? 'var(--danger)' : 'var(--success)'}` }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center', marginBottom: 14 }}>
-                <div>
+                {res.imageUrl && <img className="trace-hero-img" src={res.imageUrl} alt={res.product || 'Ảnh sản phẩm'} onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <span className={`badge ${res.flagRecall === '1' ? 'danger' : 'success'}`} style={{ marginBottom: 6 }}>
                     {res.flagRecall === '1' ? '! Đang áp dụng cảnh báo thu hồi' : '✓ Xác thực nguồn gốc hợp lệ'}
                   </span>

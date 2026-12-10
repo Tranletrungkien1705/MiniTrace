@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtNum } from '../api'
 import { Badge, ExportButtons, Field, Flash, Pagination, usePagination } from '../components/Ui'
 
@@ -11,6 +11,7 @@ const SAMPLES = [
 ]
 
 export default function RecallImpactPage() {
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const initialQ = searchParams.get('q') || 'THU-2026-0001'
   const [query, setQuery] = useState(initialQ)
@@ -267,7 +268,7 @@ export default function RecallImpactPage() {
                 <thead><tr><th>Mã SP</th><th>Số lô</th><th>Serial thực tế</th><th>Hộp / Thùng</th><th>Pallet SSCC</th><th>Kho / Đại lý</th><th>Trạng thái</th></tr></thead>
                 <tbody>
                   {pgItems.pagedRows.map((s) => (
-                    <tr key={s.id}>
+                    <tr key={s.id} className="clickable" title="Nhấp đúp để mở truy xuất" onDoubleClick={() => navigate(`/trace?code=${encodeURIComponent(s.serialNo_Actual)}`)}>
                       <td className="mono"><b>{s.partCode}</b></td>
                       <td className="mono">{s.partLotNo || '—'}</td>
                       <td className="mono"><Link to={`/trace?code=${encodeURIComponent(s.serialNo_Actual)}`}>{s.serialNo_Actual}</Link></td>
