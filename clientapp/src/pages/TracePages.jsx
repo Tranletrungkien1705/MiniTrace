@@ -1,6 +1,7 @@
 /**
  * TracePages.jsx — Quản lý Đơn vị truy xuất, Sản phẩm GS1 và Tra cứu công khai QR.
  */
+import QRCode from 'qrcode'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, STAGES } from '../api'
@@ -943,23 +944,19 @@ function BulkImportTraceModal({ products, onClose, onDone }) {
   )
 }
 
+// QR ISO/IEC 18004 thật (thư viện qrcode): nền trắng, viền sạch (quiet zone) 4 module, mức sửa lỗi M.
 function QrBadgeSvg({ code }) {
-  const cells = 9
-  const bits = []
-  let seed = 0
-  for (let i = 0; i < code.length; i++) seed = (seed * 31 + code.charCodeAt(i)) >>> 0
-  for (let y = 0; y < cells; y++) {
-    for (let x = 0; x < cells; x++) {
-      const corner = (x < 3 && y < 3) || (x >= cells - 3 && y < 3) || (x < 3 && y >= cells - 3)
-      const on = corner ? (x === 0 || y === 0 || x === 2 || y === 2 || x === cells - 1 || y === cells - 1 || (x === 1 && y === 1) || (x === cells - 2 && y === 1) || (x === 1 && y === cells - 2)) : (((seed >> ((x + y * cells) % 24)) ^ (x * 7 + y * 13)) & 1) === 1
-      if (on) bits.push({ x, y })
-    }
-  }
-  return (
-    <svg width="96" height="96" viewBox={`0 0 ${cells} ${cells}`} style={{ border: '4px solid #fff', borderRadius: 8, background: '#fff' }}>
-      {bits.map((b, i) => <rect key={i} x={b.x} y={b.y} width="0.92" height="0.92" fill="#0f172a" />)}
-    </svg>
-  )
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    let alive = true
+    const url = `${window.location.origin}/trace?code=${encodeURIComponent(code)}`
+    QRCode.toDataURL(url, { width: 168, margin: 4, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } })
+      .then((d) => alive && setSrc(d)).catch(() => alive && setSrc(''))
+    return () => { alive = false }
+  }, [code])
+  return src
+    ? <img className="qr-img" src={src} width="168" height="168" alt={`Mã QR truy xuất ${code}`} />
+    : <div className="qr-img" style={{ width: 168, height: 168 }} />
 }
 
 export function PublicTracePage() {
@@ -969,6 +966,7 @@ export function PublicTracePage() {
   const [res, setRes] = useState(null)
   const [notifs, setNotifs] = useState([])
   const [err, setErr] = useState('')
+  const [promo, setPromo] = useState(null)
 
   const doTrace = async (target = code) => {
     const c = (target || '').trim()
@@ -1055,9 +1053,13 @@ export function PublicTracePage() {
       {res && (
         <>
           {res.flagRecall === '1' && (
-            <div className="recall-alert">
-              <div className="recall-alert-title">CẢNH BÁO THU HỒI SẢN PHẨM</div>
-              <div>{res.recallReason || 'Sản phẩm thuộc lô đang được kiểm tra thu hồi.'}</div>
+            <div className="recall-banner" role="alert">
+              <div className="recall-banner-head">
+                <span className="badge danger">MỨC ĐỘ: NGHIÊM TRỌNG</span>
+                <b>Cảnh báo thu hồi sản phẩm · Lô {res.lotNo || '—'}</b>
+              </div>
+              <div><b>Lý do:</b> {res.recallReason || 'Sản phẩm thuộc lô đang được kiểm tra thu hồi.'}</div>
+              <div><b>Hướng dẫn xử lý:</b> Ngừng sử dụng, không bán lại; giữ nguyên bao bì và liên hệ đại lý/nhà sản xuất để đổi trả.</div>
             </div>
           )}
 
@@ -1125,36 +1127,56 @@ export function PublicTracePage() {
               )}
 
               <div className="section-t">Hành trình chuỗi cung ứng ({res.journey?.length || 0} chặng)</div>
-              <div className="timeline">
-                {(res.journey || []).map((e, i) => (
-                  <div key={i} className="timeline-item">
-                    <div className={`timeline-dot ${i === res.journey.length - 1 ? 'ok' : ''}`} />
-                    <b>{e.stage}</b> <span className="muted" style={{ fontSize: 12 }}>{fmtDateTime(e.occurredAt)}</span>
-                    <div className="muted" style={{ fontSize: 13 }}>
-                      {e.actor || '—'} · {e.location || '—'}{e.note ? ` — ${e.note}` : ''}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <ol className="trace-tl">
+                {(res.journey || []).map((e, i) => {
+                  const last = i === res.journey.length - 1
+                  return (
+                    <li key={i} className="trace-tl-item">
+                      <span className={`trace-tl-icon ${last ? 'ok' : ''}`}>{last ? '✓' : i + 1}</span>
+                      <div className="trace-tl-body">
+                        <b>{e.stage}</b> <span className="muted" style={{ fontSize: 12 }}>{fmtDateTime(e.occurredAt)}</span>
+                        <div className="muted" style={{ fontSize: 13 }}>
+                          {e.actor || '—'} · {e.location || '—'}{e.note ? ` — ${e.note}` : ''}
+                        </div>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
             </div>
 
             <div className="card">
               <h2>Thông báo khuyến mãi khi quét tem</h2>
               <p className="muted" style={{ marginTop: 0 }}>Các chương trình ưu đãi chính hãng đang áp dụng cho người tiêu dùng.</p>
               {notifs.map((n) => (
-                <div key={n.id} style={{ padding: 12, borderRadius: 10, background: '#fefce8', border: '1px solid #fde047', marginBottom: 10 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <button key={n.id} type="button" className="promo-card" onClick={() => setPromo(n)}>
+                  <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                     <b className="mono">{n.notiFSNo}</b>
                     <span className="pill">{n.effDateStart} → {n.effDateEnd}</span>
-                  </div>
-                  <div style={{ marginTop: 6, fontWeight: 600 }}>{n.notifyDesc}</div>
-                  {n.remark && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{n.remark}</div>}
-                </div>
+                  </span>
+                  <span style={{ display: 'block', marginTop: 6, fontWeight: 600 }}>{n.notifyDesc}</span>
+                  <span style={{ display: 'block', marginTop: 6, fontSize: 12, color: 'var(--brand)', fontWeight: 700 }}>Xem chi tiết chương trình →</span>
+                </button>
               ))}
               {notifs.length === 0 && <p className="muted">Không có chương trình khuyến mãi đang hoạt động.</p>}
             </div>
           </div>
         </>
+      )}
+      {promo && (
+        <Modal
+          title={`Chương trình khuyến mãi ${promo.notiFSNo || ''}`}
+          onClose={() => setPromo(null)}
+          footer={<a className="btn" href={`/khuyen-mai?q=${encodeURIComponent(promo.notiFSNo || '')}`} onClick={() => setPromo(null)}>Tham gia ngay</a>}
+        >
+          <dl className="dl">
+            <dt>Tên chương trình</dt><dd><b>{promo.notifyDesc || '—'}</b></dd>
+            <dt>Mã chương trình</dt><dd className="mono">{promo.notiFSNo || '—'}</dd>
+            <dt>Thời hạn</dt><dd>{promo.effDateStart} → {promo.effDateEnd}</dd>
+            <dt>Giá trị ưu đãi</dt><dd>{promo.remark || promo.notifyDesc || '—'}</dd>
+            <dt>Thể lệ</dt><dd>Áp dụng cho sản phẩm chính hãng đã xác thực tem QR{res?.lotNo ? ` (lô ${res.lotNo})` : ''}, mỗi mã tem tham gia một lần trong thời hạn chương trình.</dd>
+          </dl>
+        </Modal>
       )}
     </>
   )

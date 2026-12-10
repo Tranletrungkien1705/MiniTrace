@@ -53,8 +53,8 @@ const NAV_MODULES = [
       { to: '/inv-in', label: 'Nhập kho Thành phẩm FG', icon: 'inbox', section: 'Tầng 2 · QA/QC, Đóng gói & Lưu ký (B3–B4)' },
 
       { to: '/inv-out', label: 'B5. Xuất hàng đến Đại lý', icon: 'car', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
-      { to: '/recalls', label: 'B5. Chặn Lô NG & Thu hồi', icon: 'shield', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
-      { to: '/pin-verify', label: 'B6. Xác thực PIN & Bảo hành', icon: 'shield', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
+      { to: '/recalls', label: 'B5. Chặn Lô NG & Thu hồi', icon: 'alert', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
+      { to: '/pin-verify', label: 'B6. Xác thực PIN & Bảo hành', icon: 'key', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
       { to: '/enterprise-ops?tab=verified', label: 'Tem VerifiedID & Scan', icon: 'qr', section: 'Tầng 3 · Xuất Đại lý, Recall & CSKH (B5–B6)' },
 
       { to: '/trace', label: 'B7. Truy xuất 8 chặng Công khai', icon: 'qr', section: 'Tầng 4 · Truy xuất 8 chặng, BI & Master (B7)' },
@@ -74,7 +74,7 @@ const NAV_MODULES = [
       { to: '/enterprise-ops?tab=nnt', label: 'Người nộp thuế (Mst_NNT)', icon: 'building' },
       { to: '/mst-district', label: 'Địa giới Quận/Huyện', icon: 'building' },
       { to: '/sys-group', label: 'Nhóm quyền SysGroup', icon: 'settings' },
-      { to: '/khuyen-mai', label: 'Khuyến mãi (Popup KM)', icon: 'shield' },
+      { to: '/khuyen-mai', label: 'Khuyến mãi (Popup KM)', icon: 'tag' },
       { to: '/units', label: 'Đơn vị & Lô truy xuất', icon: 'layers' },
       { to: '/products', label: 'Sản phẩm GS1 & PIM', icon: 'package' }
     ]
@@ -110,8 +110,8 @@ const NAV_MODULES = [
     items: [
       { to: '/trace', label: 'Tra cứu QR công khai', icon: 'qr' },
       { to: '/enterprise-ops?tab=verified', label: 'Tem VerifiedID & Scan', icon: 'qr' },
-      { to: '/recalls', label: 'Mô phỏng Thu hồi & Phạm vi', icon: 'shield' },
-      { to: '/pin-verify', label: 'Xác thực PIN & Bảo hành', icon: 'shield' },
+      { to: '/recalls', label: 'Mô phỏng Thu hồi & Phạm vi', icon: 'alert' },
+      { to: '/pin-verify', label: 'Xác thực PIN & Bảo hành', icon: 'key' },
       { to: '/secrets-boxes', label: 'Kho sinh số & Mã hộp', icon: 'lock' },
       { to: '/media-library', label: 'Thư viện Ảnh & Tài liệu', icon: 'image' }
     ]
@@ -124,7 +124,7 @@ const NAV_MODULES = [
       { to: '/sys-group', label: 'Nhóm quyền SysGroup', icon: 'settings' },
       { to: '/enterprise-ops?tab=sync', label: 'ELTS & Hàng đợi QueSync', icon: 'layers' },
       { to: '/enterprise-ops?tab=osinos', label: 'Gói & Bản quyền OSInos', icon: 'key' },
-      { to: '/khuyen-mai', label: 'Khuyến mãi quét tem', icon: 'shield' },
+      { to: '/khuyen-mai', label: 'Khuyến mãi quét tem', icon: 'tag' },
       { to: '/sys-admin?tab=orgs', label: 'Tổ chức / Tenant', icon: 'building' },
       { to: '/login', label: 'Tài khoản & Đăng nhập', icon: 'users' }
     ]
@@ -168,18 +168,30 @@ function SessionModal({ ssoSession, currentUser, onLogout, onClose }) {
         </>
       }
     >
-      <dl className="dl">
-        <dt>Trạng thái SSO</dt>
-        <dd>{ssoSession?.authenticated ? <Badge text="Đã xác thực MiniSSO" css="success" /> : <Badge text="Phiên cục bộ" css="info" />}</dd>
-        <dt>Đơn vị (Tenant)</dt>
-        <dd className="mono"><b>{ssoSession?.tenant || currentUser?.dlCode || 'VinaCore'}</b></dd>
-        <dt>Người dùng</dt>
-        <dd><b>{ssoSession?.name || currentUser?.fullName || currentUser?.code || '—'}</b></dd>
-        <dt>Email</dt>
-        <dd className="mono">{ssoSession?.email || currentUser?.email || '—'}</dd>
-        <dt>Vai trò</dt>
-        <dd className="mono">{(ssoSession?.roles?.length ? ssoSession.roles : currentUser?.roles || ['User']).join(', ')}</dd>
-      </dl>
+      {(() => {
+        const name = ssoSession?.name || currentUser?.fullName || currentUser?.code || '—'
+        const roles = ssoSession?.roles?.length ? ssoSession.roles : currentUser?.roles || ['User']
+        return (
+          <div className="sso-card">
+            <div className="sso-hero">
+              <div className="sso-ava">{String(name).trim().charAt(0).toUpperCase() || '?'}</div>
+              <div style={{ minWidth: 0 }}>
+                <div className="sso-name">{name}</div>
+                <div className="muted mono" style={{ fontSize: 12.5, overflowWrap: 'anywhere' }}>{ssoSession?.email || currentUser?.email || '—'}</div>
+                <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {roles.map((r) => <Badge key={r} text={r} css="primary" />)}
+                </div>
+              </div>
+            </div>
+            <dl className="dl" style={{ marginBottom: 0 }}>
+              <dt>Trạng thái phiên</dt>
+              <dd>{ssoSession?.authenticated ? <Badge text="● Đang hoạt động · MiniSSO" css="success" /> : <Badge text="Phiên cục bộ" css="info" />}</dd>
+              <dt>Đơn vị (Tenant)</dt>
+              <dd className="mono"><b>{ssoSession?.tenant || currentUser?.dlCode || 'VinaCore'}</b></dd>
+            </dl>
+          </div>
+        )
+      })()}
     </Modal>
   )
 }
@@ -419,7 +431,7 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
                     </span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <span className="mt-nav-group-count">{mod.items.length}</span>
-                      <span className="mt-nav-group-chevron" style={{ fontSize: 10 }}>{isOpen ? '▾' : '▸'}</span>
+                      <span className="mt-nav-group-chevron">{isOpen ? '▾' : '▸'}</span>
                     </span>
                   </button>
                   {isOpen && mod.items.map((it, idx) => {
