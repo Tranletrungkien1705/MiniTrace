@@ -587,7 +587,7 @@ export default function App() {
   const [checked, setChecked] = useState(false)
   const location = useLocation()
   const pathname = location.pathname || '/'
-  const isPublicRoute = pathname.startsWith('/public') || pathname.startsWith('/trace-public')
+  const isPublicRoute = pathname.startsWith('/public') || pathname.startsWith('/trace-public') || pathname === '/trace' || pathname.startsWith('/trace/')
   const authenticated = Boolean(ssoSession?.authenticated || currentUser)
 
   const startSsoLogin = useCallback(() => {
