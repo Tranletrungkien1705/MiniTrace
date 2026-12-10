@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniTrace.Data;
@@ -191,14 +192,17 @@ public class ApiV1Controller(
         return Ok(new { ok, msg, serial = ToSerialDto(s) });
     }
 
+    [AllowAnonymous]
     [HttpGet("trace/samples")]
     public async Task<IActionResult> TraceSamples()
         => Ok(await svc.GetPublicSamplesAsync());
 
+    [AllowAnonymous]
     [HttpGet("trace")]
     public Task<IActionResult> TraceQuery([FromQuery] string code) => Trace(code);
 
     // Tra cứu công khai xuyên tenant theo mã đơn vị, serial, hộp hoặc thùng.
+    [AllowAnonymous]
     [HttpGet("trace/{*code}")]
     public async Task<IActionResult> Trace(string code)
     {
@@ -1587,6 +1591,7 @@ public class ApiV1Controller(
         return Ok(new { ok, msg, item = new { entity.Id, entity.ProvinceCode, entity.DistrictCode, entity.DistrictName, entity.FlagActive, entity.Remark, entity.LogLUDTime, entity.LogLUBy, entity.CreateBy, entity.UpdateBy } });
     }
 
+    [AllowAnonymous]
     [HttpGet("notify-for-search")]
     public async Task<IActionResult> ListNotifyForSearch([FromQuery] bool includeInactive = false)
     {
