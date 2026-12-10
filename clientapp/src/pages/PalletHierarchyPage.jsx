@@ -87,7 +87,7 @@ export default function PalletHierarchyPage() {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Phân cấp Đóng gói GS1 Pallet SSCC-18</h1>
+          <h1 style={{ margin: 0 }}>Phân cấp Đóng gói Pallet SSCC-18</h1>
           <div className="muted">Quản lý cây đóng gói Serial → Hộp (Box) → Thùng (Carton) → Pallet SSCC-18</div>
         </div>
         <div className="sp" />
@@ -102,7 +102,7 @@ export default function PalletHierarchyPage() {
         <ExportButtons
           onError={(text) => setFlash({ ok: false, text })}
           getPayload={() => ({
-            title: 'Danh sách Pallet GS1 SSCC-18',
+            title: 'Danh sách Pallet SSCC-18',
             fileName: 'MiniTrace-Pallets-SSCC18',
             headers: ['Mã SSCC-18', 'Kho', 'Đại lý', 'Số thùng', 'Số Serial', 'Trạng thái', 'Vị trí', 'Niêm phong'],
             rows: pallets.map((p) => [p.palletSSCC, p.invCode, p.agentCode || '—', p.cartonCount, p.serialCount, p.status, p.location || '—', p.sealedAt || '—'])
@@ -151,7 +151,7 @@ export default function PalletHierarchyPage() {
                 <th>Trạng thái</th>
                 <th>Vị trí / Ghi chú</th>
                 <th>Cập nhật</th>
-                <th className="right">Cây GS1</th>
+                <th className="right">Cây đóng gói</th>
               </tr>
             </thead>
             <tbody>
@@ -187,7 +187,7 @@ export default function PalletHierarchyPage() {
 
       {selectedSscc && (
         <DetailDrawer
-          title={`Cây Phân cấp GS1 · Pallet ${selectedSscc}`}
+          title={`Cây Phân cấp Đóng gói · Pallet ${selectedSscc}`}
           subtitle={tree ? `${tree.totalCartons} thùng · ${tree.totalBoxes} hộp · ${tree.totalSerials} serial` : 'Đang tải…'}
           badge={tree && <Badge text={tree.pallet.status} css={STATUS_CSS[tree.pallet.status] || 'secondary'} />}
           onClose={() => { setSelectedSscc(null); setTree(null) }}
@@ -198,7 +198,7 @@ export default function PalletHierarchyPage() {
                 Kiểm tra Tác động Thu hồi →
               </Link>
               <Link to={`/trace?code=${encodeURIComponent(tree.pallet.palletSSCC)}`} className="btn sm">
-                Tra cứu Công khai GS1 ↗
+                Tra cứu Công khai ↗
               </Link>
             </>
           )}

@@ -65,7 +65,7 @@ export function TraceUnitsPage() {
 
   const unitsExportRef = useRef(null)
   unitsExportRef.current = () => ({
-    title: 'Danh sách Đơn vị & Lô Truy xuất Nguồn gốc GS1',
+    title: 'Danh sách Đơn vị & Lô Truy xuất Nguồn gốc',
     subtitle: `Tổng số dòng lọc: ${filtered.length}`,
     fileName: 'MiniTrace-LoTruyXuat',
     headers: ['Mã truy xuất', 'Mã GTIN', 'Tên sản phẩm', 'Số lô (LotNo)', 'Sự kiện', 'Chặng hiện tại', 'Thu hồi', 'Ngày tạo'],
@@ -91,7 +91,7 @@ export function TraceUnitsPage() {
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Đơn vị &amp; Lô truy xuất GS1</h1>
+        <h1 style={{ margin: 0 }}>Đơn vị &amp; Lô truy xuất nguồn gốc</h1>
         <div className="sp" />
         <input
           style={{ maxWidth: 220 }}
@@ -677,13 +677,13 @@ export function TraceProductsPage() {
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Sản phẩm truy xuất GS1</h1>
+        <h1 style={{ margin: 0 }}>Sản phẩm truy xuất nguồn gốc</h1>
         <div className="sp" />
         <input style={{ maxWidth: 220 }} placeholder="Tìm GTIN, tên SP…" value={q} onChange={(e) => { setQ(e.target.value); pg.setPage(1) }} />
         <ExportButtons
           onError={(text) => setFlash({ ok: false, text })}
           getPayload={() => ({
-            title: 'Danh mục Sản phẩm GS1 MiniTrace',
+            title: 'Danh mục Sản phẩm Truy xuất Nguồn gốc',
             fileName: 'MiniTrace-Products',
             headers: ['ID', 'Mã GTIN', 'Tên sản phẩm', 'Xuất xứ', 'Nhà sản xuất'],
             rows: filtered.map((p) => [p.id, p.code, p.name, p.origin || '', p.manufacturer || ''])
@@ -1096,20 +1096,27 @@ export function PublicTracePage() {
               {res.custodyVerification && (
                 <div className="card" style={{ padding: '12px 14px', background: '#f8fafc', marginBottom: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                    <b style={{ fontSize: 13 }}>Kiểm định Chuỗi Giám hộ EPCIS (Custody Verification)</b>
+                    <b style={{ fontSize: 13 }}>Xác thực chuỗi vận chuyển</b>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <Badge
                         text={`${res.custodyVerification.verifiedCount}/${res.custodyVerification.totalStages} chặng (${res.custodyVerification.completionPct}%)`}
                         css={res.custodyVerification.verifiedCount === 8 ? 'success' : res.custodyVerification.hasGap ? 'warning' : 'info'}
                       />
                       <Badge
-                        text={res.custodyVerification.integrityStatus}
+                        text={({
+                          FULL_8_STAGE_VERIFIED: 'Hoàn tất đủ 8 chặng',
+                          IN_PROGRESS: 'Đang lưu thông',
+                          PARTIAL: 'Đang lưu thông',
+                          GAP_DETECTED: 'Thiếu chặng vận chuyển',
+                          OUT_OF_ORDER: 'Sai thứ tự thời gian',
+                          RECALLED: 'Đang thu hồi'
+                        })[res.custodyVerification.integrityStatus] || 'Đang lưu thông'}
                         css={res.custodyVerification.integrityStatus === 'FULL_8_STAGE_VERIFIED' ? 'success' : res.custodyVerification.isMonotonic ? 'primary' : 'danger'}
                       />
                     </div>
                   </div>
                   <div className="muted mono" style={{ fontSize: 11.5, marginBottom: 8 }}>
-                    Chain Digest SHA-256: <b>{res.custodyVerification.chainDigestSha256}</b>
+                    Mã kiểm chứng toàn vẹn: <b>{res.custodyVerification.chainDigestSha256}</b>
                     {res.custodyVerification.missingStages?.length > 0 && ` · Chưa ghi nhận: ${res.custodyVerification.missingStages.join(', ')}`}
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>

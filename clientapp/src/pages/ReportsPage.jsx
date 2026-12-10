@@ -182,14 +182,14 @@ export default function ReportsPage() {
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Báo cáo Tồn kho · XNT · BI Chuỗi cung ứng GS1</h1>
+        <h1 style={{ margin: 0 }}>Báo cáo Tồn kho · Nhập–Xuất–Tồn · Phân tích Chuỗi cung ứng</h1>
         <div className="sp" />
         <button type="button" className="btn ghost sm" onClick={exportCurrent}>⭳ Xuất CSV</button>
         <button type="button" className="btn sm" onClick={() => runReport(tab)}>Xem báo cáo</button>
       </div>
 
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'bi' ? 'active' : ''}`} onClick={() => switchTab('bi')}>0. BI Chuỗi cung ứng GS1</button>
+        <button type="button" className={`tab-btn ${tab === 'bi' ? 'active' : ''}`} onClick={() => switchTab('bi')}>0. Phân tích Chuỗi cung ứng</button>
         <button type="button" className={`tab-btn ${tab === 'bal' ? 'active' : ''}`} onClick={() => switchTab('bal')}>1. Tồn kho hiện tại</button>
         <button type="button" className={`tab-btn ${tab === 'month' ? 'active' : ''}`} onClick={() => switchTab('month')}>2. XNT theo tháng</button>
         <button type="button" className={`tab-btn ${tab === 'in' ? 'active' : ''}`} onClick={() => switchTab('in')}>3. Nhập kho tổng hợp</button>
@@ -241,7 +241,7 @@ export default function ReportsPage() {
         <>
           <div className="grid kpis" style={{ marginBottom: 14 }}>
             <div className="kpi">
-              <div className="l">Đủ 8/8 chặng chuẩn GS1</div>
+              <div className="l">Đủ 8/8 chặng chuỗi vận chuyển</div>
               <div className="v" style={{ color: 'var(--brand)' }}>{biData.epcisFullChainRatePct}%</div>
               <div className="sub">{biData.completedSoldUnits}/{biData.totalTraceUnits} lô hoàn tất chuỗi · {biData.totalEvents} sự kiện</div>
             </div>
@@ -266,7 +266,7 @@ export default function ReportsPage() {
 
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">Phễu Hoàn thành Chuỗi Truy xuất 8 Chặng EPCIS</h2>
+              <h2 className="card-title">Phễu Hoàn thành Chuỗi Truy xuất 8 Chặng</h2>
             </div>
             <EnterpriseBarChart
               items={(biData.stageFunnel || []).map((s) => ({

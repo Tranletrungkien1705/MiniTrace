@@ -240,7 +240,7 @@ export default function DashboardPage() {
   return (
     <>
       <VinaWorkflowMap
-        title="Bản đồ Chuỗi Truy xuất Nguồn gốc GS1 — 7 Bước Chuẩn"
+        title="Bản đồ Chuỗi Truy xuất Nguồn gốc — 7 Bước Chuẩn"
         subtitle="Lọc theo vai trò (QL NCC, Sản xuất, QA/QC, Kho vận, Điều phối, CSKH, Quản lý) hoặc bấm trực tiếp để mở màn hình nghiệp vụ."
         steps={workflowSteps}
         activeStepId="mt-b4"
@@ -249,8 +249,8 @@ export default function DashboardPage() {
 
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Tổng quan Điều hành InBrand × GS1</h1>
-          <div className="muted">Giám sát chuỗi truy xuất 8 chặng GS1 và tồn kho tem xác thực</div>
+          <h1 style={{ margin: 0 }}>Tổng quan Điều hành Truy xuất Nguồn gốc</h1>
+          <div className="muted">Giám sát chuỗi truy xuất 8 chặng và tồn kho tem xác thực</div>
         </div>
         <div className="sp" />
         <button type="button" className="btn ghost sm" onClick={load}>↻ Làm mới dữ liệu</button>
@@ -265,7 +265,7 @@ export default function DashboardPage() {
         <div className="row" style={{ alignItems: 'center', gap: 16 }}>
           <div style={{ flex: 2, minWidth: 260 }}>
             <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#a7f3d0', fontWeight: 700 }}>
-              Tra cứu công khai chuẩn GS1 &amp; Tem PIN
+              Tra cứu công khai nguồn gốc &amp; Tem PIN
             </div>
             <div style={{ fontSize: 18.5, fontWeight: 800, marginTop: 4, letterSpacing: '-0.01em' }}>
               Kiểm tra nhanh hành trình lô hàng, tem Serial hoặc mã thùng
@@ -288,13 +288,13 @@ export default function DashboardPage() {
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi-top">
-            <span className="kpi-label">Sản phẩm GS1</span>
+            <span className="kpi-label">Sản phẩm truy xuất</span>
             <span className="kpi-icon"><Icon name="package" /></span>
           </div>
           <div className="kpi-val">{fmtNum(dash?.products)}</div>
           <div className="kpi-sub">
             <span>Danh mục hàng hóa: <b>{fmtNum(counts.parts)}</b></span>
-            <span className="delta-up">GS1</span>
+            <span className="delta-up">Đã định danh</span>
           </div>
         </div>
 
@@ -339,7 +339,7 @@ export default function DashboardPage() {
         <div className="card" style={{ marginBottom: 0 }}>
           <div className="card-header">
             <div>
-              <h2 className="card-title">Phễu Chuỗi Truy xuất 8 Giai đoạn GS1</h2>
+              <h2 className="card-title">Phễu Chuỗi Truy xuất 8 Giai đoạn</h2>
               <div className="muted">Phân bố số lượng lô/đơn vị theo trạng thái cuối trên chuỗi cung ứng</div>
             </div>
             <button type="button" className="btn ghost xs" onClick={() => nav('/units')}>Chi tiết Lô/Đơn vị</button>
