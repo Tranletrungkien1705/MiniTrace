@@ -382,7 +382,7 @@ export default function DashboardPage() {
             </thead>
             <tbody>
               {recentUnits.map((u) => (
-                <tr key={u.id} className="clickable" onClick={() => openUnitDrawer(u.id)}>
+                <tr key={u.id} className="clickable" onClick={() => openUnitDrawer(u.id)} onDoubleClick={() => openUnitDrawer(u.id)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                   <td className="mono"><b>{u.code}</b></td>
                   <td>{u.product}</td>
                   <td className="mono">{u.lotNo || '—'}</td>

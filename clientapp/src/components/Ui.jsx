@@ -287,3 +287,36 @@ export function usePagination(rows = [], initialSize = 15) {
   }, [rows, safePage, pageSize])
   return { page: safePage, setPage, pageSize, setPageSize, totalCount: rows.length, pagedRows }
 }
+
+// Double-click row -> clean read-only detail modal built from the row's own header/cells (no history writes).
+export const ROW_TITLE = 'Nhấp đúp để xem chi tiết'
+export function openRowDetail(e) {
+  if (e.target.closest('button,a,input,select,textarea')) return
+  const tr = e.currentTarget
+  const ths = [...(tr.closest('table')?.querySelectorAll('thead tr:last-child th') || [])]
+  const rows = [...tr.cells].map((td, i) => [ths[i]?.textContent?.trim() || `Cột ${i + 1}`, td.textContent.trim()]).filter(([, v]) => v)
+  window.dispatchEvent(new CustomEvent('mt-row-detail', { detail: rows }))
+}
+export const ROW = { onDoubleClick: openRowDetail, title: ROW_TITLE, style: { cursor: 'pointer' } }
+
+export function RowDetailHost() {
+  const [rows, setRows] = useState(null)
+  useEffect(() => {
+    const h = (e) => setRows(e.detail)
+    window.addEventListener('mt-row-detail', h)
+    return () => window.removeEventListener('mt-row-detail', h)
+  }, [])
+  if (!rows) return null
+  return (
+    <Modal title="Chi tiết bản ghi" onClose={() => setRows(null)}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1fr) 2fr', gap: '8px 14px', maxHeight: '65vh', overflow: 'auto' }}>
+        {rows.map(([k, v], i) => (
+          <React.Fragment key={i}>
+            <div className="muted">{k}</div>
+            <div style={{ wordBreak: 'break-word' }}>{v}</div>
+          </React.Fragment>
+        ))}
+      </div>
+    </Modal>
+  )
+}

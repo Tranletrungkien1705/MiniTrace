@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { api } from '../api'
-import { Badge, DetailDrawer, ExportButtons, Field, Flash, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, ExportButtons, Field, Flash, Pagination, PickerInput, PickerModal, usePagination, ROW, openRowDetail } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export function SerialBalancePage() {
@@ -638,7 +638,7 @@ export function SerialScanWorkspacePage() {
               <thead><tr><th>Luồng</th><th>Màn hình</th><th>Chứng từ</th><th>Kho</th><th>Mã SP</th><th>Serial</th><th>Hộp / Thùng</th><th>Đại lý</th><th>Người thao tác</th></tr></thead>
               <tbody>
                 {pgHist.pagedRows.map((h) => (
-                  <tr key={h.id}>
+                  <tr key={h.id} {...ROW}>
                     <td className="mono"><b>{h.flowCode}</b></td>
                     <td className="mono" style={{ fontSize: 12 }}>{h.screenName}</td>
                     <td className="mono">{h.docNo || '—'}</td>
@@ -735,7 +735,7 @@ export function SerialScanWorkspacePage() {
               </thead>
               <tbody>
                 {pgScan.pagedRows.map((r, i) => (
-                  <tr key={i} className="clickable" onClick={() => setDetailRow(r)}>
+                  <tr key={i} className="clickable" onClick={() => setDetailRow(r)} onDoubleClick={() => setDetailRow(r)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td>{r.idx ?? i + 1}</td>
                     <td className="mono">{r.partCode || '—'}</td>
                     <td className="mono">{r.serialNo_Actual || '—'}</td>
@@ -912,7 +912,7 @@ export function CanBoxReplacePage() {
               <thead><tr><th>Mã cũ</th><th>Mã mới</th><th>Trạng thái</th><th>Lỗi</th></tr></thead>
               <tbody>
                 {(vm.lstInvInventoryCanReplaces || []).map((c, i) => (
-                  <tr key={i} className="clickable" onClick={() => setDetailLog({ replaceType: 'CAN', codeCurr: c.canNo_Curr, codeNew: c.canNo, inputStatus: c.inputStatus, errMapCode: c.errMapCode, affectedSerialCount: '—', dTimeImport: vm.dTimeImport })}>
+                  <tr key={i} className="clickable" onClick={() => setDetailLog({ replaceType: 'CAN', codeCurr: c.canNo_Curr, codeNew: c.canNo, inputStatus: c.inputStatus, errMapCode: c.errMapCode, affectedSerialCount: '—', dTimeImport: vm.dTimeImport })} onDoubleClick={() => setDetailLog({ replaceType: 'CAN', codeCurr: c.canNo_Curr, codeNew: c.canNo, inputStatus: c.inputStatus, errMapCode: c.errMapCode, affectedSerialCount: '—', dTimeImport: vm.dTimeImport })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono">{c.canNo_Curr}</td>
                     <td className="mono">{c.canNo}</td>
                     <td><Badge text={c.inputStatus === '1' ? 'OK' : 'Lỗi'} css={c.inputStatus === '1' ? 'success' : 'danger'} /></td>
@@ -928,7 +928,7 @@ export function CanBoxReplacePage() {
               <thead><tr><th>Mã cũ</th><th>Mã mới</th><th>Trạng thái</th><th>Lỗi</th></tr></thead>
               <tbody>
                 {(vm.lstInvInventoryBoxReplaces || []).map((b, i) => (
-                  <tr key={i} className="clickable" onClick={() => setDetailLog({ replaceType: 'BOX', codeCurr: b.boxNo_Curr, codeNew: b.boxNo, inputStatus: b.inputStatus, errMapCode: b.errMapCode, affectedSerialCount: '—', dTimeImport: vm.dTimeImport })}>
+                  <tr key={i} className="clickable" onClick={() => setDetailLog({ replaceType: 'BOX', codeCurr: b.boxNo_Curr, codeNew: b.boxNo, inputStatus: b.inputStatus, errMapCode: b.errMapCode, affectedSerialCount: '—', dTimeImport: vm.dTimeImport })} onDoubleClick={() => setDetailLog({ replaceType: 'BOX', codeCurr: b.boxNo_Curr, codeNew: b.boxNo, inputStatus: b.inputStatus, errMapCode: b.errMapCode, affectedSerialCount: '—', dTimeImport: vm.dTimeImport })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono">{b.boxNo_Curr}</td>
                     <td className="mono">{b.boxNo}</td>
                     <td><Badge text={b.inputStatus === '1' ? 'OK' : 'Lỗi'} css={b.inputStatus === '1' ? 'success' : 'danger'} /></td>
@@ -948,7 +948,7 @@ export function CanBoxReplacePage() {
             <thead><tr><th>Đợt thực hiện</th><th>Loại</th><th>Mã cũ</th><th>Mã mới</th><th className="right">Số serial ảnh hưởng</th><th>Trạng thái</th><th>Người thực hiện</th></tr></thead>
             <tbody>
               {pgLogs.pagedRows.map((l) => (
-                <tr key={l.id} className="clickable" onClick={() => setDetailLog(l)}>
+                <tr key={l.id} className="clickable" onClick={() => setDetailLog(l)} onDoubleClick={() => setDetailLog(l)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                   <td className="mono">{l.dTimeImport}</td>
                   <td><Badge text={l.replaceType} css="info" /></td>
                   <td className="mono">{l.codeCurr}</td>
@@ -1144,7 +1144,7 @@ export function SecretsAndBoxesPage() {
                 <thead><tr><th>ID</th><th>Mã Serial</th><th>Mã PIN bí mật</th><th>Ghi chú</th><th>Cập nhật</th></tr></thead>
                 <tbody>
                   {pgSec.pagedRows.map((s) => (
-                    <tr key={s.id} className="clickable" onClick={() => setDrawerItem({ kind: 'secret', item: s })}>
+                    <tr key={s.id} className="clickable" onClick={() => setDrawerItem({ kind: 'secret', item: s })} onDoubleClick={() => setDrawerItem({ kind: 'secret', item: s })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                       <td>{s.id}</td>
                       <td className="mono">{s.serialNo_Actual}</td>
                       <td className="mono"><b>{s.secretNo}</b></td>
@@ -1176,7 +1176,7 @@ export function SecretsAndBoxesPage() {
                 <thead><tr><th>ID</th><th>Mã hộp</th><th>Mã bí mật</th><th>Ghi chú</th><th>Cập nhật</th></tr></thead>
                 <tbody>
                   {pgBox.pagedRows.map((b) => (
-                    <tr key={b.id} className="clickable" onClick={() => setDrawerItem({ kind: 'box', item: b })}>
+                    <tr key={b.id} className="clickable" onClick={() => setDrawerItem({ kind: 'box', item: b })} onDoubleClick={() => setDrawerItem({ kind: 'box', item: b })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                       <td>{b.id}</td><td className="mono">{b.boxNo}</td><td className="mono">{b.secretNo || '—'}</td><td>{b.remark || '—'}</td><td>{b.logLUDTime || '—'}</td>
                     </tr>
                   ))}
@@ -1198,7 +1198,7 @@ export function SecretsAndBoxesPage() {
             <thead><tr><th>ID</th><th>Mã thùng</th><th>Thời gian cập nhật</th><th>Người cập nhật</th></tr></thead>
             <tbody>
               {pgDlc.pagedRows.map((c) => (
-                <tr key={c.id} className="clickable" onClick={() => setDrawerItem({ kind: 'dlc', item: c })}>
+                <tr key={c.id} className="clickable" onClick={() => setDrawerItem({ kind: 'dlc', item: c })} onDoubleClick={() => setDrawerItem({ kind: 'dlc', item: c })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                   <td>{c.id}</td><td className="mono">{c.canNo}</td><td>{c.logLUDTime}</td><td>{c.logLUBy || '—'}</td>
                 </tr>
               ))}
@@ -1216,7 +1216,7 @@ export function SecretsAndBoxesPage() {
               <thead><tr><th>Mã lỗi</th><th>Mô tả lỗi</th><th>Ghi chú</th></tr></thead>
               <tbody>
                 {pgErr.pagedRows.map((e) => (
-                  <tr key={e.id} className="clickable" onClick={() => setDrawerItem({ kind: 'err', item: e })}>
+                  <tr key={e.id} className="clickable" onClick={() => setDrawerItem({ kind: 'err', item: e })} onDoubleClick={() => setDrawerItem({ kind: 'err', item: e })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono"><b>{e.errMapCode}</b></td><td>{e.errMapName}</td><td className="muted">{e.remark || '—'}</td>
                   </tr>
                 ))}

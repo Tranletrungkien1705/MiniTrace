@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { api, fmtDateTime, fmtNum } from '../api'
-import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
+import { Badge, Field, Flash, Modal, Pagination, ROW, openRowDetail } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
 
@@ -217,7 +217,7 @@ export default function InvBalApprovalPage() {
               </thead>
               <tbody>
                 {lines.map((l) => (
-                  <tr key={l.id}>
+                  <tr key={l.id} {...ROW}>
                     <td className="mono">{l.invCode}</td>
                     <td className="mono"><b>{l.partCode}</b></td>
                     <td>{l.partName}</td>
@@ -254,7 +254,7 @@ export default function InvBalApprovalPage() {
               </thead>
               <tbody>
                 {logs.map((lg) => (
-                  <tr key={lg.id}>
+                  <tr key={lg.id} {...ROW}>
                     <td className="mono">{fmtDateTime(lg.createdAtUtc)}</td>
                     <td><Badge text={lg.actionType} css={lg.actionType === 'LOCK' ? 'dark' : lg.actionType === 'APPROVE' ? 'success' : 'info'} /></td>
                     <td className="mono">{lg.actor}</td>

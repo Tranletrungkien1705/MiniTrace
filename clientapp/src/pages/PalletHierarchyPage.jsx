@@ -159,7 +159,7 @@ export default function PalletHierarchyPage() {
                 <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Đang tải danh sách Pallet SSCC-18…</td></tr>
               )}
               {!loading && pg.pagedRows.map((p) => (
-                <tr key={p.id} className="clickable" onClick={() => openTree(p.palletSSCC)}>
+                <tr key={p.id} className="clickable" onClick={() => openTree(p.palletSSCC)} onDoubleClick={() => openTree(p.palletSSCC)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                   <td className="mono"><b>{p.palletSSCC}</b></td>
                   <td className="mono">{p.invCode}</td>
                   <td className="mono">{p.agentCode || '—'}</td>

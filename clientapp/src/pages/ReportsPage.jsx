@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { api, downloadCsv, fmtNum } from '../api'
-import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination, ROW, openRowDetail } from '../components/Ui'
 import { EnterpriseBarChart } from '../components/EnterprisePrimitives'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
 
@@ -286,7 +286,7 @@ export default function ReportsPage() {
                 <thead><tr><th>Mã SP</th><th>Tên sản phẩm</th><th>Nhóm</th><th className="right">Tổng Serial</th><th className="right">Hộp</th><th className="right">Thùng</th><th className="right">Pallet</th><th className="right">Đã xuất</th><th className="right">Thu hồi</th><th className="right">BH PIN</th></tr></thead>
                 <tbody>
                   {pgBiParts.pagedRows.map((p) => (
-                    <tr key={p.partCode}>
+                    <tr key={p.partCode} {...ROW}>
                       <td className="mono"><b>{p.partCode}</b></td>
                       <td>{p.partName}</td>
                       <td>{p.pmType}</td>
@@ -320,7 +320,7 @@ export default function ReportsPage() {
                 <thead><tr><th>Kho</th><th>Tên kho</th><th>Mã SP</th><th>Tên SP</th><th>Loại</th><th className="right">Tổng OK</th><th className="right">Khả dụng OK</th><th className="right">Tồn kế hoạch</th></tr></thead>
                 <tbody>
                   {pgBal.pagedRows.map((r, i) => (
-                    <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'bal', item: r })}>
+                    <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'bal', item: r })} onDoubleClick={() => setDrawerRow({ kind: 'bal', item: r })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                       <td className="mono">{r.invCode}</td><td>{r.invName}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td>{r.partType}</td>
                       <td className="right">{fmtNum(r.qtyTotalOK)}</td><td className="right">{fmtNum(r.qtyAvailOK)}</td><td className="right"><b>{fmtNum(r.qtyPlanTotal)}</b></td>
                     </tr>
@@ -348,7 +348,7 @@ export default function ReportsPage() {
                 <thead><tr><th>Kho</th><th>Mã SP</th><th>Tên SP</th><th>Nhóm</th><th className="right">Tồn đầu</th><th className="right">Nhập</th><th className="right">Xuất</th><th className="right">Tồn cuối</th></tr></thead>
                 <tbody>
                   {pgMonth.pagedRows.map((r, i) => (
-                    <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'month', item: r })}>
+                    <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'month', item: r })} onDoubleClick={() => setDrawerRow({ kind: 'month', item: r })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                       <td className="mono">{r.invCode}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td>{r.partTypeName}</td>
                       <td className="right">{fmtNum(r.totalQtyInvBegin)}</td><td className="right">{fmtNum(r.totalQtyIn)}</td>
                       <td className="right">{fmtNum(r.totalQtyOut)}</td><td className="right"><b>{fmtNum(r.totalQtyInvEnd)}</b></td>
@@ -374,7 +374,7 @@ export default function ReportsPage() {
               <thead><tr><th>Kho</th><th>Đơn vị</th><th>Mã SP</th><th>Tên SP</th><th className="right">Tổng SL nhập</th></tr></thead>
               <tbody>
                 {pgIn.pagedRows.map((r, i) => (
-                  <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'in', item: r })}>
+                  <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'in', item: r })} onDoubleClick={() => setDrawerRow({ kind: 'in', item: r })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono">{r.invCode}</td><td className="mono">{r.dlCode}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td className="right"><b>{fmtNum(r.totalQtyIn)}</b></td>
                   </tr>
                 ))}
@@ -397,7 +397,7 @@ export default function ReportsPage() {
               <thead><tr><th>Kho</th><th>Mã ĐL</th><th>Tên đại lý</th><th>Mã SP</th><th>Tên SP</th><th className="right">Tổng SL xuất</th></tr></thead>
               <tbody>
                 {pgOut.pagedRows.map((r, i) => (
-                  <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'out', item: r })}>
+                  <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'out', item: r })} onDoubleClick={() => setDrawerRow({ kind: 'out', item: r })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono">{r.invCode}</td><td className="mono">{r.agentCode}</td><td>{r.agentName}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td className="right"><b>{fmtNum(r.totalQtyOut)}</b></td>
                   </tr>
                 ))}
@@ -416,7 +416,7 @@ export default function ReportsPage() {
               <thead><tr><th>STT</th><th>Kho</th><th>Mã SP</th><th className="right">Δ OK</th><th className="right">Δ Plan</th><th>Nghiệp vụ</th><th>Chứng từ</th><th>Thời gian</th></tr></thead>
               <tbody>
                 {pgTx.pagedRows.map((t) => (
-                  <tr key={t.id} className="clickable" onClick={() => setDrawerRow({ kind: 'tx', item: t })}>
+                  <tr key={t.id} className="clickable" onClick={() => setDrawerRow({ kind: 'tx', item: t })} onDoubleClick={() => setDrawerRow({ kind: 'tx', item: t })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono">{t.autoId}</td><td className="mono">{t.invCode}</td><td className="mono"><b>{t.partCode}</b></td>
                     <td className="right" style={{ color: t.qtyChTotalOK >= 0 ? 'var(--success)' : 'var(--danger)' }}>{t.qtyChTotalOK > 0 ? `+${t.qtyChTotalOK}` : t.qtyChTotalOK}</td>
                     <td className="right">{t.qtyPlanChTotal > 0 ? `+${t.qtyPlanChTotal}` : t.qtyPlanChTotal}</td>

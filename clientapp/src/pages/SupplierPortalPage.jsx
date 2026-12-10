@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
-import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
+import { Badge, Field, Flash, Modal, Pagination, ROW, openRowDetail } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
 
@@ -291,7 +291,7 @@ export default function SupplierPortalPage() {
               </thead>
               <tbody>
                 {rows.map((s) => (
-                  <tr key={s.id}>
+                  <tr key={s.id} {...ROW}>
                     <td className="mono"><b>{s.supCode}</b></td>
                     <td><div><b>{s.supName}</b></div><div className="muted">{s.address || '—'}</div></td>
                     <td><Badge text={s.supType} css="secondary" /></td>
@@ -325,7 +325,7 @@ export default function SupplierPortalPage() {
               </thead>
               <tbody>
                 {rows.map((l) => (
-                  <tr key={l.id}>
+                  <tr key={l.id} {...ROW}>
                     <td className="mono"><b>{l.submissionNo}</b></td>
                     <td><div className="mono">{l.supCode}</div><div className="muted">{l.supName}</div></td>
                     <td><div className="mono">{l.partCode}</div><div className="muted">{l.partName}</div></td>
@@ -355,7 +355,7 @@ export default function SupplierPortalPage() {
               </thead>
               <tbody>
                 {rows.map((a) => (
-                  <tr key={a.id}>
+                  <tr key={a.id} {...ROW}>
                     <td className="mono"><b>{a.asnNo}</b></td>
                     <td><div className="mono">{a.supCode}</div><div className="muted">{a.submissionNo}</div></td>
                     <td className="mono">{a.invCode}</td>
@@ -385,7 +385,7 @@ export default function SupplierPortalPage() {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id}>
+                  <tr key={r.id} {...ROW}>
                     <td className="mono"><b>{r.responseNo}</b></td>
                     <td className="mono">{r.recallRefNo}</td>
                     <td><div className="mono">{r.supCode} · {r.partCode}</div><div className="muted">Lô: {r.lotNo}</div></td>

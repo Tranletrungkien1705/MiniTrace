@@ -19,7 +19,7 @@ import SupplierPortalPage from './pages/SupplierPortalPage'
 import InvBalApprovalPage from './pages/InvBalApprovalPage'
 import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
-import { Badge, Modal } from './components/Ui'
+import { Badge, Modal, RowDetailHost } from './components/Ui'
 import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
 import { api } from './api'
 
@@ -705,6 +705,7 @@ export default function App() {
       </Routes>
       </div>
       </div>
+      <RowDetailHost />
     </VinaPageExportProvider>
   )
 }

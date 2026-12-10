@@ -382,7 +382,7 @@ export function BrandPinPage() {
               </thead>
               <tbody>
                 {pgLogs.pagedRows.map((x) => (
-                  <tr key={x.id} className="clickable" onClick={() => setDetailLog(x)}>
+                  <tr key={x.id} className="clickable" onClick={() => setDetailLog(x)} onDoubleClick={() => setDetailLog(x)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono" style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={x.serialNo_Actual}>{x.serialNo_Actual}</td>
                     <td className="mono">{x.partCode}</td>
                     <td><b>{x.customerName}</b><div className="muted mono" style={{ fontSize: 11 }}>{x.customerPhoneNo}</div></td>

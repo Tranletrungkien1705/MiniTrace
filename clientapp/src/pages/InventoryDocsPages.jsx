@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtNum } from '../api'
-import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination, ROW, openRowDetail } from '../components/Ui'
 
 const statusCss = (s) => (s === 'APPROVE' ? 'success' : s === 'PENDING' ? 'warning' : s === 'CANCEL' ? 'danger' : 'secondary')
 
@@ -206,7 +206,7 @@ export function InvInFGPage() {
                 </thead>
                 <tbody>
                   {pg.pagedRows.map((h) => (
-                    <tr key={h.id} className="clickable" onClick={() => openDetail(h.iF_InvInFGNo)}>
+                    <tr key={h.id} className="clickable" onClick={() => openDetail(h.iF_InvInFGNo)} onDoubleClick={() => openDetail(h.iF_InvInFGNo)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                       <td className="mono"><b>{h.iF_InvInFGNo}</b></td>
                       <td>{h.formInType}</td>
                       <td className="mono">{h.invCode}</td>
@@ -261,7 +261,7 @@ export function InvInFGPage() {
                 <thead><tr><th>#</th><th>PartCode</th><th>Tên SP</th><th className="right">SL</th><th>Ngày SX</th><th>Trạng thái</th></tr></thead>
                 <tbody>
                   {importRows.map((r) => (
-                    <tr key={r.idx}>
+                    <tr key={r.idx} {...ROW}>
                       <td>{r.idx + 1}</td>
                       <td className="mono">{r.partCode}</td>
                       <td>{r.partName || '—'}</td>
@@ -539,7 +539,7 @@ function InFGDetailDrawer({ doc, invs, onClose, onApprove, onDelete, onUpdated, 
           <thead><tr><th>Mã SP</th><th>Tên SP</th><th className="right">Số lượng</th><th>Ngày SX</th></tr></thead>
           <tbody>
             {details.map((d, idx) => (
-              <tr key={idx}>
+              <tr key={idx} {...ROW}>
                 <td className="mono">{d.partCode}</td>
                 <td>{d.partName}</td>
                 <td className="right">
@@ -684,7 +684,7 @@ export function InvOutFGPage() {
             </thead>
             <tbody>
               {pg.pagedRows.map((h) => (
-                <tr key={h.id} className="clickable" onClick={() => openDetail(h.iF_InvOutFGNo)}>
+                <tr key={h.id} className="clickable" onClick={() => openDetail(h.iF_InvOutFGNo)} onDoubleClick={() => openDetail(h.iF_InvOutFGNo)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                   <td className="mono"><b>{h.iF_InvOutFGNo}</b></td>
                   <td>{h.formOutType}</td>
                   <td className="mono">{h.invCode}</td>
@@ -964,7 +964,7 @@ function OutFGDetailDrawer({ doc, invs, onClose, onApprove, onDelete, onUpdated,
           <thead><tr><th>Mã SP</th><th>Tên SP</th><th className="right">Số lượng</th><th>Trạng thái</th></tr></thead>
           <tbody>
             {details.map((d, idx) => (
-              <tr key={idx}>
+              <tr key={idx} {...ROW}>
                 <td className="mono">{d.partCode}</td>
                 <td>{d.partName}</td>
                 <td className="right">

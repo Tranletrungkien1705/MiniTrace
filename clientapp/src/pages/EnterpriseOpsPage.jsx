@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { api, fmtDateTime, fmtNum } from '../api'
-import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
+import { Badge, Field, Flash, Modal, Pagination, ROW, openRowDetail } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
 
@@ -232,7 +232,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                 <thead><tr><th>IDNo</th><th>PIN</th><th>Sản phẩm</th><th>Số lô</th><th>Kho / Hộp / Thùng</th><th className="right">Lần quét</th><th>Trạng thái</th><th className="right">Thu hồi / Khóa</th></tr></thead>
                 <tbody>
                   {vidData.items.map(v => (
-                    <tr key={v.id}>
+                    <tr key={v.id} {...ROW}>
                       <td className="mono"><b>{v.idNo}</b></td>
                       <td className="mono">{v.pin}</td>
                       <td><div className="mono">{v.productCode}</div><div className="muted">{v.productName}</div></td>
@@ -305,7 +305,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                 <thead><tr><th>BoxNo</th><th>IDNo</th><th>Kho</th><th>Mã SP</th><th>Hộp tham chiếu</th><th>Ngày ghép</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {boxData.items.map(m => (
-                    <tr key={m.id}>
+                    <tr key={m.id} {...ROW}>
                       <td className="mono"><b>{m.boxNo}</b></td>
                       <td className="mono">{m.idNo}</td>
                       <td className="mono">{m.invCode}</td>
@@ -331,7 +331,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                   <thead><tr><th>Hành động</th><th>Hộp</th><th>Đích</th><th>IDNo</th><th>Người thao tác</th><th>Ghi chú</th><th>Thời gian</th></tr></thead>
                   <tbody>
                     {boxHistory.map(h => (
-                      <tr key={h.id}>
+                      <tr key={h.id} {...ROW}>
                         <td><Badge text={h.actionType} css={h.actionType === 'RESTORE' ? 'danger' : h.actionType === 'MERGE' ? 'warning' : 'success'} /></td>
                         <td className="mono">{h.boxNo}</td><td className="mono">{h.targetBoxNo || '—'}</td><td className="mono">{h.idNo}</td><td>{h.actor}</td><td className="muted">{h.note}</td><td>{fmtDateTime(h.createdAtUtc)}</td>
                       </tr>
@@ -388,7 +388,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                 <thead><tr><th>QueueNo</th><th>Loại</th><th>RefKey</th><th>Trạng thái</th><th>Retry</th><th>Thời gian tạo</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {queList.items.map(it => (
-                    <tr key={it.id}>
+                    <tr key={it.id} {...ROW}>
                       <td className="mono"><b>{it.queueNo}</b></td>
                       <td><Badge text={it.queueType} css="info" /></td>
                       <td className="mono">{it.refKey}</td>
@@ -412,7 +412,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                 <thead><tr><th>Mã Batch</th><th>Loại</th><th>Bảng đích</th><th className="right">Bản ghi</th><th>Trạng thái</th><th>Người kích hoạt</th><th>Thời gian</th></tr></thead>
                 <tbody>
                   {eltsLogs.items.map(l => (
-                    <tr key={l.id}>
+                    <tr key={l.id} {...ROW}>
                       <td className="mono"><b>{l.syncBatchNo}</b></td><td><Badge text={l.syncType} css="primary" /></td><td className="mono">{l.targetEntity}</td><td className="right tnum">{fmtNum(l.successCount)}</td><td><Badge text={l.status} css="success" /></td><td>{l.triggeredBy}</td><td>{fmtDateTime(l.syncedAtUtc)}</td>
                     </tr>
                   ))}
@@ -435,7 +435,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                 <thead><tr><th>MST</th><th>Tên Doanh nghiệp / NNT</th><th>GLN</th><th>Đại diện PL</th><th>Trạng thái ĐK</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {nntData.items.map(n => (
-                    <tr key={n.id}>
+                    <tr key={n.id} {...ROW}>
                       <td className="mono"><b>{n.mst}</b></td>
                       <td><div><b>{n.nntFullName}</b></div><div className="muted">{n.nntAddress || '—'}</div></td>
                       <td className="mono">{n.gln || '—'}</td>
@@ -492,7 +492,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                   <thead><tr><th>LicenseKey</th><th>MST</th><th className="right">Quota / Đã dùng</th><th>Trạng thái</th></tr></thead>
                   <tbody>
                     {licenses.map(l => (
-                      <tr key={l.id}>
+                      <tr key={l.id} {...ROW}>
                         <td className="mono"><b>{l.licenseKey}</b></td>
                         <td className="mono">{l.mst}</td>
                         <td className="right tnum"><b>{fmtNum(l.totalQuota)}</b> / {fmtNum(l.usedQuota)}</td>
@@ -510,7 +510,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                   <thead><tr><th>Mã đơn</th><th>Gói</th><th className="right">Tổng tiền</th><th>Trạng thái</th><th className="right">Kích hoạt</th></tr></thead>
                   <tbody>
                     {orders.map(o => (
-                      <tr key={o.id}>
+                      <tr key={o.id} {...ROW}>
                         <td className="mono"><b>{o.orderNo}</b></td>
                         <td className="mono">{o.packageCode}</td>
                         <td className="right tnum">{fmtNum(o.totalAmount)} đ</td>
@@ -541,7 +541,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                   <thead><tr><th>Số chứng từ</th><th>Loại</th><th>Đối tượng</th><th>Kho / Gói</th><th>Trạng thái</th><th>Ngày phát sinh</th><th>Ghi chú</th></tr></thead>
                   <tbody>
                     {rsRows.map((r, i) => (
-                      <tr key={i}><td className="mono"><b>{r.invoiceNo}</b></td><td><Badge text={r.sourceType} css="info" /></td><td className="mono">{r.refCode}</td><td className="mono">{r.invCode}</td><td><Badge text={r.status} css="success" /></td><td>{r.issuedAt}</td><td className="muted">{r.remark}</td></tr>
+                      <tr key={i} {...ROW}><td className="mono"><b>{r.invoiceNo}</b></td><td><Badge text={r.sourceType} css="info" /></td><td className="mono">{r.refCode}</td><td className="mono">{r.invCode}</td><td><Badge text={r.status} css="success" /></td><td>{r.issuedAt}</td><td className="muted">{r.remark}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -554,7 +554,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
                   <thead><tr><th>Kho</th><th>Mã SP</th><th className="right">Tổng OK</th><th className="right">Khả dụng</th><th className="right">Tổng NG</th></tr></thead>
                   <tbody>
                     {(rsBal.rows || []).map((b, i) => (
-                      <tr key={i}><td className="mono">{b.invCode}</td><td className="mono"><b>{b.partCode}</b></td><td className="right tnum">{fmtNum(b.qtyTotalOK)}</td><td className="right tnum">{fmtNum(b.qtyAvailOK)}</td><td className="right tnum">{fmtNum(b.qtyTotalNG)}</td></tr>
+                      <tr key={i} {...ROW}><td className="mono">{b.invCode}</td><td className="mono"><b>{b.partCode}</b></td><td className="right tnum">{fmtNum(b.qtyTotalOK)}</td><td className="right tnum">{fmtNum(b.qtyAvailOK)}</td><td className="right tnum">{fmtNum(b.qtyTotalNG)}</td></tr>
                     ))}
                   </tbody>
                 </table>

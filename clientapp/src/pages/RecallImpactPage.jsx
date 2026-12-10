@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtNum } from '../api'
-import { Badge, ExportButtons, Field, Flash, Pagination, usePagination } from '../components/Ui'
+import { Badge, ExportButtons, Field, Flash, Pagination, usePagination, ROW, openRowDetail } from '../components/Ui'
 
 const SAMPLES = [
   { label: 'Lô mẫu Thu hồi (VG514-RC)', q: 'LOT-VG514-RC' },
@@ -184,7 +184,7 @@ export default function RecallImpactPage() {
                   <thead><tr><th>Mã SP</th><th>Số lô SX</th><th>Ngày SX</th><th>Kho gốc</th><th>Phiếu nhập FG</th><th>Thương hiệu</th></tr></thead>
                   <tbody>
                     {impact.backwardOrigins.map((b, i) => (
-                      <tr key={i}>
+                      <tr key={i} {...ROW}>
                         <td className="mono"><b>{b.partCode || '—'}</b><div className="muted" style={{ fontSize: 11 }}>{b.partName}</div></td>
                         <td className="mono">{b.lotNo || '—'}</td>
                         <td className="mono">{b.productionDate || '—'}</td>
@@ -209,7 +209,7 @@ export default function RecallImpactPage() {
                   <thead><tr><th>Mã ĐL</th><th>Tên Đại lý</th><th>Tỉnh</th><th className="right">SL Serial</th><th className="right">Thùng</th><th className="right">Thu hồi</th></tr></thead>
                   <tbody>
                     {impact.forwardAgents.map((a) => (
-                      <tr key={a.agentCode}>
+                      <tr key={a.agentCode} {...ROW}>
                         <td className="mono"><b>{a.agentCode}</b></td>
                         <td>{a.agentName}</td>
                         <td className="mono">{a.provinceCode || '—'}</td>
@@ -244,7 +244,7 @@ export default function RecallImpactPage() {
                   <thead><tr><th>Serial tem</th><th>Mã SP</th><th>Khách hàng</th><th>SĐT (đã che)</th><th>Địa chỉ / Khu vực</th><th>Thời gian kích hoạt</th></tr></thead>
                   <tbody>
                     {impact.activatedCustomers.map((c, idx) => (
-                      <tr key={idx}>
+                      <tr key={idx} {...ROW}>
                         <td className="mono">{c.serialNoActual}</td>
                         <td className="mono">{c.partCode}</td>
                         <td><b>{c.customerName}</b></td>

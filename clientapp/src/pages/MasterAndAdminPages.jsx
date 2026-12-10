@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, fmtNum } from '../api'
-import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, usePagination } from '../components/Ui'
+import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, usePagination, ROW, openRowDetail } from '../components/Ui'
 
 export function MstPartPage() {
   const [data, setData] = useState({ items: [], totalCount: 0, totalAll: 0, totalActive: 0, totalInactive: 0, page: 1, pageSize: 15 })
@@ -100,7 +100,7 @@ export function MstPartPage() {
             <tbody>
               {loading && <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Đang tải danh mục hàng hóa…</td></tr>}
               {!loading && (data.items || []).map((p) => (
-                <tr key={p.partCode} className="clickable" onClick={() => setDetailItem(p)}>
+                <tr key={p.partCode} className="clickable" onClick={() => setDetailItem(p)} onDoubleClick={() => setDetailItem(p)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                   <td className="mono"><b>{p.partCode}</b></td>
                   <td className="mono">{p.partBarCode}</td>
                   <td>
@@ -454,7 +454,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
               <tbody>
                 {loading && <tr><td colSpan={8} className="muted center" style={{ padding: 20 }}>Đang tải dữ liệu đơn vị…</td></tr>}
                 {!loading && pgDealers.pagedRows.map((d) => (
-                  <tr key={d.dlCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'dealer', item: d })}>
+                  <tr key={d.dlCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'dealer', item: d })} onDoubleClick={() => setOrgDrawer({ kind: 'dealer', item: d })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono"><b>{d.dlCode}</b></td><td>{d.dlName}</td><td className="mono">{d.dlCodeParent || '—'}</td>
                     <td className="mono">{d.invCode || '—'}</td><td>{d.pmType || '—'}</td><td>{d.dlLevel}</td>
                     <td><Badge text={d.flagActive === '1' ? 'Hoạt động' : 'Ngừng'} css={d.flagActive === '1' ? 'success' : 'secondary'} /></td>
@@ -487,7 +487,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
               <thead><tr><th>Mã ĐL</th><th>Tên đại lý</th><th>Tỉnh / Huyện</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
               <tbody>
                 {pgAgents.pagedRows.map((a) => (
-                  <tr key={a.agentCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'agent', item: a })}>
+                  <tr key={a.agentCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'agent', item: a })} onDoubleClick={() => setOrgDrawer({ kind: 'agent', item: a })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono"><b>{a.agentCode}</b></td><td>{a.agentName}</td><td>{a.provinceCode} / {a.districtCode}</td>
                     <td>{a.agentAddress || '—'}</td><td><Badge text={a.flagActive === '1' ? 'Hoạt động' : 'Ngừng'} css="success" /></td>
                   </tr>
@@ -520,7 +520,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
               <thead><tr><th>Mã kho</th><th>Tên kho</th><th>Cấp</th><th>Loại</th><th>Địa chỉ</th><th>Liên hệ</th></tr></thead>
               <tbody>
                 {pgInvs.pagedRows.map((i) => (
-                  <tr key={i.invCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'inv', item: i })}>
+                  <tr key={i.invCode} className="clickable" onClick={() => setOrgDrawer({ kind: 'inv', item: i })} onDoubleClick={() => setOrgDrawer({ kind: 'inv', item: i })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
                     <td className="mono"><b>{i.invCode}</b></td><td>{i.invName}</td><td>{i.invLevelType}</td><td>{i.invType}</td>
                     <td>{i.invAddress || '—'}</td><td>{i.invContactName || '—'} {i.invContactPhone || ''}</td>
                   </tr>
@@ -540,7 +540,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
               <thead><tr><th>Mã</th><th>Tên tỉnh/thành</th></tr></thead>
               <tbody>
                 {filteredProvs.map((p) => (
-                  <tr key={p.provinceCode} className={selectedProv === p.provinceCode ? 'selected' : ''} style={{ cursor: 'pointer' }} onClick={() => loadDistricts(p.provinceCode)}>
+                  <tr key={p.provinceCode} className={selectedProv === p.provinceCode ? 'selected' : ''} style={{ cursor: 'pointer' }} onClick={() => loadDistricts(p.provinceCode)} onDoubleClick={openRowDetail} title="Nhấp đúp để xem chi tiết">
                     <td className="mono"><b>{p.provinceCode}</b></td><td>{p.provinceName}</td>
                   </tr>
                 ))}
@@ -557,7 +557,7 @@ export function MstOrgMasterPage({ initialTab = 'dealers' }) {
             <table>
               <thead><tr><th>Mã</th><th>Tên quận/huyện</th><th>Ghi chú</th></tr></thead>
               <tbody>
-                {pgDists.pagedRows.map((d) => <tr key={d.districtCode}><td className="mono">{d.districtCode}</td><td>{d.districtName}</td><td className="muted">{d.remark || '—'}</td></tr>)}
+                {pgDists.pagedRows.map((d) => <tr key={d.districtCode} {...ROW}><td className="mono">{d.districtCode}</td><td>{d.districtName}</td><td className="muted">{d.remark || '—'}</td></tr>)}
               </tbody>
             </table>
             <Pagination page={pgDists.page} pageSize={pgDists.pageSize} totalCount={pgDists.totalCount} onPage={pgDists.setPage} onPageSize={pgDists.setPageSize} />
@@ -816,7 +816,7 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
               <thead><tr><th>Mã nhóm</th><th>Đơn vị</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Phân quyền</th></tr></thead>
               <tbody>
                 {pgGroups.pagedRows.map((g) => (
-                  <tr key={g.code}>
+                  <tr key={g.code} {...ROW}>
                     <td className="mono"><b>{g.code}</b></td><td className="mono">{g.dlCode}</td><td>{g.description}</td>
                     <td><Badge text={g.enable ? 'Kích hoạt' : 'Tắt'} css={g.enable ? 'success' : 'secondary'} /></td>
                     <td className="right">
@@ -852,7 +852,7 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
               <thead><tr><th>Mã</th><th>Nội dung</th><th>Hiệu lực</th><th>Trạng thái</th></tr></thead>
               <tbody>
                 {pgNotifs.pagedRows.map((n) => (
-                  <tr key={n.notiFSNo}>
+                  <tr key={n.notiFSNo} {...ROW}>
                     <td className="mono"><b>{n.notiFSNo}</b></td><td>{n.notifyDesc}</td>
                     <td>{n.effDateStart} → {n.effDateEnd}</td>
                     <td><Badge text={n.flagActive === '1' ? 'Hoạt động' : 'Tắt'} css={n.flagActive === '1' ? 'success' : 'secondary'} /></td>
@@ -878,7 +878,7 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
               <thead><tr><th>Tên tổ chức</th><th>API Key</th><th>Trạng thái</th><th className="right">Chuyển đổi</th></tr></thead>
               <tbody>
                 {pgOrgs.pagedRows.map((o) => (
-                  <tr key={o.id} className={o.isCurrent ? 'selected' : ''}>
+                  <tr key={o.id} className={o.isCurrent ? 'selected' : ''} {...ROW}>
                     <td><b>{o.name}</b></td>
                     <td className="mono">{o.apiKey}</td>
                     <td>{o.isCurrent ? <Badge text="Đang hoạt động" css="success" /> : <span className="muted">—</span>}</td>
@@ -979,7 +979,7 @@ function GroupPermissionModal({ type, groupCode, allUsers, onClose, onSaved }) {
               <thead><tr><th style={{ width: 40 }}>Chọn</th><th>UserCode</th><th>Họ tên</th><th>Email</th><th>Đơn vị</th></tr></thead>
               <tbody>
                 {allUsers.map((u) => (
-                  <tr key={u.code} style={{ cursor: 'pointer' }} onClick={() => toggle(u.code)}>
+                  <tr key={u.code} style={{ cursor: 'pointer' }} onClick={() => toggle(u.code)} onDoubleClick={openRowDetail} title="Nhấp đúp để xem chi tiết">
                     <td><input type="checkbox" checked={selected.has(u.code)} onChange={() => toggle(u.code)} onClick={(e) => e.stopPropagation()} /></td>
                     <td className="mono"><b>{u.code}</b></td><td>{u.fullName}</td><td>{u.email}</td><td>{u.dlCode}</td>
                   </tr>
@@ -991,7 +991,7 @@ function GroupPermissionModal({ type, groupCode, allUsers, onClose, onSaved }) {
               <thead><tr><th style={{ width: 40 }}>Chọn</th><th>Mã Module</th><th>Tiêu đề</th><th>Loại</th></tr></thead>
               <tbody>
                 {modules.map((m) => (
-                  <tr key={m.code} style={{ cursor: 'pointer' }} onClick={() => toggle(m.code)}>
+                  <tr key={m.code} style={{ cursor: 'pointer' }} onClick={() => toggle(m.code)} onDoubleClick={openRowDetail} title="Nhấp đúp để xem chi tiết">
                     <td><input type="checkbox" checked={selected.has(m.code)} onChange={() => toggle(m.code)} onClick={(e) => e.stopPropagation()} /></td>
                     <td className="mono"><b>{m.code}</b></td><td>{m.title}</td><td><Badge text={m.moduleType || 'MENU'} css={m.moduleType === 'BUTTON' ? 'warning' : 'info'} /></td>
                   </tr>
