@@ -580,7 +580,7 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
       rows: [
         ssoSession?.authenticated
           ? ['Đăng nhập tập trung', ssoSession.email || ssoSession.name || '—', ssoSession.tenant || '—', (ssoSession.roles || []).join(', ')]
-          : ['Cục bộ (SysUser)', me?.code || 'Chưa đăng nhập', me?.dlCode || '—', me?.sysAdmin ? 'Admin' : me ? 'User' : 'Guest']
+          : ['Cục bộ', me?.code || 'Chưa đăng nhập', me?.dlCode || '—', me?.sysAdmin ? 'Admin' : me ? 'User' : 'Guest']
       ]
     }).catch(e => setFlash({ ok: false, text: e.message })),
     onPdf: () => api.exportTablePdf({
@@ -590,7 +590,7 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
       rows: [
         ssoSession?.authenticated
           ? ['Đăng nhập tập trung', ssoSession.email || ssoSession.name || '—', ssoSession.tenant || '—', (ssoSession.roles || []).join(', ')]
-          : ['Cục bộ (SysUser)', me?.code || 'Chưa đăng nhập', me?.dlCode || '—', me?.sysAdmin ? 'Admin' : me ? 'User' : 'Guest']
+          : ['Cục bộ', me?.code || 'Chưa đăng nhập', me?.dlCode || '—', me?.sysAdmin ? 'Admin' : me ? 'User' : 'Guest']
       ]
     }).catch(e => setFlash({ ok: false, text: e.message }))
   }, [ssoSession, me])
@@ -672,7 +672,7 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
         {import.meta.env.VITE_ALLOW_LOCAL_LOGIN === 'true' && (
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title"><Icon name="lock" /> Đăng nhập cục bộ (SysUser)</h2>
+            <h2 className="card-title"><Icon name="lock" /> Đăng nhập cục bộ</h2>
             {me ? <Badge text={`Đang đăng nhập: ${me.code}`} css="success" /> : <Badge text="Chưa đăng nhập" css="secondary" />}
           </div>
           <form onSubmit={doLogin}>
@@ -708,7 +708,7 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
               <dl className="dl">
                 <dt>Tài khoản</dt><dd className="mono"><b>{me.code}</b></dd>
                 <dt>Họ và tên</dt><dd>{me.fullName}</dd>
-                <dt>Đơn vị (DLCode)</dt><dd className="mono">{me.dlCode || '—'}</dd>
+                <dt>Đơn vị</dt><dd className="mono">{me.dlCode || '—'}</dd>
                 <dt>Email</dt><dd>{me.email || '—'}</dd>
               </dl>
               <form onSubmit={doChangePass}>

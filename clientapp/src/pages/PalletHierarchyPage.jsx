@@ -325,7 +325,7 @@ function PackPalletModal({ serials, invs, agents, onClose, onSaved }) {
     const extraCans = manualCanText.split(/[\r\n,]+/).map((x) => x.trim()).filter(Boolean)
     const canNos = Array.from(new Set([...selectedCans, ...extraCans]))
     if (canNos.length === 0) {
-      setErr('Chọn ít nhất 1 mã thùng (CanNo) để đóng Pallet SSCC-18.')
+      setErr('Chọn ít nhất 1 mã thùng để đóng Pallet SSCC-18.')
       return
     }
     setBusy(true); setErr('')

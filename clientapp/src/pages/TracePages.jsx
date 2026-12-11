@@ -68,7 +68,7 @@ export function TraceUnitsPage() {
     title: 'Danh sách Đơn vị & Lô Truy xuất Nguồn gốc',
     subtitle: `Tổng số dòng lọc: ${filtered.length}`,
     fileName: 'MiniTrace-LoTruyXuat',
-    headers: ['Mã truy xuất', 'Mã GTIN', 'Tên sản phẩm', 'Số lô (LotNo)', 'Sự kiện', 'Chặng hiện tại', 'Thu hồi', 'Ngày tạo'],
+    headers: ['Mã truy xuất', 'Mã GTIN', 'Tên sản phẩm', 'Số lô', 'Sự kiện', 'Chặng hiện tại', 'Thu hồi', 'Ngày tạo'],
     rows: filtered.map((u) => [
       u.code,
       u.productCode || '',
@@ -130,7 +130,7 @@ export function TraceUnitsPage() {
               <tr>
                 <th>Mã truy xuất</th>
                 <th>Sản phẩm</th>
-                <th>Số lô (LotNo)</th>
+                <th>Số lô</th>
                 <th className="right">Số sự kiện</th>
                 <th>Giai đoạn hiện tại</th>
                 <th>Cảnh báo</th>
@@ -265,7 +265,7 @@ function UnitCreateModal({ products, initialProduct, onClose, onSaved }) {
             testId="unit-product-picker"
           />
         </Field>
-        <Field label="Số lô sản xuất (LotNo) *">
+        <Field label="Số lô sản xuất *">
           <input value={lotNo} onChange={(e) => setLotNo(e.target.value)} data-testid="unit-lotno-input" />
         </Field>
       </div>

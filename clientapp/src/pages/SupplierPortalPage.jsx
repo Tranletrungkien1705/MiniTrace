@@ -252,7 +252,7 @@ export default function SupplierPortalPage() {
         <button type="button" className={`tab-btn ${tab === 'lots' ? 'active' : ''}`} onClick={() => switchTab('lots')}>2. Khai báo Lô &amp; CoA/CoO</button>
         <button type="button" className={`tab-btn ${tab === 'asns' ? 'active' : ''}`} onClick={() => switchTab('asns')}>3. Đơn hàng &amp; Giao hàng ASN</button>
         <button type="button" className={`tab-btn ${tab === 'recalls' ? 'active' : ''}`} onClick={() => switchTab('recalls')}>4. Phản hồi Thu hồi Lô</button>
-        <button type="button" className={`tab-btn ${tab === 'invbal' ? 'active' : ''}`} onClick={() => switchTab('invbal')}>5. Duyệt Tồn kho (ApprInvBal)</button>
+        <button type="button" className={`tab-btn ${tab === 'invbal' ? 'active' : ''}`} onClick={() => switchTab('invbal')}>5. Duyệt Tồn kho</button>
       </div>
 
       <div className="filter-bar">
@@ -476,7 +476,7 @@ export default function SupplierPortalPage() {
           <form onSubmit={handleSaveLot} className="form-grid">
             <Field label="Mã NCC *"><input required value={lotModal.supCode} onChange={e => setLotModal({ ...lotModal, supCode: e.target.value })} /></Field>
             <Field label="Mã Sản phẩm *"><input required value={lotModal.partCode} onChange={e => setLotModal({ ...lotModal, partCode: e.target.value })} /></Field>
-            <Field label="Số lô SX (LotNo) *"><input required value={lotModal.lotNo} onChange={e => setLotModal({ ...lotModal, lotNo: e.target.value })} placeholder="LOT-2026-06" /></Field>
+            <Field label="Số lô SX *"><input required value={lotModal.lotNo} onChange={e => setLotModal({ ...lotModal, lotNo: e.target.value })} placeholder="LOT-2026-06" /></Field>
             <Field label="Ngày SX"><input value={lotModal.productionDate} onChange={e => setLotModal({ ...lotModal, productionDate: e.target.value })} /></Field>
             <Field label="Số lượng"><input type="number" min="1" value={lotModal.quantity} onChange={e => setLotModal({ ...lotModal, quantity: e.target.value })} /></Field>
             <Field label="ĐVT"><input value={lotModal.unitCode} onChange={e => setLotModal({ ...lotModal, unitCode: e.target.value })} /></Field>
@@ -496,8 +496,8 @@ export default function SupplierPortalPage() {
         <Modal title="Phát hành Vận đơn Giao hàng trước (ASN)" onClose={() => setAsnModal(null)} wide>
           <form onSubmit={handleSaveAsn} className="form-grid">
             <Field label="Mã NCC *"><input required value={asnModal.supCode} onChange={e => setAsnModal({ ...asnModal, supCode: e.target.value })} /></Field>
-            <Field label="Mã hồ sơ Lô (SubmissionNo) *"><input required value={asnModal.submissionNo} onChange={e => setAsnModal({ ...asnModal, submissionNo: e.target.value })} /></Field>
-            <Field label="Kho nhận (InvCode)"><input value={asnModal.invCode} onChange={e => setAsnModal({ ...asnModal, invCode: e.target.value })} /></Field>
+            <Field label="Mã hồ sơ Lô *"><input required value={asnModal.submissionNo} onChange={e => setAsnModal({ ...asnModal, submissionNo: e.target.value })} /></Field>
+            <Field label="Kho nhận"><input value={asnModal.invCode} onChange={e => setAsnModal({ ...asnModal, invCode: e.target.value })} /></Field>
             <Field label="Đơn vị vận tải"><input value={asnModal.carrierName} onChange={e => setAsnModal({ ...asnModal, carrierName: e.target.value })} /></Field>
             <Field label="Biển số xe"><input value={asnModal.vehiclePlate} onChange={e => setAsnModal({ ...asnModal, vehiclePlate: e.target.value })} /></Field>
             <Field label="Mã vận đơn Tracking"><input value={asnModal.trackingNo} onChange={e => setAsnModal({ ...asnModal, trackingNo: e.target.value })} /></Field>

@@ -255,9 +255,9 @@ export function SerialBalancePage() {
             <dl className="dl">
               <dt>Kho hiện tại</dt><dd className="mono">{detail.invCode}</dd>
               <dt>Kho gốc ban đầu</dt><dd className="mono">{detail.originalInvCode || '—'}</dd>
-              <dt>Đơn vị (DLCode)</dt><dd className="mono">{detail.dlCode}</dd>
-              <dt>Mã hộp (BoxNo)</dt><dd className="mono">{detail.boxNo || '—'}</dd>
-              <dt>Mã thùng (CanNo)</dt><dd className="mono">{detail.canNo || '—'}</dd>
+              <dt>Đơn vị</dt><dd className="mono">{detail.dlCode}</dd>
+              <dt>Mã hộp</dt><dd className="mono">{detail.boxNo || '—'}</dd>
+              <dt>Mã thùng</dt><dd className="mono">{detail.canNo || '—'}</dd>
               <dt>Pallet SSCC-18</dt><dd className="mono">{detail.palletSSCC || '—'}</dd>
               <dt>Đại lý nhận</dt><dd className="mono">{detail.agentCode || '—'}</dd>
               <dt>Khóa / Lỗi NG</dt><dd>{detail.blockStatus} / {detail.flagNG}</dd>

@@ -75,7 +75,7 @@ export function MstPartPage() {
         <div className="grid-4">
           <Field label="Mã SP"><input value={filters.partCode} onChange={(e) => setFilters({ ...filters, partCode: e.target.value })} /></Field>
           <Field label="Tên SP"><input value={filters.partName} onChange={(e) => setFilters({ ...filters, partName: e.target.value })} /></Field>
-          <Field label="Nhóm VL (PMType)">
+          <Field label="Nhóm vật liệu">
             <select value={filters.pmType} onChange={(e) => setFilters({ ...filters, pmType: e.target.value })}>
               <option value="">Tất cả</option>
               {lookups.partMaterialTypes.map((x) => <option key={x.pmType} value={x.pmType}>{x.pmType} — {x.pmTypeName}</option>)}
@@ -233,16 +233,16 @@ function MstPartFormModal({ initial, lookups, onClose, onSaved }) {
     <Modal title={isNew ? 'Thêm sản phẩm mới' : `Sửa sản phẩm: ${f.partCode}`} onClose={onClose} wide>
       {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="grid-3">
-        <Field label="Mã SP (PartCode) *"><input value={f.partCode} disabled={!isNew} onChange={(e) => setF({ ...f, partCode: e.target.value })} /></Field>
-        <Field label="Mã vạch (PartBarCode)"><input value={f.partBarCode} onChange={(e) => setF({ ...f, partBarCode: e.target.value })} placeholder="Mặc định = PartCode" /></Field>
+        <Field label="Mã SP *"><input value={f.partCode} disabled={!isNew} onChange={(e) => setF({ ...f, partCode: e.target.value })} /></Field>
+        <Field label="Mã vạch"><input value={f.partBarCode} onChange={(e) => setF({ ...f, partBarCode: e.target.value })} placeholder="Mặc định = PartCode" /></Field>
         <Field label="Tên sản phẩm *"><input value={f.partName} onChange={(e) => setF({ ...f, partName: e.target.value })} /></Field>
-        <Field label="Tên tiếng Anh (PartNameFS) *"><input value={f.partNameFS} onChange={(e) => setF({ ...f, partNameFS: e.target.value })} /></Field>
-        <Field label="Loại SP (PartType)">
+        <Field label="Tên tiếng Anh *"><input value={f.partNameFS} onChange={(e) => setF({ ...f, partNameFS: e.target.value })} /></Field>
+        <Field label="Loại SP">
           <select value={f.partType} onChange={(e) => setF({ ...f, partType: e.target.value })}>
             {lookups.partTypes.map((x) => <option key={x.partType} value={x.partType}>{x.partType} — {x.partTypeName}</option>)}
           </select>
         </Field>
-        <Field label="Nhóm VL (PMType)">
+        <Field label="Nhóm vật liệu">
           <select value={f.pmType} onChange={(e) => setF({ ...f, pmType: e.target.value })}>
             {lookups.partMaterialTypes.map((x) => <option key={x.pmType} value={x.pmType}>{x.pmType} — {x.pmTypeName}</option>)}
           </select>
@@ -646,7 +646,7 @@ function DealerFormModal({ initial, invs, onClose, onSaved }) {
     <Modal title={isNew ? 'Thêm Đơn vị mới' : `Sửa Đơn vị: ${f.dlCode}`} onClose={onClose}>
       {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="grid-2">
-        <Field label="Mã đơn vị (DLCode) *"><input value={f.dlCode} disabled={!isNew} onChange={(e) => setF({ ...f, dlCode: e.target.value })} /></Field>
+        <Field label="Mã đơn vị *"><input value={f.dlCode} disabled={!isNew} onChange={(e) => setF({ ...f, dlCode: e.target.value })} /></Field>
         <Field label="Tên đơn vị *"><input value={f.dlName} onChange={(e) => setF({ ...f, dlName: e.target.value })} /></Field>
         <Field label="Đơn vị cha"><input value={f.dlCodeParent} onChange={(e) => setF({ ...f, dlCodeParent: e.target.value })} /></Field>
         <Field label="Kho mặc định">
@@ -805,7 +805,7 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
             <h3>Tạo nhóm người dùng mới</h3>
             <div className="grid-3">
               <Field label="Mã nhóm *"><input className="mono" value={newGroup.code} onChange={(e) => setNewGroup({ ...newGroup, code: e.target.value })} placeholder="VD: KHO_HY" /></Field>
-              <Field label="Mã đơn vị (DLCode) *"><input className="mono" value={newGroup.dlCode} onChange={(e) => setNewGroup({ ...newGroup, dlCode: e.target.value })} /></Field>
+              <Field label="Mã đơn vị *"><input className="mono" value={newGroup.dlCode} onChange={(e) => setNewGroup({ ...newGroup, dlCode: e.target.value })} /></Field>
               <Field label="Mô tả nhóm *"><input value={newGroup.description} onChange={(e) => setNewGroup({ ...newGroup, description: e.target.value })} /></Field>
             </div>
             <div style={{ marginTop: 10, textAlign: 'right' }}><button type="button" className="btn sm" onClick={addGroup}>+ Tạo nhóm</button></div>
@@ -916,7 +916,7 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
       )}
 
       {promoPopup && (
-        <Modal title="Thông báo Khuyến mãi (ShowPopupKhuyenmai)" onClose={() => setPromoPopup(null)}>
+        <Modal title="Thông báo Khuyến mãi" onClose={() => setPromoPopup(null)}>
           <div style={{ textAlign: 'center', padding: '6px 0 12px' }}>
             <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--brand)', marginBottom: 8 }}>{promoPopup.company}</div>
             {(promoPopup.items || []).map((it) => (

@@ -122,7 +122,7 @@ export default function InvBalApprovalPage() {
       <div className="card-header-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
         <div>
           <h1>Phê duyệt &amp; Chốt Tồn kho Định kỳ (ApprInvBal.Console)</h1>
-          <div className="muted">Đối soát tự động Sổ tồn kho (InvBalances) vs Tem Serial thực tế quét · Giải trình chênh lệch · Chốt InvBalanceMonthDtl &amp; Khóa kỳ</div>
+          <div className="muted">Đối soát tự động Sổ tồn kho vs Tem Serial thực tế quét · Giải trình chênh lệch · Chốt InvBalanceMonthDtl &amp; Khóa kỳ</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn sm" disabled={isLocked} onClick={() => runAction(api.reconcile ? api.reconcile : api.runReconciliation)}>

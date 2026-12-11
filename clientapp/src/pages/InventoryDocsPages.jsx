@@ -414,7 +414,7 @@ function InFGCreateModal({ parts: initParts, invs: initInvs, dealers: initDealer
 
       {typeof pickerIdx === 'number' && (
         <PickerModal
-          title="Chọn Sản phẩm (Mst_Part)"
+          title="Chọn Sản phẩm"
           items={parts}
           rowKey={(p) => p.partCode}
           columns={[
@@ -428,7 +428,7 @@ function InFGCreateModal({ parts: initParts, invs: initInvs, dealers: initDealer
       )}
       {pickerIdx === 'inv' && (
         <PickerModal
-          title="Chọn Kho hàng (Mst_Inventory)"
+          title="Chọn Kho hàng"
           items={invs}
           rowKey={(i) => i.invCode}
           columns={[{ label: 'Mã kho', key: 'invCode', mono: true }, { label: 'Tên kho', key: 'invName' }]}
@@ -438,7 +438,7 @@ function InFGCreateModal({ parts: initParts, invs: initInvs, dealers: initDealer
       )}
       {pickerIdx === 'dl' && (
         <PickerModal
-          title="Chọn Đơn vị (Mst_Dealer)"
+          title="Chọn Đơn vị"
           items={dealers}
           rowKey={(d) => d.dlCode}
           columns={[{ label: 'Mã ĐV', key: 'dlCode', mono: true }, { label: 'Tên đơn vị', key: 'dlName' }]}

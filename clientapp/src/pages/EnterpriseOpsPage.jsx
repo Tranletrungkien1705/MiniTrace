@@ -119,7 +119,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
     }
     if (tab === 'mapbox') {
       return {
-        title: 'Danh sách Đóng gói Tem ID vào Hộp (MapIDInBox)',
+        title: 'Danh sách Đóng gói Tem ID vào Hộp',
         subtitle: `Tổng số bản ghi: ${boxData.totalCount}`,
         fileName: 'MiniTrace-MapIDInBox',
         headers: ['BoxNo', 'IDNo', 'Kho', 'Mã SP', 'Hộp tham chiếu', 'Ngày ghép'],
@@ -137,7 +137,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
     }
     if (tab === 'nnt') {
       return {
-        title: 'Danh mục Người nộp thuế (Mst_NNT)',
+        title: 'Danh mục Người nộp thuế',
         subtitle: `Tổng số doanh nghiệp: ${nntData.totalCount}`,
         fileName: 'MiniTrace-MstNNT',
         headers: ['MST', 'Tên Doanh nghiệp / NNT', 'GLN', 'Đại diện PL', 'Trạng thái ĐK'],
@@ -180,8 +180,8 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
     <div>
       <div className="card-header-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
         <div>
-          <h1>Đồng bộ ELTS &amp; Đóng thùng (MapIDInBox) · Trung tâm InBrand</h1>
-          <div className="muted">InvInventoryVerifiedID · Đóng thùng MapIDInBox · Đồng bộ ELTS &amp; QueSync · Người nộp thuế (Mst_NNT) · OSInos · ReportServer Summary</div>
+          <h1>Đồng bộ ELTS &amp; Đóng thùng · Trung tâm InBrand</h1>
+          <div className="muted">Xác thực tem · Đóng thùng & ghép mã · Đồng bộ chỉ mục tìm kiếm · Người nộp thuế · Tổng hợp báo cáo</div>
         </div>
       </div>
 
@@ -189,9 +189,9 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
 
       <div className="tabs">
         <button type="button" className={`tab-btn ${tab === 'verified' ? 'active' : ''}`} onClick={() => { setTab('verified'); setPage(1) }}>Tem VerifiedID</button>
-        <button type="button" className={`tab-btn ${tab === 'mapbox' ? 'active' : ''}`} onClick={() => { setTab('mapbox'); setPage(1) }}>Đóng thùng (MapIDInBox)</button>
+        <button type="button" className={`tab-btn ${tab === 'mapbox' ? 'active' : ''}`} onClick={() => { setTab('mapbox'); setPage(1) }}>Đóng thùng</button>
         <button type="button" className={`tab-btn ${tab === 'sync' ? 'active' : ''}`} onClick={() => { setTab('sync'); setPage(1) }}>Đồng bộ ELTS &amp; QueSync</button>
-        <button type="button" className={`tab-btn ${tab === 'nnt' ? 'active' : ''}`} onClick={() => { setTab('nnt'); setPage(1) }}>Người nộp thuế (Mst_NNT)</button>
+        <button type="button" className={`tab-btn ${tab === 'nnt' ? 'active' : ''}`} onClick={() => { setTab('nnt'); setPage(1) }}>Người nộp thuế</button>
         <button type="button" className={`tab-btn ${tab === 'osinos' ? 'active' : ''}`} onClick={() => { setTab('osinos'); setPage(1) }}>Bản quyền OSInos</button>
         <button type="button" className={`tab-btn ${tab === 'reportserver' ? 'active' : ''}`} onClick={() => { setTab('reportserver'); setPage(1) }}>ReportServer Summary</button>
       </div>
@@ -213,7 +213,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
               <button type="button" className="btn sm" onClick={() => setVidModal({ idNo: '', pin: '', productCode: 'SV-VG111', productionLotNo: 'LOT-2026-06', invCode: 'HUNGYEN' })}>+ Cấp phát Tem VerifiedID</button>
             </div>
             <form onSubmit={handleScanCheck} className="filter-bar" style={{ marginBottom: 0 }}>
-              <div className="f-item"><label>Mã tem (IDNo) *</label><input required value={scanForm.idNo} onChange={e => setScanForm({ ...scanForm, idNo: e.target.value })} placeholder="VD: VGC20260001" /></div>
+              <div className="f-item"><label>Mã định danh tem *</label><input required value={scanForm.idNo} onChange={e => setScanForm({ ...scanForm, idNo: e.target.value })} placeholder="VD: VGC20260001" /></div>
               <div className="f-item"><label>Mã PIN (tùy chọn)</label><input value={scanForm.pin} onChange={e => setScanForm({ ...scanForm, pin: e.target.value })} placeholder="PIN100000" /></div>
               <div className="f-item" style={{ maxWidth: 130 }}><label>Vĩ độ</label><input value={scanForm.latitude} onChange={e => setScanForm({ ...scanForm, latitude: e.target.value })} /></div>
               <div className="f-item" style={{ maxWidth: 130 }}><label>Kinh độ</label><input value={scanForm.longitude} onChange={e => setScanForm({ ...scanForm, longitude: e.target.value })} /></div>
@@ -275,7 +275,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
             <div className="card">
               <h3 className="card-title" style={{ marginBottom: 10 }}>Đóng gói Tem ID vào Hộp (Add)</h3>
               <div className="form-grid">
-                <Field label="Mã hộp (BoxNo)"><input value={boxAddForm.boxNo} onChange={e => setBoxAddForm({ ...boxAddForm, boxNo: e.target.value })} placeholder="BOX-2026-NEW" /></Field>
+                <Field label="Mã hộp"><input value={boxAddForm.boxNo} onChange={e => setBoxAddForm({ ...boxAddForm, boxNo: e.target.value })} placeholder="BOX-2026-NEW" /></Field>
                 <Field label="Mã SP"><input value={boxAddForm.productCode} onChange={e => setBoxAddForm({ ...boxAddForm, productCode: e.target.value })} /></Field>
                 <Field label="Danh sách IDNo (phân cách dấu phẩy / dòng)" style={{ gridColumn: '1 / -1' }}>
                   <textarea rows={2} value={boxAddForm.idNosText} onChange={e => setBoxAddForm({ ...boxAddForm, idNosText: e.target.value })} placeholder="ID-001, ID-002" />
@@ -328,7 +328,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
 
           {boxHistory.length > 0 && (
             <div className="card" style={{ padding: 0 }}>
-              <div className="card-header" style={{ padding: '12px 16px', margin: 0 }}><h3 className="card-title">Lịch sử thao tác Hộp (Map_IDInBoxHist)</h3></div>
+              <div className="card-header" style={{ padding: '12px 16px', margin: 0 }}><h3 className="card-title">Lịch sử thao tác Hộp</h3></div>
               <div className="table-wrap">
                 <table>
                   <thead><tr><th>Hành động</th><th>Hộp</th><th>Đích</th><th>IDNo</th><th>Người thao tác</th><th>Ghi chú</th><th>Thời gian</th></tr></thead>
@@ -360,7 +360,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
 
           <div className="card">
             <div className="card-header">
-              <h3 className="card-title">Đồng bộ Chỉ mục Tìm kiếm (ELTSSyncManual) &amp; Hàng đợi QueSync</h3>
+              <h3 className="card-title">Đồng bộ Chỉ mục Tìm kiếm &amp; Hàng đợi QueSync</h3>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {['VERIFIED_ID', 'NNT', 'BOX', 'EVENT', 'SNAPSHOT'].map(st => (
                   <button key={st} type="button" className="btn xs ghost" onClick={() => api.triggerEltsSync({ syncType: st, actor: 'admin' }).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>
@@ -430,7 +430,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
         <div>
           <div className="filter-bar">
             <div className="f-item"><label>Tìm theo MST / Tên NNT / GLN</label><input value={q} onChange={e => { setQ(e.target.value); setPage(1) }} /></div>
-            <button type="button" className="btn sm" onClick={() => setNntModal({ mst: '', nntFullName: '', networkID: '4221896000', dlCode: 'HUNGYEN', nntAddress: '', presentBy: '', gln: '', bizType: 'PRODUCTION', dealerType: 'MANUFACTURER' })}>+ Thêm NNT (Mst_NNT)</button>
+            <button type="button" className="btn sm" onClick={() => setNntModal({ mst: '', nntFullName: '', networkID: '4221896000', dlCode: 'HUNGYEN', nntAddress: '', presentBy: '', gln: '', bizType: 'PRODUCTION', dealerType: 'MANUFACTURER' })}>+ Thêm NNT</button>
           </div>
           <div className="card" style={{ padding: 0 }}>
             <div className="table-wrap">
@@ -586,7 +586,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
       )}
 
       {nntModal && (
-        <Modal title={nntModal.isEdit ? `Cập nhật NNT ${nntModal.mst}` : 'Thêm Người nộp thuế (Mst_NNT)'} onClose={() => setNntModal(null)} wide>
+        <Modal title={nntModal.isEdit ? `Cập nhật NNT ${nntModal.mst}` : 'Thêm Người nộp thuế'} onClose={() => setNntModal(null)} wide>
           <form onSubmit={(e) => {
             e.preventDefault()
             const p = nntModal.isEdit ? api.updateMstNnt(nntModal.mst, nntModal) : api.createMstNnt(nntModal)
