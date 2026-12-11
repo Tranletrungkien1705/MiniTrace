@@ -12,7 +12,7 @@ namespace VinaCore.Core.Auth;
 public sealed class VinaSsoAuthOptions
 {
     public string Authority { get; set; } =
-        Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? string.Empty;
+        Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso-pw2f.onrender.com";
 
     public string ClientId { get; set; } =
         Environment.GetEnvironmentVariable("SSO_CLIENT_ID") ?? "vinacore-fleet-sso";
@@ -20,7 +20,7 @@ public sealed class VinaSsoAuthOptions
     public string LegacyPasswordClientId { get; set; } = "fleet-service";
 
     public string LegacyPasswordClientSecret { get; set; } =
-        Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
+        Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "";
 
     public string Scope { get; set; } = "openid profile email roles tenant api";
 
@@ -30,7 +30,18 @@ public sealed class VinaSsoAuthOptions
 
     public string CallbackPath { get; set; } = "/auth/callback";
 
-    public bool EnableLegacyPasswordLoginApi { get; set; } = true;
+    // Production: disabled unless ENABLE_LEGACY_PASSWORD_LOGIN=true. Development/Test: enabled for compatibility.
+    public bool EnableLegacyPasswordLoginApi { get; set; } = ResolveLegacyLoginDefault();
+
+    private static bool ResolveLegacyLoginDefault()
+    {
+        var flag = Environment.GetEnvironmentVariable("ENABLE_LEGACY_PASSWORD_LOGIN");
+        if (string.Equals(flag, "true", StringComparison.OrdinalIgnoreCase)) return true;
+        var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+                  ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+                  ?? "Production";
+        return !string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 internal sealed record SsoTxPayload(string State, string Verifier, string ReturnTo, long ExpUnix);
@@ -45,13 +56,6 @@ public static class VinaSsoAuthEndpoints
     {
         var opts = new VinaSsoAuthOptions();
         configure?.Invoke(opts);
-        if (string.IsNullOrWhiteSpace(opts.Authority))
-        {
-            var envName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-            if (string.IsNullOrEmpty(envName) || string.Equals(envName, "Production", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("SSO_AUTHORITY is required in Production (no default MiniSSO host).");
-            opts.Authority = "http://localhost:5099";
-        }
         var authority = opts.Authority.TrimEnd('/');
 
         // 1. Start centralized MiniSSO OAuth2 Authorization Code + PKCE S256 login
@@ -190,6 +194,7 @@ public static class VinaSsoAuthEndpoints
             return Results.Ok(new
             {
                 authenticated = auth,
+                userId = auth ? (u.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? u.FindFirst("sub")?.Value ?? "") : "",
                 name = auth ? (u.Identity?.Name ?? u.FindFirst("name")?.Value ?? u.FindFirst("email")?.Value) : null,
                 email = auth ? (u.FindFirst("email")?.Value ?? u.FindFirst(ClaimTypes.Email)?.Value) : null,
                 tenant = auth ? (u.FindFirst("tenant")?.Value ?? "VinaCore") : null,
