@@ -43,6 +43,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
   const [rsTab, setRsTab] = useState('invoices')
   const [rsRows, setRsRows] = useState([])
   const [rsBal, setRsBal] = useState({ rows: [], totalBalanceQty: 0, totalSerialCount: 0 })
+  const [rsSummary, setRsSummary] = useState(null)
 
   useEffect(() => { setTab(initialTab); setPage(1); setQ('') }, [initialTab])
 
@@ -80,12 +81,14 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
         setLicenses(l || [])
         setOrders(o || [])
       } else if (tab === 'reportserver') {
-        const [{ data: inv }, { data: bal }] = await Promise.all([
+        const [{ data: inv }, { data: bal }, { data: sum }] = await Promise.all([
           api.reportServerInvoices({ page, pageSize }),
-          api.reportServerBalanceSerial({})
+          api.reportServerBalanceSerial({}),
+          api.reportServerSummary()
         ])
         setRsRows(inv.items || [])
         setRsBal(bal || { rows: [] })
+        setRsSummary(sum || null)
       }
     } catch (e) {
       setFlash({ ok: false, text: e.message })
@@ -177,8 +180,8 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
     <div>
       <div className="card-header-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
         <div>
-          <h1>Trung tâm Vận hành InBrand Pro (7 Phân hệ Tích hợp)</h1>
-          <div className="muted">InvInventoryVerifiedID · MapIDInBox · ELTS &amp; QueSync · Mst_NNT · OSInos License · ReportServer</div>
+          <h1>Đồng bộ ELTS &amp; Đóng thùng (MapIDInBox) · Trung tâm InBrand</h1>
+          <div className="muted">InvInventoryVerifiedID · Đóng thùng MapIDInBox · Đồng bộ ELTS &amp; QueSync · Người nộp thuế (Mst_NNT) · OSInos · ReportServer Summary</div>
         </div>
       </div>
 
@@ -186,11 +189,11 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
 
       <div className="tabs">
         <button type="button" className={`tab-btn ${tab === 'verified' ? 'active' : ''}`} onClick={() => { setTab('verified'); setPage(1) }}>Tem VerifiedID</button>
-        <button type="button" className={`tab-btn ${tab === 'mapbox' ? 'active' : ''}`} onClick={() => { setTab('mapbox'); setPage(1) }}>Đóng hộp MapIDInBox</button>
-        <button type="button" className={`tab-btn ${tab === 'sync' ? 'active' : ''}`} onClick={() => { setTab('sync'); setPage(1) }}>ELTS &amp; QueSync</button>
+        <button type="button" className={`tab-btn ${tab === 'mapbox' ? 'active' : ''}`} onClick={() => { setTab('mapbox'); setPage(1) }}>Đóng thùng (MapIDInBox)</button>
+        <button type="button" className={`tab-btn ${tab === 'sync' ? 'active' : ''}`} onClick={() => { setTab('sync'); setPage(1) }}>Đồng bộ ELTS &amp; QueSync</button>
         <button type="button" className={`tab-btn ${tab === 'nnt' ? 'active' : ''}`} onClick={() => { setTab('nnt'); setPage(1) }}>Người nộp thuế (Mst_NNT)</button>
         <button type="button" className={`tab-btn ${tab === 'osinos' ? 'active' : ''}`} onClick={() => { setTab('osinos'); setPage(1) }}>Bản quyền OSInos</button>
-        <button type="button" className={`tab-btn ${tab === 'reportserver' ? 'active' : ''}`} onClick={() => { setTab('reportserver'); setPage(1) }}>ReportServer</button>
+        <button type="button" className={`tab-btn ${tab === 'reportserver' ? 'active' : ''}`} onClick={() => { setTab('reportserver'); setPage(1) }}>ReportServer Summary</button>
       </div>
 
       {tab === 'verified' && (

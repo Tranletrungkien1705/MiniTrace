@@ -120,6 +120,11 @@ public class Wave7CompleteTests
         {
             var svc = new AccountAuthService(db);
 
+            // Provision test-only hashed password on isolated in-memory test DB (Seeder leaves prod passwords blank/random)
+            var seededAdmin = await db.SysUsers.FirstAsync(u => u.Code == "admin");
+            seededAdmin.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword("Admin@123");
+            await db.SaveChangesAsync();
+
             var (okBad, _, _) = await svc.AuthenticateAsync("admin", "WrongPass");
             Assert.False(okBad);
 

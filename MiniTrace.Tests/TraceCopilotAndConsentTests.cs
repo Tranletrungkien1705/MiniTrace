@@ -118,6 +118,8 @@ public sealed class TraceCopilotAndConsentTests
     [Fact]
     public async Task TraceCopilot_EnforcesRbac_QueriesRealDb_And_ConfirmsReconcileJob()
     {
+        var prevAllowLocal = Environment.GetEnvironmentVariable("ALLOW_LOCAL_LOGIN");
+        Environment.SetEnvironmentVariable("ALLOW_LOCAL_LOGIN", "true");
         var (app, guestClient, efConn, dbPath) = await StartServerAsync();
         try
         {
@@ -140,7 +142,15 @@ public sealed class TraceCopilotAndConsentTests
             Assert.Equal(HttpStatusCode.Forbidden, rbacBlock.StatusCode);
             Assert.True(JsonDocument.Parse(await rbacBlock.Content.ReadAsStringAsync()).RootElement.GetProperty("blockedByRbac").GetBoolean());
 
-            // 2. Login as seeded QA/QC kcs02 (KCS_SX -> QA/QC only)
+            // 2. Provision test-only hashed password on isolated test DB, then login as seeded QA/QC kcs02
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var qa = await db.SysUsers.FirstAsync(u => u.Code == "kcs02");
+                qa.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword("Kcs@123");
+                await db.SaveChangesAsync();
+            }
+
             var addr = guestClient.BaseAddress!;
             var qaHandler = new HttpClientHandler { UseCookies = true, CookieContainer = new CookieContainer() };
             using var qaClient = new HttpClient(qaHandler) { BaseAddress = addr };
@@ -195,6 +205,7 @@ public sealed class TraceCopilotAndConsentTests
         }
         finally
         {
+            Environment.SetEnvironmentVariable("ALLOW_LOCAL_LOGIN", prevAllowLocal);
             await CleanupAsync(app, guestClient, efConn, dbPath);
         }
     }

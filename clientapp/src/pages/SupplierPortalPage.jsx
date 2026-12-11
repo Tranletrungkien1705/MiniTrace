@@ -24,11 +24,12 @@ const STATUS_BADGE = {
 export default function SupplierPortalPage() {
   const [searchParams] = useSearchParams()
   const qTab = searchParams.get('tab')
-  const [tab, setTab] = useState(() => (['suppliers', 'lots', 'asns', 'recalls'].includes(qTab) ? qTab : 'suppliers'))
+  const [tab, setTab] = useState(() => (['suppliers', 'lots', 'asns', 'recalls', 'invbal'].includes(qTab) ? qTab : 'suppliers'))
   const [flash, setFlash] = useState(null)
+  const [pendingBal, setPendingBal] = useState({ periods: [], items: [], pendingPeriodCount: 0, pendingLineCount: 0 })
 
   useEffect(() => {
-    if (qTab && ['suppliers', 'lots', 'asns', 'recalls'].includes(qTab)) {
+    if (qTab && ['suppliers', 'lots', 'asns', 'recalls', 'invbal'].includes(qTab)) {
       setTab(qTab)
     }
   }, [qTab])
@@ -58,6 +59,13 @@ export default function SupplierPortalPage() {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
+      if (tab === 'invbal') {
+        const { data } = await api.apprInvBalPending()
+        setPendingBal(data || { periods: [], items: [], pendingPeriodCount: 0, pendingLineCount: 0 })
+        setRows(data?.items || [])
+        setTotalCount((data?.items || []).length)
+        return
+      }
       const params = { q, status: statusFilter, page, pageSize }
       const fn =
         tab === 'suppliers' ? api.suppliers :
@@ -193,8 +201,8 @@ export default function SupplierPortalPage() {
     <div>
       <div className="card-header-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
         <div>
-          <h1>Cổng Nhà Cung Cấp (bizSupplier.web)</h1>
-          <div className="muted">Quản trị Onboarding Nhà cung cấp · Khai báo Lô &amp; CoA/CoO · Vận đơn ASN đồng bộ Truy xuất · Phản hồi Thu hồi</div>
+          <h1>Cổng Nhà cung cấp &amp; Duyệt Tồn kho (bizSupplier.web · ApprInvBal)</h1>
+          <div className="muted">Quản trị Onboarding Nhà cung cấp · Khai báo Lô &amp; CoA/CoO · Đơn giao hàng ASN · Phản hồi Thu hồi &amp; Duyệt đối soát tồn kho tem/lô</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
@@ -242,8 +250,9 @@ export default function SupplierPortalPage() {
       <div className="tabs">
         <button type="button" className={`tab-btn ${tab === 'suppliers' ? 'active' : ''}`} onClick={() => switchTab('suppliers')}>1. Nhà cung cấp &amp; Onboarding</button>
         <button type="button" className={`tab-btn ${tab === 'lots' ? 'active' : ''}`} onClick={() => switchTab('lots')}>2. Khai báo Lô &amp; CoA/CoO</button>
-        <button type="button" className={`tab-btn ${tab === 'asns' ? 'active' : ''}`} onClick={() => switchTab('asns')}>3. Vận đơn ASN Tracking</button>
+        <button type="button" className={`tab-btn ${tab === 'asns' ? 'active' : ''}`} onClick={() => switchTab('asns')}>3. Đơn hàng &amp; Giao hàng ASN</button>
         <button type="button" className={`tab-btn ${tab === 'recalls' ? 'active' : ''}`} onClick={() => switchTab('recalls')}>4. Phản hồi Thu hồi Lô</button>
+        <button type="button" className={`tab-btn ${tab === 'invbal' ? 'active' : ''}`} onClick={() => switchTab('invbal')}>5. Duyệt Tồn kho (ApprInvBal)</button>
       </div>
 
       <div className="filter-bar">
@@ -398,6 +407,36 @@ export default function SupplierPortalPage() {
                   </tr>
                 ))}
                 {rows.length === 0 && !loading && <tr><td colSpan={7} className="center muted">Chưa có yêu cầu phản hồi thu hồi nào.</td></tr>}
+              </tbody>
+            </table>
+          )}
+
+          {tab === 'invbal' && (
+            <table>
+              <thead>
+                <tr>
+                  <th>Kỳ đối soát</th><th>Kho</th><th>Mã SP</th><th className="right">Tồn sổ</th><th className="right">Quét Serial</th><th className="right">Chênh lệch</th><th>Đánh giá</th><th className="right">Phê duyệt / Từ chối</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(pendingBal.items || []).map((l) => (
+                  <tr key={l.id} {...ROW}>
+                    <td className="mono"><b>{l.periodCode}</b></td>
+                    <td className="mono">{l.invCode}</td>
+                    <td><div className="mono">{l.partCode}</div><div className="muted">{l.partName}</div></td>
+                    <td className="right tnum">{fmtNum(l.systemEndQty)}</td>
+                    <td className="right tnum">{fmtNum(l.scannedSerialQty)}</td>
+                    <td className="right tnum" style={{ color: Math.abs(l.varianceQty) > 0 ? 'var(--err)' : 'var(--ok)', fontWeight: 700 }}>{fmtNum(l.varianceQty)}</td>
+                    <td><Badge text={l.resolved ? 'APPROVED' : l.varianceStatus} css={l.resolved ? 'success' : 'warning'} /></td>
+                    <td className="right">
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button type="button" className="btn xs success" onClick={() => api.apprInvBalApprove(l.id, { actor: 'admin', note: 'Duyệt tồn kho từ Cổng NCC' }, 'line').then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Duyệt</button>
+                        <button type="button" className="btn xs danger" onClick={() => api.apprInvBalReject(l.id, { actor: 'admin', reason: 'Yêu cầu kiểm kê lại' }, 'line').then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Từ chối</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {(pendingBal.items || []).length === 0 && !loading && <tr><td colSpan={8} className="center muted">Không có dòng tồn kho chờ duyệt.</td></tr>}
               </tbody>
             </table>
           )}

@@ -152,6 +152,7 @@ public interface ITraceClosingService
     Task<object> ReportBalanceSerialAsync(string? invCode, string? partCode);
     Task<List<MstNnt>> ReportNntAsync(string? q);
     Task<PagedResult<object>> ReportInvoicesAsync(int page, int pageSize);
+    Task<object> GetReportServerSummaryAsync();
     Task<(bool Ok, string Message, object? Data)> ReportActivatePinAsync(ActivatePinReq req);
 
     // 6. MstNNT
@@ -196,6 +197,9 @@ public interface ITraceClosingService
     Task<(bool Ok, string Message, InvBalanceApprovalPeriod? Period)> ApprovePeriodAsync(InvBalPeriodActionReq req);
     Task<(bool Ok, string Message, InvBalanceApprovalPeriod? Period)> LockPeriodAsync(InvBalPeriodActionReq req);
     Task<(bool Ok, string Message, InvBalanceApprovalPeriod? Period)> ReopenPeriodAsync(InvBalPeriodActionReq req);
+    Task<object> GetPendingApprovalsAsync();
+    Task<(bool Ok, string Message, object? Data)> ApproveApprovalItemByIdAsync(int id, string? scope, string actor, string? note);
+    Task<(bool Ok, string Message, object? Data)> RejectApprovalItemByIdAsync(int id, string? scope, string actor, string? reason);
     Task<TableExportRequest> BuildApprovalExportRequestAsync(string? periodCode);
 }
 
@@ -1738,5 +1742,110 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
             ["Kỳ", "Kho", "Mã SP", "Tên sản phẩm", "Tồn đầu", "Nhập", "Xuất", "Tồn sổ", "Quét Serial", "Chênh lệch", "Đánh giá", "Xử lý", "Ghi chú"],
             rows,
             [11, 12, 13, 24, 9, 9, 9, 10, 11, 10, 11, 12, 24]);
+    }
+
+    public async Task<object> GetReportServerSummaryAsync()
+    {
+        var verifiedIds = await db.InvVerifiedIds.AsNoTracking().ToListAsync();
+        var nntCount = await db.MstNnts.AsNoTracking().CountAsync();
+        var mapCount = await db.MapIdInBoxes.AsNoTracking().CountAsync(x => x.FlagActive == "1");
+        var quePending = await db.QueSyncItems.AsNoTracking().CountAsync(x => x.Status == "PENDING" || x.Status == "FAILED");
+        var queDone = await db.QueSyncItems.AsNoTracking().CountAsync(x => x.Status == "DONE");
+        var eltsCount = await db.EltsSyncLogs.AsNoTracking().CountAsync();
+        var lastElts = await db.EltsSyncLogs.AsNoTracking().OrderByDescending(x => x.SyncedAtUtc).FirstOrDefaultAsync();
+        var bal = await ReportBalanceSerialAsync(null, null);
+        var invs = await ReportInvoicesAsync(1, 5);
+        return new
+        {
+            generatedAtUtc = DateTime.UtcNow,
+            verifiedIds = new
+            {
+                total = verifiedIds.Count,
+                sold = verifiedIds.Count(x => x.FlagSales == "1"),
+                boxed = verifiedIds.Count(x => x.FlagBox == "1"),
+                recalled = verifiedIds.Count(x => x.FlagRecall == "1"),
+                blocked = verifiedIds.Count(x => x.FlagBlock == "1")
+            },
+            nntCount,
+            mappedBoxSerials = mapCount,
+            invoicesTotal = invs.TotalCount,
+            eltsSync = new { totalRuns = eltsCount, lastSyncedAtUtc = lastElts?.SyncedAtUtc, lastStatus = lastElts?.Status ?? "IDLE" },
+            queSync = new { pending = quePending, done = queDone },
+            balanceSummary = bal
+        };
+    }
+
+    public async Task<object> GetPendingApprovalsAsync()
+    {
+        var periods = await db.InvBalanceApprovalPeriods.AsNoTracking()
+            .Where(p => p.Status != "LOCKED")
+            .OrderByDescending(p => p.PeriodCode)
+            .ToListAsync();
+        var pendingLines = await db.InvBalanceApprovalLines.AsNoTracking()
+            .Where(l => !l.Resolved || l.VarianceStatus != "MATCH")
+            .OrderByDescending(l => l.Id)
+            .Take(100)
+            .ToListAsync();
+        return new
+        {
+            pendingPeriodCount = periods.Count(p => p.Status != "APPROVED"),
+            pendingLineCount = pendingLines.Count(l => !l.Resolved),
+            periods,
+            items = pendingLines
+        };
+    }
+
+    public async Task<(bool Ok, string Message, object? Data)> ApproveApprovalItemByIdAsync(int id, string? scope, string actor, string? note)
+    {
+        var who = string.IsNullOrWhiteSpace(actor) ? "admin" : actor.Trim();
+        if (!string.Equals(scope, "line", StringComparison.OrdinalIgnoreCase))
+        {
+            var period = await db.InvBalanceApprovalPeriods.FirstOrDefaultAsync(p => p.Id == id);
+            if (period != null)
+            {
+                var (ok, msg, updated) = await ApprovePeriodAsync(new InvBalPeriodActionReq(period.PeriodCode, period.InvCode, who, note ?? "Phê duyệt qua /api/v1/appr-inv-bal"));
+                return (ok, msg, updated);
+            }
+        }
+
+        var line = await db.InvBalanceApprovalLines.FirstOrDefaultAsync(l => l.Id == id);
+        if (line == null) return (false, $"Không tìm thấy kỳ hoặc dòng đối soát #{id}.", null);
+
+        var (lok, lmsg, ldata) = await ResolveApprovalLineAsync(id, new InvBalResolveLineReq(true, string.IsNullOrWhiteSpace(note) ? $"Đã duyệt đối soát bởi {who}" : note));
+        return (lok, lmsg, ldata);
+    }
+
+    public async Task<(bool Ok, string Message, object? Data)> RejectApprovalItemByIdAsync(int id, string? scope, string actor, string? reason)
+    {
+        var who = string.IsNullOrWhiteSpace(actor) ? "admin" : actor.Trim();
+        var noteText = string.IsNullOrWhiteSpace(reason) ? "Từ chối — yêu cầu kiểm kê đối soát lại" : reason.Trim();
+        if (!string.Equals(scope, "line", StringComparison.OrdinalIgnoreCase))
+        {
+            var period = await db.InvBalanceApprovalPeriods.FirstOrDefaultAsync(p => p.Id == id);
+            if (period != null)
+            {
+                if (period.Status == "LOCKED")
+                    return (false, $"Kỳ {period.PeriodCode} đã khóa cứng (LOCKED), không thể từ chối.", period);
+                period.Status = "REJECTED";
+                period.Note = noteText;
+                db.InvBalanceApprovalLogs.Add(new InvBalanceApprovalLog
+                {
+                    PeriodCode = period.PeriodCode,
+                    ActionType = "REJECT",
+                    Actor = who,
+                    Summary = $"Từ chối phê duyệt kỳ {period.PeriodCode} bởi {who}",
+                    DetailText = noteText,
+                    CreatedAtUtc = DateTime.UtcNow
+                });
+                await db.SaveChangesAsync();
+                return (true, $"Đã từ chối phê duyệt kỳ {period.PeriodCode}.", period);
+            }
+        }
+
+        var line = await db.InvBalanceApprovalLines.FirstOrDefaultAsync(l => l.Id == id);
+        if (line == null) return (false, $"Không tìm thấy kỳ hoặc dòng đối soát #{id}.", null);
+
+        var (lok, lmsg, ldata) = await ResolveApprovalLineAsync(id, new InvBalResolveLineReq(false, $"[REJECTED by {who}] {noteText}"));
+        return (lok, lok ? $"Đã từ chối dòng đối soát {line.InvCode}/{line.PartCode}." : lmsg, ldata);
     }
 }

@@ -281,4 +281,70 @@ public class TraceClosingTests
         var seeder = File.ReadAllText(Path.Combine(root, "Data", "Seeder.cs"));
         Assert.DoesNotContain("ExecuteSqlRawAsync", seeder);
     }
+
+    [Fact]
+    public async Task NewGapClosureRoutes_BizSupplier_ApprInvBal_EltsSync_MapIdBox_And_ReportServerSummary_Work()
+    {
+        var (app, client, conn) = await StartServerAsync();
+        try
+        {
+            // 1. /api/v1/biz-supplier/orders, deliveries, lots
+            var lotCr = await client.PostAsJsonAsync("/api/v1/biz-supplier/lots", new
+            {
+                SupCode = "NCC-DONGTHAP",
+                PartCode = "SV-VG111",
+                LotNo = "LOT-BIZ-901",
+                ProductionDate = "2026-06-20",
+                Quantity = 250,
+                UnitCode = "CAI"
+            });
+            Assert.Equal(HttpStatusCode.OK, lotCr.StatusCode);
+            var lotJson = JsonDocument.Parse(await lotCr.Content.ReadAsStringAsync()).RootElement.GetProperty("data");
+            var lotId = lotJson.GetProperty("id").GetInt32();
+            var subNo = lotJson.GetProperty("submissionNo").GetString()!;
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/biz-supplier/lots")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/v1/biz-supplier/lots/{lotId}/verify", new { Approve = true, Actor = "kcs" })).StatusCode);
+
+            var ordCr = await client.PostAsJsonAsync("/api/v1/biz-supplier/orders", new
+            {
+                SupCode = "NCC-DONGTHAP",
+                SubmissionNo = subNo,
+                InvCode = "HUNGYEN",
+                CarrierName = "GHN Express",
+                VehiclePlate = "29H-12345",
+                ShippedQty = 250
+            });
+            Assert.Equal(HttpStatusCode.OK, ordCr.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/biz-supplier/orders")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/biz-supplier/deliveries")).StatusCode);
+
+            // 2. /api/v1/appr-inv-bal/pending, {id}/approve, {id}/reject
+            await client.PostAsJsonAsync("/api/v1/inv-bal-approval/reconcile", new { PeriodCode = "2026-08-01", InvCode = "ALL", Actor = "appr-job" });
+            var pendRes = await client.GetAsync("/api/v1/appr-inv-bal/pending");
+            Assert.Equal(HttpStatusCode.OK, pendRes.StatusCode);
+            var pendRoot = JsonDocument.Parse(await pendRes.Content.ReadAsStringAsync()).RootElement;
+            var periodId = pendRoot.GetProperty("periods")[0].GetProperty("id").GetInt32();
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/v1/appr-inv-bal/{periodId}/approve", new { Actor = "chief-acc", Note = "Duyệt kỳ" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/v1/appr-inv-bal/{periodId}/reject", new { Actor = "cfo", Reason = "Cần đối soát thêm" })).StatusCode);
+
+            // 3. /api/v1/elts-sync, /api/v1/map-id-box, /api/v1/report-server/summary
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/elts-sync")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/elts-sync", new { SyncType = "VERIFIED_ID", Actor = "qa" })).StatusCode);
+
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/map-id-box", new { BoxNo = "BOX-GAP-01", IdNos = new[] { "SER-GAP-01" }, InvCode = "HUNGYEN", ProductCode = "SV-VG111" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/map-id-box")).StatusCode);
+
+            var sumRes = await client.GetAsync("/api/v1/report-server/summary");
+            Assert.Equal(HttpStatusCode.OK, sumRes.StatusCode);
+            var sumText = await sumRes.Content.ReadAsStringAsync();
+            Assert.Contains("verifiedIds", sumText);
+            Assert.Contains("mappedBoxSerials", sumText);
+        }
+        finally
+        {
+            client.Dispose();
+            await app.DisposeAsync();
+            await conn.DisposeAsync();
+        }
+    }
 }

@@ -63,6 +63,22 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
 
     // ── 2. ELTSSyncManual ───────────────────────────────────────────────────
 
+    [HttpGet("/api/v1/elts-sync")]
+    public async Task<IActionResult> GetEltsSyncCombined([FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+    {
+        var status = await svc.GetEltsStatusAsync();
+        var logs = await svc.ListEltsLogsAsync(page, pageSize);
+        var queue = await svc.ListQueSyncAsync(null, null, 1, 10);
+        return Ok(new { status, logs, queue });
+    }
+
+    [HttpPost("/api/v1/elts-sync")]
+    public async Task<IActionResult> TriggerEltsSyncRoot([FromBody] EltsSyncTriggerReq? req)
+    {
+        var log = await svc.TriggerEltsSyncAsync(req ?? new EltsSyncTriggerReq("VERIFIED_ID", Actor()));
+        return Ok(new { ok = true, message = $"Đồng bộ {log.SyncType} hoàn tất ({log.SuccessCount} bản ghi).", data = log });
+    }
+
     [HttpGet("/api/v1/elts-sync/status")]
     public async Task<IActionResult> GetEltsStatus()
         => Ok(await svc.GetEltsStatusAsync());
@@ -112,14 +128,17 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     // ── 4. MapIDInBox ───────────────────────────────────────────────────────
 
     [HttpGet("/api/v1/map-id-in-box")]
+    [HttpGet("/api/v1/map-id-box")]
     public async Task<IActionResult> ListMapIdInBox([FromQuery] string? boxNo, [FromQuery] string? idNo, [FromQuery] string? invCode, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
         => Ok(await svc.ListMapIdInBoxAsync(boxNo, idNo, invCode, page, pageSize));
 
     [HttpGet("/api/v1/map-id-in-box/by-id/{idNo}")]
+    [HttpGet("/api/v1/map-id-box/by-id/{idNo}")]
     public async Task<IActionResult> GetMapIdInBoxById(string idNo)
         => Ok(await svc.GetBoxMappingByIdAsync(Uri.UnescapeDataString(idNo)));
 
     [HttpPost("/api/v1/map-id-in-box/add")]
+    [HttpPost("/api/v1/map-id-box")]
     public async Task<IActionResult> AddToBox([FromBody] MapBoxAddReq req)
     {
         var (ok, msg, count) = await svc.AddToBoxAsync(req);
@@ -127,6 +146,7 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     }
 
     [HttpPost("/api/v1/map-id-in-box/merge")]
+    [HttpPost("/api/v1/map-id-box/merge")]
     public async Task<IActionResult> MergeBoxes([FromBody] MapBoxMergeReq req)
     {
         var (ok, msg, count) = await svc.MergeBoxesAsync(req);
@@ -134,6 +154,7 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     }
 
     [HttpPost("/api/v1/map-id-in-box/restore")]
+    [HttpPost("/api/v1/map-id-box/restore")]
     public async Task<IActionResult> RestoreBox([FromBody] MapBoxRestoreReq req)
     {
         var (ok, msg, count) = await svc.RestoreBoxAsync(req);
@@ -141,10 +162,15 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     }
 
     [HttpGet("/api/v1/map-id-in-box/history")]
+    [HttpGet("/api/v1/map-id-box/history")]
     public async Task<IActionResult> ListMapBoxHistory([FromQuery] string? boxNo, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
         => Ok(await svc.ListMapBoxHistoryAsync(boxNo, page, pageSize));
 
     // ── 5. ReportServer ─────────────────────────────────────────────────────
+
+    [HttpGet("/api/v1/report-server/summary")]
+    public async Task<IActionResult> ReportServerSummary()
+        => Ok(await svc.GetReportServerSummaryAsync());
 
     [HttpGet("/api/v1/report-server/verified-ids")]
     public async Task<IActionResult> ReportVerifiedIds([FromQuery] string? invCode, [FromQuery] string? partCode, [FromQuery] string? flagSales, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
@@ -277,10 +303,12 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     }
 
     [HttpGet("/api/v1/supplier-portal/lots")]
+    [HttpGet("/api/v1/biz-supplier/lots")]
     public async Task<IActionResult> ListSupplierLots([FromQuery] string? q, [FromQuery] string? supCode, [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
         => Ok(await svc.ListSupplierLotsAsync(q, supCode, status, page, pageSize));
 
     [HttpPost("/api/v1/supplier-portal/lots")]
+    [HttpPost("/api/v1/biz-supplier/lots")]
     public async Task<IActionResult> SubmitSupplierLot([FromBody] SupplierLotSaveReq req)
     {
         var (ok, msg, item) = await svc.SubmitSupplierLotAsync(req);
@@ -288,6 +316,7 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     }
 
     [HttpPost("/api/v1/supplier-portal/lots/{id:int}/verify")]
+    [HttpPost("/api/v1/biz-supplier/lots/{id:int}/verify")]
     public async Task<IActionResult> VerifySupplierLot(int id, [FromBody] SupplierLotVerifyReq req)
     {
         var (ok, msg, item) = await svc.VerifySupplierLotAsync(id, req);
@@ -295,10 +324,14 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     }
 
     [HttpGet("/api/v1/supplier-portal/asns")]
+    [HttpGet("/api/v1/biz-supplier/deliveries")]
+    [HttpGet("/api/v1/biz-supplier/orders")]
     public async Task<IActionResult> ListSupplierAsns([FromQuery] string? q, [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
         => Ok(await svc.ListSupplierAsnsAsync(q, status, page, pageSize));
 
     [HttpPost("/api/v1/supplier-portal/asns")]
+    [HttpPost("/api/v1/biz-supplier/deliveries")]
+    [HttpPost("/api/v1/biz-supplier/orders")]
     public async Task<IActionResult> CreateSupplierAsn([FromBody] SupplierAsnSaveReq req)
     {
         var (ok, msg, item) = await svc.CreateSupplierAsnAsync(req);
@@ -306,6 +339,7 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     }
 
     [HttpPost("/api/v1/supplier-portal/asns/{id:int}/status")]
+    [HttpPost("/api/v1/biz-supplier/deliveries/{id:int}/status")]
     public async Task<IActionResult> UpdateSupplierAsnStatus(int id, [FromBody] SupplierAsnStatusReq req)
     {
         var (ok, msg, item) = await svc.UpdateSupplierAsnStatusAsync(id, req);
@@ -340,6 +374,24 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     }
 
     // ── P0 Module 2: ApprInvBal.Console ─────────────────────────────────────
+
+    [HttpGet("/api/v1/appr-inv-bal/pending")]
+    public async Task<IActionResult> ListApprInvBalPending()
+        => Ok(await svc.GetPendingApprovalsAsync());
+
+    [HttpPost("/api/v1/appr-inv-bal/{id:int}/approve")]
+    public async Task<IActionResult> ApproveApprInvBalItem(int id, [FromQuery] string? scope, [FromBody] ApprInvBalDecisionReq? req)
+    {
+        var (ok, msg, data) = await svc.ApproveApprovalItemByIdAsync(id, scope, req?.Actor ?? Actor(), req?.Note);
+        return ok ? Ok(new { ok, message = msg, data }) : BadRequest(new { error = msg, data });
+    }
+
+    [HttpPost("/api/v1/appr-inv-bal/{id:int}/reject")]
+    public async Task<IActionResult> RejectApprInvBalItem(int id, [FromQuery] string? scope, [FromBody] ApprInvBalDecisionReq? req)
+    {
+        var (ok, msg, data) = await svc.RejectApprovalItemByIdAsync(id, scope, req?.Actor ?? Actor(), req?.Reason ?? req?.Note);
+        return ok ? Ok(new { ok, message = msg, data }) : BadRequest(new { error = msg, data });
+    }
 
     [HttpGet("/api/v1/inv-bal-approval/periods")]
     public async Task<IActionResult> ListApprovalPeriods()
@@ -398,4 +450,5 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     }
 
     public record StatusReq(string? Status);
+    public record ApprInvBalDecisionReq(string? Actor, string? Note, string? Reason);
 }
