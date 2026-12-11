@@ -123,24 +123,19 @@ public sealed class TraceCopilotAndConsentTests
         var (app, guestClient, efConn, dbPath) = await StartServerAsync();
         try
         {
-            // 1. Guest meta only allows trace_serial_lot
+            // 1. Unauthenticated Guest -> empty allowedTools & 401 Unauthorized on chat
             var metaRes = await guestClient.GetAsync("/api/v1/copilot/meta");
             Assert.Equal(HttpStatusCode.OK, metaRes.StatusCode);
             var metaJson = JsonDocument.Parse(await metaRes.Content.ReadAsStringAsync()).RootElement;
             Assert.Equal("TraceCopilot", metaJson.GetProperty("persona").GetProperty("botName").GetString());
             var guestTools = metaJson.GetProperty("allowedTools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
-            Assert.Contains("trace_serial_lot", guestTools);
-            Assert.DoesNotContain("create_balance_reconcile_job", guestTools);
+            Assert.Empty(guestTools);
 
-            // Guest can trace public serial/lot
-            var traceRes = await guestClient.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Truy xuất nguồn gốc mã tem" });
-            Assert.Equal(HttpStatusCode.OK, traceRes.StatusCode);
-            Assert.Equal("trace_serial_lot", JsonDocument.Parse(await traceRes.Content.ReadAsStringAsync()).RootElement.GetProperty("toolExecuted").GetString());
+            var guestTraceBlocked = await guestClient.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Truy xuất nguồn gốc mã tem" });
+            Assert.Equal(HttpStatusCode.Unauthorized, guestTraceBlocked.StatusCode);
 
-            // Guest is blocked by RBAC on reconcile job -> 403
             var rbacBlock = await guestClient.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Chạy đối soát cân đối tồn kho kỳ 2026-08-01" });
-            Assert.Equal(HttpStatusCode.Forbidden, rbacBlock.StatusCode);
-            Assert.True(JsonDocument.Parse(await rbacBlock.Content.ReadAsStringAsync()).RootElement.GetProperty("blockedByRbac").GetBoolean());
+            Assert.Equal(HttpStatusCode.Unauthorized, rbacBlock.StatusCode);
 
             // 2. Provision test-only hashed password on isolated test DB, then login as seeded QA/QC kcs02
             using (var scope = app.Services.CreateScope())

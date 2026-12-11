@@ -103,7 +103,7 @@ public class Wave7CompleteTests
 
             var (ok, _, item) = await svc.SubmitInquiryAsync(new ContactInquiryReq
             {
-                FullName = "Đỗ Văn Hùng", Email = "hung.dv@inbrand.vn", PhoneNo = "0912345678",
+                FullName = "Đỗ Văn Hùng", Email = "hung.dv@vinacore.vn", PhoneNo = "0912345678",
                 Company = "Đại lý Hưng Yên", Subject = "Yêu cầu API Webhook", Message = "Cần cấu hình webhook đồng bộ MiniWMS."
             }, "tester");
             Assert.True(ok);

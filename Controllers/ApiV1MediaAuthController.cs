@@ -133,7 +133,7 @@ public class ApiV1MediaAuthController(
             company = "Công ty Cổ phần Thương mại Viglacera · Nền tảng iNOS InBrand",
             address = "Tầng 16-17 Tòa nhà Viglacera, Số 1 Đại lộ Thăng Long, Nam Từ Liêm, Hà Nội",
             hotline = "1900 6888 · (024) 3553 6666",
-            supportEmail = "support@inbrand.vn",
+            supportEmail = "support@vinacore.vn",
             marketingEmail = "brand@viglacera.vn",
             workingHours = "Thứ 2 - Thứ 7 (08:00 - 17:30)",
             inquiries = inquiries.Select(i => new
