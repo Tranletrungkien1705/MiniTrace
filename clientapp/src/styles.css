@@ -1,19 +1,19 @@
 /* ============================================================================
-   VinaCore Enterprise Single-Sidebar Layout — MiniTrace (Forest Supply Traceability)
-   - Solid Brand Top Navbar (56px, #065f46) with Context Breadcrumb + MiniSSO Auth + Ctrl+K
-   - Clean Light White Collapsible Left Sidebar (256px) with all 5 module groups + Mobile Drawer
-   - Spacious Crisp Workspace (#f6f8fb) + Executive KPI Cards, SVG Charts, Workflow Stepper
+   VinaCore UI/UX Pro Max — 1-Sidebar + Topbar Hub Layout (MiniTrace · #00703c)
+   - Clean White Sticky Topbar (56px) with VinaAppSwitcherButton + Breadcrumb + VinaNotifBell + i18n
+   - Clean Light White Collapsible Left Sidebar (260px) with 5 collapsed-by-default groups + Mobile Drawer
+   - Spacious Crisp Workspace (#f8fafc) + Executive KPI Cards, SVG Charts, Workflow Stepper
    ============================================================================ */
 
 :root {
-  --brand: #065f46;
-  --brand-hover: #064e3b;
-  --brand-dk: #064e3b;
+  --brand: #00703c;
+  --brand-hover: #005a30;
+  --brand-dk: #005a30;
   --brand-soft: #ecfdf5;
   --brand-border: #a7f3d0;
   --accent: #10b981;
 
-  --bg: #f6f8fb;
+  --bg: #f8fafc;
   --surface: #ffffff;
   --card: #ffffff;
   --surface-subtle: #f8fafc;
@@ -22,15 +22,15 @@
   --text-secondary: #475569;
   --text-muted: #64748b;
   --muted: #64748b;
-  --border: #e5e7eb;
-  --line: #e5e7eb;
+  --border: #e2e8f0;
+  --line: #e2e8f0;
   --border-strong: #cbd5e1;
 
   --ok: #059669; --success: #059669; --ok-bg: #ecfdf5; --ok-border: #a7f3d0;
   --warn: #d97706; --warning: #d97706; --warn-bg: #fffbeb; --warn-border: #fde68a;
   --err: #dc2626; --danger: #dc2626; --err-bg: #fef2f2; --err-border: #fecaca;
   --info: #0284c7; --info-bg: #f0f9ff; --info-border: #bae6fd;
-  --primary: #065f46;
+  --primary: #00703c;
   --secondary: #64748b;
   --dark: #334155;
 
@@ -54,26 +54,32 @@ a { color: var(--brand); text-decoration: none; }
 code, .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; font-size: 12.5px; }
 .tnum { font-variant-numeric: tabular-nums; }
 
-/* ── 2-Level Enterprise App Shell ────────────────────────────────────────── */
+/* ── 1-Sidebar + Topbar Hub Enterprise App Shell ─────────────────────────── */
 .mt-shell { display: flex; flex-direction: column; min-height: 100vh; width: 100%; background: var(--bg); overflow-x: clip; }
 
 .mt-topbar {
-  height: 56px; background: #ffffff; color: #0e223d; border-bottom: 1px solid #e2e8f0;
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 0 20px; position: sticky; top: 0; z-index: 40;
-  }
-.mt-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #0e223d; flex-shrink: 0; }
+  height: 56px; background: rgba(255, 255, 255, 0.94); color: #0f172a; border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 0 18px; position: sticky; top: 0; z-index: 40;
+}
+.mt-top-left {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+}
+.mt-brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: #0f172a; flex-shrink: 0; }
 .mt-brand-mark {
   width: 34px; height: 34px; border-radius: 9px; background: #00703c;
   border: 1px solid #00703c; display: grid; place-items: center;
-  font-weight: 800; font-size: 14px; color: #fff; letter-spacing: -0.02em;
+  font-weight: 800; font-size: 13.5px; color: #fff; letter-spacing: -0.02em;
 }
-.mt-brand-name { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; color: #0e223d; }
+.mt-brand-text { min-width: 0; }
+.mt-brand-name { font-size: 14.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; color: #0f172a; }
 .mt-brand-sub { font-size: 10.5px; color: #64748b; font-weight: 500; }
 
 .mt-top-context {
   display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;
-  padding: 0 8px; color: #0e223d; font-size: 13px; overflow: hidden;
+  padding: 0 8px; color: #0f172a; font-size: 13px; overflow: hidden;
+  border-left: 1px solid var(--border); margin-left: 4px;
 }
 .mt-top-crumb-group {
   color: #475569; font-weight: 600; white-space: nowrap;
@@ -86,29 +92,34 @@ code, .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Conso
 }
 
 .mt-sso-user-btn {
-  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
-  border-radius: 999px; border: 1px solid #e2e8f0;
-  background: #f8fafc; color: #0e223d; font-family: inherit;
-  font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
-  max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 11px 0 6px;
+  border-radius: 999px; border: 1px solid var(--border);
+  background: #f8fafc; color: #0f172a; font-family: inherit;
+  font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  max-width: 230px; overflow: hidden; transition: background .15s, border-color .15s;
 }
-.mt-sso-user-btn:hover { background: #eef2f7; }
+.mt-sso-user-btn:hover { background: var(--brand-soft); border-color: var(--brand-border); color: var(--brand); }
+.mt-user-ava {
+  width: 24px; height: 24px; border-radius: 999px; background: var(--brand); color: #fff;
+  display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; flex-shrink: 0;
+}
+.mt-sso-user-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mt-top-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .mt-top-btn {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px;
-  border-radius: 8px; border: 1px solid #e2e8f0; background: #ffffff;
-  color: #0e223d; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
-  text-decoration: none; transition: background .14s; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 11px;
+  border-radius: 9px; border: 1px solid var(--border); background: #ffffff;
+  color: #0f172a; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  text-decoration: none; transition: background .14s, border-color .14s, color .14s; white-space: nowrap;
 }
-.mt-top-btn:hover { background: #f1f5f9; color: #00703c; }
-.mt-kbd { font-family: 'JetBrains Mono', monospace; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: #e2e8f0; color: #0e223d; }
+.mt-top-btn:hover { background: var(--brand-soft); border-color: var(--brand-border); color: var(--brand); }
+.mt-kbd { font-family: 'JetBrains Mono', monospace; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: #f1f5f9; border: 1px solid #e2e8f0; color: #475569; }
 
 .mt-body { display: flex; flex: 1; min-height: calc(100vh - 56px); min-width: 0; }
 
-/* Clean Light White Sub-Sidebar (showing ONLY active module items) */
+/* Clean Light White Single Collapsible Sidebar */
 .mt-sidebar {
-  width: 256px; min-width: 256px; background: #ffffff; border-right: 1px solid var(--border);
+  width: 260px; min-width: 260px; background: #ffffff; border-right: 1px solid var(--border);
   display: flex; flex-direction: column; position: sticky; top: 56px; height: calc(100vh - 56px);
   transition: width .18s ease, min-width .18s ease; z-index: 20;
 }
@@ -122,7 +133,7 @@ code, .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Conso
 }
 .mt-subnav-group-btn:hover { color: var(--brand); }
 .mt-subnav-group-btn { min-height: 38px; }
-.mt-desktop-toggle { padding: 6px 10px; font-size: 15px; }
+.mt-desktop-toggle { flex-shrink: 0; }
 .mt-sidebar-head {
   padding: 12px 14px; border-bottom: 1px solid #f1f5f9;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -429,22 +440,31 @@ tr.selected td { background: var(--brand-soft); }
 }
 .recall-alert-title { font-weight: 800; font-size: 13.5px; display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 
+@media (max-width: 1240px) {
+  .mt-search-label, .mt-kbd { display: none; }
+  .mt-search-btn { width: 36px; padding: 0; }
+}
+
 @media (max-width: 1024px) {
   .mt-topbar { padding: 6px 12px; gap: 8px; height: auto; min-height: 54px; flex-wrap: wrap; }
+  .mt-top-left { gap: 8px; }
   .mt-brand-sub, .mt-top-context { display: none; }
   .mt-sidebar {
     position: fixed; top: 0; left: 0; bottom: 0; width: min(290px, 84vw); min-width: 0; height: 100dvh;
     z-index: 1200; transform: translateX(-100%); transition: transform 0.22s ease; box-shadow: var(--shadow-lg);
   }
-  .mt-sidebar.collapsed { width: min(290px, 84vw); min-width: 0; opacity: 1; pointer-events: auto; overflow: visible; border-right: 1px solid var(--border); }
-  .mt-desktop-toggle { display: none; }
+  .mt-sidebar.collapsed { display: flex !important; width: min(290px, 84vw); min-width: 0; opacity: 1; pointer-events: auto; overflow: visible; border-right: 1px solid var(--border); }
+  .mt-desktop-toggle { display: none !important; }
   .mt-sidebar.mobile-open { transform: translateX(0); }
   .mt-collapse-btn { display: none; }
 }
 
 @media (max-width: 768px) {
-  .mt-top-right { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
-  .mt-top-right .mt-kbd { display: none; }
+  .mt-topbar { padding: 6px 10px; gap: 6px; }
+  .mt-top-right { gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+  .mt-top-right .mt-kbd, .mt-logout-label, .mt-sso-login-label, .vc-tb-btn-label { display: none; }
+  .mt-sso-user-label { max-width: 110px; }
+  .mt-logout-btn, .mt-sso-login-btn { width: 44px; padding: 0; }
   .mt-subbar { padding: 10px 12px; gap: 8px; }
   .content-body, .wrap { padding: 12px 12px 76px; }
   .card { padding: 14px 12px; }
@@ -457,6 +477,8 @@ tr.selected td { background: var(--brand-soft); }
 }
 
 @media (max-width: 480px) {
+  .mt-brand-text, .mt-sso-user-label { display: none; }
+  .mt-sso-user-btn { padding: 0; width: 44px; height: 44px; justify-content: center; }
   .kpi-grid, .grid.kpis { grid-template-columns: 1fr; }
 }
 

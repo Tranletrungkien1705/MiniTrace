@@ -1,8 +1,8 @@
 /**
- * App.jsx — Khung ứng dụng SPA Single Collapsible Left Sidebar cho MiniTrace (InBrand GS1 Trace Pro).
- * - Top Navbar 56px (#065f46) gọn gàng với Context Breadcrumb + MiniSSO OIDC + Ctrl+K + Portal.
- * - Left Sidebar duy nhất với 5 phân hệ thu gọn được + Mobile Slide-Over Drawer (390×844).
- * - Định tuyến đầy đủ 26 routes & export ngữ cảnh từng màn hình qua VinaPageExportContext.
+ * App.jsx — Khung ứng dụng SPA Single Collapsible Left Sidebar + Topbar Hub (VinaCore UI/UX Pro Max) cho MiniTrace.
+ * - Topbar trắng sticky 56px: VinaAppSwitcherButton + Brand + Breadcrumb (trái) | Tìm nhanh + VinaNotifBell + VinaLanguageSwitcher + Phiên MiniSSO (phải).
+ * - 1 Left Sidebar duy nhất (mặc định thu gọn các nhóm) + Mobile Slide-Over Drawer (390×844).
+ * - Định tuyến đầy đủ 26 routes, VinaRowDetailHost toàn cục & export ngữ cảnh từng màn hình qua VinaPageExportContext.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -20,7 +20,15 @@ import InvBalApprovalPage from './pages/InvBalApprovalPage'
 import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Badge, Modal, RowDetailHost } from './components/Ui'
-import { VinaAppRail, VinaLanguageSwitcher, VinaCopilotDrawer,VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
+import {
+  VinaAppSwitcherButton,
+  VinaNotifBell,
+  VinaRowDetailHost,
+  VinaLanguageSwitcher,
+  VinaCopilotDrawer,
+  VinaPageExportProvider,
+  useVinaPageExportContext
+} from './vinacore-ui/index.js'
 import { api } from './api'
 
 // URL SSO lấy từ /api/auth/session (ssoPortalUrl / ssoRegisterUrl), không hardcode host.
@@ -305,44 +313,65 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
   return (
     <div className="mt-shell">
       <header className="mt-topbar">
-        <button
-          type="button"
-          className="vc-hamburger-btn"
-          onClick={() => setMobileNavOpen((v) => !v)}
-          aria-label="Mở menu điều hướng"
-          aria-expanded={mobileNavOpen}
-        >
-          ☰
-        </button>
-        <button
-          type="button"
-          className="mt-top-btn mt-desktop-toggle"
-          onClick={() => setSidebarCollapsed((v) => !v)}
-          aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-          title={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-        >
-          {sidebarCollapsed ? '☰' : '⇄'}
-        </button>
-        <Link to="/" className="mt-brand" aria-label="Trang chủ MiniTrace" onClick={() => setMobileNavOpen(false)}>
-          <div className="mt-brand-mark">MT</div>
-          <div>
-            <div className="mt-brand-name">MiniTrace</div>
-            <div className="mt-brand-sub">InBrand GS1 Trace</div>
-          </div>
-        </Link>
+        <div className="mt-top-left">
+          <button
+            type="button"
+            className="vc-hamburger-btn"
+            onClick={() => setMobileNavOpen((v) => !v)}
+            aria-label="Mở menu điều hướng"
+            aria-expanded={mobileNavOpen}
+          >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="4" x2="20" y1="6" y2="6" />
+              <line x1="4" x2="20" y1="12" y2="12" />
+              <line x1="4" x2="20" y1="18" y2="18" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="vc-tb-btn vc-tb-icon mt-desktop-toggle"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+            title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+          >
+            {sidebarCollapsed ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect width="18" height="18" x="3" y="3" rx="2" />
+                <path d="M9 3v18" />
+                <path d="m14 9 3 3-3 3" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect width="18" height="18" x="3" y="3" rx="2" />
+                <path d="M9 3v18" />
+                <path d="m16 15-3-3 3-3" />
+              </svg>
+            )}
+          </button>
+          <VinaAppSwitcherButton />
+          <Link to="/" className="mt-brand" aria-label="Trang chủ MiniTrace" onClick={() => setMobileNavOpen(false)}>
+            <div className="mt-brand-mark">MT</div>
+            <div className="mt-brand-text">
+              <div className="mt-brand-name">MiniTrace</div>
+              <div className="mt-brand-sub">InBrand GS1 Trace</div>
+            </div>
+          </Link>
 
-        <div className="mt-top-context" aria-label="Ngữ cảnh màn hình hiện tại">
-          <span className="mt-top-crumb-group">{matched.mod.label}</span>
-          <span className="mt-top-crumb-sep">›</span>
-          <span className="mt-top-crumb-page">{matched.item.label}</span>
+          <div className="mt-top-context" aria-label="Ngữ cảnh màn hình hiện tại">
+            <span className="mt-top-crumb-group">{matched.mod.label}</span>
+            <span className="mt-top-crumb-sep">›</span>
+            <span className="mt-top-crumb-page">{matched.item.label}</span>
+          </div>
         </div>
 
         <div className="mt-top-right">
-          <button type="button" className="mt-top-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh chức năng (Ctrl+K)">
-            <Icon name="search" size={14} />
-            <span>Tìm nhanh</span>
+          <button type="button" className="vc-tb-btn mt-search-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh chức năng (Ctrl+K)" aria-label="Tìm nhanh chức năng">
+            <Icon name="search" size={15} />
+            <span className="mt-search-label">Tìm nhanh</span>
             <span className="mt-kbd">Ctrl+K</span>
           </button>
+          <VinaNotifBell />
+          <VinaLanguageSwitcher />
           {ssoDisplayName ? (
             <button
               type="button"
@@ -350,21 +379,44 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
               onClick={() => setShowSessionModal(true)}
               title="Xem phiên MiniSSO & Đăng xuất"
             >
-              <Icon name="users" size={13} />
-              <span>{ssoDisplayName}</span>
+              <span className="mt-user-ava" aria-hidden="true">
+                {String(ssoSession?.name || ssoSession?.email || 'U').trim().charAt(0).toUpperCase()}
+              </span>
+              <span className="mt-sso-user-label">{ssoDisplayName}</span>
+            </button>
+          ) : currentUser ? (
+            <button
+              type="button"
+              className="mt-sso-user-btn"
+              onClick={() => setShowSessionModal(true)}
+              title="Xem phiên tài khoản & Đăng xuất"
+            >
+              <span className="mt-user-ava" aria-hidden="true">
+                {String(currentUser.fullName || currentUser.code || 'U').trim().charAt(0).toUpperCase()}
+              </span>
+              <span className="mt-sso-user-label">{currentUser.fullName || `@${currentUser.code}`}</span>
             </button>
           ) : (
-            <a href={buildSsoLoginUrl()} className="mt-top-btn" title="Đăng nhập một lần qua MiniSSO">
-              <Icon name="lock" size={13} />
-              <span>Đăng nhập MiniSSO</span>
+            <a href={buildSsoLoginUrl()} className="vc-tb-btn mt-sso-login-btn" title="Đăng nhập một lần qua MiniSSO">
+              <Icon name="lock" size={14} />
+              <span className="mt-sso-login-label">Đăng nhập MiniSSO</span>
             </a>
           )}
-          <VinaLanguageSwitcher />
-          {ssoSession?.ssoPortalUrl && (
-            <a href={ssoSession.ssoPortalUrl} target="_blank" rel="noreferrer" className="mt-top-btn">
-              <span>Cổng thông tin</span>
-              <Icon name="external" size={13} />
-            </a>
+          {(ssoSession?.authenticated || currentUser) && (
+            <button
+              type="button"
+              className="vc-tb-btn mt-logout-btn"
+              onClick={onLogout}
+              title="Đăng xuất"
+              aria-label="Đăng xuất"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" x2="9" y1="12" y2="12" />
+              </svg>
+              <span className="mt-logout-label">Đăng xuất</span>
+            </button>
           )}
         </div>
       </header>
@@ -654,9 +706,8 @@ export default function App() {
 
   return (
     <VinaPageExportProvider>
-      <div style={{ display: 'flex', width: '100%' }}>
-      <VinaAppRail activeKey="WMS" />
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <VinaRowDetailHost />
+      <RowDetailHost />
       <Routes>
         <Route
           path="/"
@@ -710,9 +761,6 @@ export default function App() {
           />
         </Route>
       </Routes>
-      </div>
-      </div>
-      <RowDetailHost />
     </VinaPageExportProvider>
   )
 }
