@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
-import { Badge, Field, Flash, Modal, Pagination, ROW, openRowDetail } from '../components/Ui'
+import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
+  const navigate = useNavigate()
   const [tab, setTab] = useState(initialTab)
   const [flash, setFlash] = useState(null)
   const [q, setQ] = useState('')
@@ -177,7 +179,7 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
   }, [])
 
   return (
-    <div>
+    <div data-no-row-detail="true">
       <div className="card-header-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
         <div>
           <h1>Đồng bộ ELTS &amp; Đóng thùng · Trung tâm InBrand</h1>
@@ -231,36 +233,46 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
           </div>
           <div className="card" style={{ padding: 0 }}>
             <div className="table-wrap">
-              <table>
-                <thead><tr><th>IDNo</th><th>PIN</th><th>Sản phẩm</th><th>Số lô</th><th>Kho / Hộp / Thùng</th><th className="right">Lần quét</th><th>Trạng thái</th><th className="right">Thu hồi / Khóa</th></tr></thead>
+              <table data-no-row-detail="true">
+                <thead><tr><th>IDNo</th><th>PIN</th><th>Sản phẩm</th><th>Số lô</th><th>Kho / Hộp / Thùng</th><th className="right">Lần quét</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
-                  {vidData.items.map(v => (
-                    <tr key={v.id} {...ROW}>
-                      <td className="mono"><b>{v.idNo}</b></td>
-                      <td className="mono">{v.pin}</td>
-                      <td><div className="mono">{v.productCode}</div><div className="muted">{v.productName}</div></td>
-                      <td className="mono">{v.productionLotNo || '—'}</td>
-                      <td className="mono">{v.invCode} / {v.boxNo || '—'} / {v.canNo || '—'}</td>
-                      <td className="right tnum">{v.scanCount}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                          {v.flagRecall === '1' && <Badge text="THU HỒI" css="danger" />}
-                          {v.flagBlock === '1' && <Badge text="KHÓA" css="dark" />}
-                          {v.flagRecall !== '1' && v.flagBlock !== '1' && <Badge text={v.flagSales === '1' ? 'ĐÃ BÁN' : 'HIỆU LỰC'} css={v.flagSales === '1' ? 'info' : 'success'} />}
-                        </div>
-                      </td>
-                      <td className="right">
-                        <div style={{ display: 'inline-flex', gap: 5 }}>
-                          <button type="button" className="btn xs danger" onClick={() => api.toggleVerifiedIdRecall(v.idNo, { flag: v.flagRecall !== '1', actor: 'admin' }).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>
-                            {v.flagRecall === '1' ? 'Gỡ thu hồi' : 'Thu hồi'}
-                          </button>
-                          <button type="button" className="btn xs warning" onClick={() => api.toggleVerifiedIdBlock(v.idNo, { flag: v.flagBlock !== '1', actor: 'admin' }).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>
-                            {v.flagBlock === '1' ? 'Mở khóa' : 'Khóa tem'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {vidData.items.map(v => {
+                    const detailPath = `/enterprise-ops/verified/${encodeURIComponent(v.idNo)}`
+                    return (
+                      <tr
+                        key={v.id}
+                        className="clickable"
+                        onClick={() => navigate(detailPath)}
+                        onDoubleClick={() => navigate(detailPath)}
+                        title="Nhấp để mở chi tiết Tem VerifiedID toàn trang"
+                      >
+                        <td className="mono"><b>{v.idNo}</b></td>
+                        <td className="mono">{v.pin}</td>
+                        <td><div className="mono">{v.productCode}</div><div className="muted">{v.productName}</div></td>
+                        <td className="mono">{v.productionLotNo || '—'}</td>
+                        <td className="mono">{v.invCode} / {v.boxNo || '—'} / {v.canNo || '—'}</td>
+                        <td className="right tnum">{v.scanCount}</td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            {v.flagRecall === '1' && <Badge text="THU HỒI" css="danger" />}
+                            {v.flagBlock === '1' && <Badge text="KHÓA" css="dark" />}
+                            {v.flagRecall !== '1' && v.flagBlock !== '1' && <Badge text={v.flagSales === '1' ? 'ĐÃ BÁN' : 'HIỆU LỰC'} css={v.flagSales === '1' ? 'info' : 'success'} />}
+                          </div>
+                        </td>
+                        <td className="right" onClick={(e) => e.stopPropagation()}>
+                          <div style={{ display: 'inline-flex', gap: 5 }}>
+                            <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                            <button type="button" className="btn xs danger" onClick={() => api.toggleVerifiedIdRecall(v.idNo, { flag: v.flagRecall !== '1', actor: 'admin' }).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>
+                              {v.flagRecall === '1' ? 'Gỡ thu hồi' : 'Thu hồi'}
+                            </button>
+                            <button type="button" className="btn xs warning" onClick={() => api.toggleVerifiedIdBlock(v.idNo, { flag: v.flagBlock !== '1', actor: 'admin' }).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>
+                              {v.flagBlock === '1' ? 'Mở khóa' : 'Khóa tem'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -304,22 +316,34 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
 
           <div className="card" style={{ padding: 0 }}>
             <div className="table-wrap">
-              <table>
+              <table data-no-row-detail="true">
                 <thead><tr><th>BoxNo</th><th>IDNo</th><th>Kho</th><th>Mã SP</th><th>Hộp tham chiếu</th><th>Ngày ghép</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
-                  {boxData.items.map(m => (
-                    <tr key={m.id} {...ROW}>
-                      <td className="mono"><b>{m.boxNo}</b></td>
-                      <td className="mono">{m.idNo}</td>
-                      <td className="mono">{m.invCode}</td>
-                      <td className="mono">{m.productCode}</td>
-                      <td className="mono">{m.refBoxNo || '—'}</td>
-                      <td>{fmtDateTime(m.dTimeCreate)}</td>
-                      <td className="right">
-                        <button type="button" className="btn xs danger" onClick={() => api.restoreBox({ boxNo: m.boxNo, idNo: m.idNo, actor: 'kcs01' }).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>Tháo hộp</button>
-                      </td>
-                    </tr>
-                  ))}
+                  {boxData.items.map(m => {
+                    const detailPath = `/enterprise-ops/mapbox/${encodeURIComponent(m.boxNo)}`
+                    return (
+                      <tr
+                        key={m.id}
+                        className="clickable"
+                        onClick={() => navigate(detailPath)}
+                        onDoubleClick={() => navigate(detailPath)}
+                        title="Nhấp để mở chi tiết Hộp (MapIDInBox) toàn trang"
+                      >
+                        <td className="mono"><b>{m.boxNo}</b></td>
+                        <td className="mono">{m.idNo}</td>
+                        <td className="mono">{m.invCode}</td>
+                        <td className="mono">{m.productCode}</td>
+                        <td className="mono">{m.refBoxNo || '—'}</td>
+                        <td>{fmtDateTime(m.dTimeCreate)}</td>
+                        <td className="right" onClick={(e) => e.stopPropagation()}>
+                          <div style={{ display: 'inline-flex', gap: 5 }}>
+                            <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                            <button type="button" className="btn xs danger" onClick={() => api.restoreBox({ boxNo: m.boxNo, idNo: m.idNo, actor: 'kcs01' }).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>Tháo hộp</button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -330,15 +354,26 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
             <div className="card" style={{ padding: 0 }}>
               <div className="card-header" style={{ padding: '12px 16px', margin: 0 }}><h3 className="card-title">Lịch sử thao tác Hộp</h3></div>
               <div className="table-wrap">
-                <table>
-                  <thead><tr><th>Hành động</th><th>Hộp</th><th>Đích</th><th>IDNo</th><th>Người thao tác</th><th>Ghi chú</th><th>Thời gian</th></tr></thead>
+                <table data-no-row-detail="true">
+                  <thead><tr><th>Hành động</th><th>Hộp</th><th>Đích</th><th>IDNo</th><th>Người thao tác</th><th>Ghi chú</th><th>Thời gian</th><th className="right">Chi tiết</th></tr></thead>
                   <tbody>
-                    {boxHistory.map(h => (
-                      <tr key={h.id} {...ROW}>
-                        <td><Badge text={h.actionType} css={h.actionType === 'RESTORE' ? 'danger' : h.actionType === 'MERGE' ? 'warning' : 'success'} /></td>
-                        <td className="mono">{h.boxNo}</td><td className="mono">{h.targetBoxNo || '—'}</td><td className="mono">{h.idNo}</td><td>{h.actor}</td><td className="muted">{h.note}</td><td>{fmtDateTime(h.createdAtUtc)}</td>
-                      </tr>
-                    ))}
+                    {boxHistory.map(h => {
+                      const detailPath = `/enterprise-ops/mapbox/${encodeURIComponent(h.boxNo)}`
+                      return (
+                        <tr
+                          key={h.id}
+                          className="clickable"
+                          onClick={() => navigate(detailPath)}
+                          onDoubleClick={() => navigate(detailPath)}
+                        >
+                          <td><Badge text={h.actionType} css={h.actionType === 'RESTORE' ? 'danger' : h.actionType === 'MERGE' ? 'warning' : 'success'} /></td>
+                          <td className="mono">{h.boxNo}</td><td className="mono">{h.targetBoxNo || '—'}</td><td className="mono">{h.idNo}</td><td>{h.actor}</td><td className="muted">{h.note}</td><td>{fmtDateTime(h.createdAtUtc)}</td>
+                          <td className="right" onClick={(e) => e.stopPropagation()}>
+                            <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -387,22 +422,34 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
             </div>
 
             <div className="table-wrap">
-              <table>
+              <table data-no-row-detail="true">
                 <thead><tr><th>QueueNo</th><th>Loại</th><th>RefKey</th><th>Trạng thái</th><th>Retry</th><th>Thời gian tạo</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
-                  {queList.items.map(it => (
-                    <tr key={it.id} {...ROW}>
-                      <td className="mono"><b>{it.queueNo}</b></td>
-                      <td><Badge text={it.queueType} css="info" /></td>
-                      <td className="mono">{it.refKey}</td>
-                      <td><Badge text={it.status} css={it.status === 'DONE' ? 'success' : it.status === 'FAILED' ? 'danger' : 'warning'} /></td>
-                      <td>{it.retryCount}</td>
-                      <td>{fmtDateTime(it.createdAtUtc)}</td>
-                      <td className="right">
-                        <button type="button" className="btn xs ghost" onClick={() => api.retryQueSync(it.id).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>Chạy lại</button>
-                      </td>
-                    </tr>
-                  ))}
+                  {queList.items.map(it => {
+                    const detailPath = `/enterprise-ops/que/${encodeURIComponent(it.queueNo || String(it.id))}`
+                    return (
+                      <tr
+                        key={it.id}
+                        className="clickable"
+                        onClick={() => navigate(detailPath)}
+                        onDoubleClick={() => navigate(detailPath)}
+                        title="Nhấp để mở chi tiết Hàng đợi QueSync toàn trang"
+                      >
+                        <td className="mono"><b>{it.queueNo}</b></td>
+                        <td><Badge text={it.queueType} css="info" /></td>
+                        <td className="mono">{it.refKey}</td>
+                        <td><Badge text={it.status} css={it.status === 'DONE' ? 'success' : it.status === 'FAILED' ? 'danger' : 'warning'} /></td>
+                        <td>{it.retryCount}</td>
+                        <td>{fmtDateTime(it.createdAtUtc)}</td>
+                        <td className="right" onClick={(e) => e.stopPropagation()}>
+                          <div style={{ display: 'inline-flex', gap: 5 }}>
+                            <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                            <button type="button" className="btn xs ghost" onClick={() => api.retryQueSync(it.id).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>Chạy lại</button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -411,14 +458,26 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
           <div className="card" style={{ padding: 0 }}>
             <div className="card-header" style={{ padding: '12px 16px', margin: 0 }}><h3 className="card-title">Lịch sử Đồng bộ ELTS ({eltsLogs.totalCount})</h3></div>
             <div className="table-wrap">
-              <table>
-                <thead><tr><th>Mã Batch</th><th>Loại</th><th>Bảng đích</th><th className="right">Bản ghi</th><th>Trạng thái</th><th>Người kích hoạt</th><th>Thời gian</th></tr></thead>
+              <table data-no-row-detail="true">
+                <thead><tr><th>Mã Batch</th><th>Loại</th><th>Bảng đích</th><th className="right">Bản ghi</th><th>Trạng thái</th><th>Người kích hoạt</th><th>Thời gian</th><th className="right">Chi tiết</th></tr></thead>
                 <tbody>
-                  {eltsLogs.items.map(l => (
-                    <tr key={l.id} {...ROW}>
-                      <td className="mono"><b>{l.syncBatchNo}</b></td><td><Badge text={l.syncType} css="primary" /></td><td className="mono">{l.targetEntity}</td><td className="right tnum">{fmtNum(l.successCount)}</td><td><Badge text={l.status} css="success" /></td><td>{l.triggeredBy}</td><td>{fmtDateTime(l.syncedAtUtc)}</td>
-                    </tr>
-                  ))}
+                  {eltsLogs.items.map(l => {
+                    const detailPath = `/enterprise-ops/elts/${encodeURIComponent(l.syncBatchNo || String(l.id))}`
+                    return (
+                      <tr
+                        key={l.id}
+                        className="clickable"
+                        onClick={() => navigate(detailPath)}
+                        onDoubleClick={() => navigate(detailPath)}
+                        title="Nhấp để mở chi tiết Batch ELTS toàn trang"
+                      >
+                        <td className="mono"><b>{l.syncBatchNo}</b></td><td><Badge text={l.syncType} css="primary" /></td><td className="mono">{l.targetEntity}</td><td className="right tnum">{fmtNum(l.successCount)}</td><td><Badge text={l.status} css="success" /></td><td>{l.triggeredBy}</td><td>{fmtDateTime(l.syncedAtUtc)}</td>
+                        <td className="right" onClick={(e) => e.stopPropagation()}>
+                          <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -434,24 +493,34 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
           </div>
           <div className="card" style={{ padding: 0 }}>
             <div className="table-wrap">
-              <table>
+              <table data-no-row-detail="true">
                 <thead><tr><th>MST</th><th>Tên Doanh nghiệp / NNT</th><th>GLN</th><th>Đại diện PL</th><th>Trạng thái ĐK</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
-                  {nntData.items.map(n => (
-                    <tr key={n.id} {...ROW}>
-                      <td className="mono"><b>{n.mst}</b></td>
-                      <td><div><b>{n.nntFullName}</b></div><div className="muted">{n.nntAddress || '—'}</div></td>
-                      <td className="mono">{n.gln || '—'}</td>
-                      <td>{n.presentBy || '—'}</td>
-                      <td><Badge text={n.registerStatus} css={n.registerStatus === 'APPROVED' ? 'success' : 'warning'} /></td>
-                      <td className="right">
-                        <div style={{ display: 'inline-flex', gap: 5 }}>
-                          <button type="button" className="btn xs ghost" onClick={() => setNntModal({ ...n, isEdit: true })}>Sửa</button>
-                          <button type="button" className="btn xs info" onClick={() => api.enqueueMstNntSync(n.mst).then(r => setFlash({ ok: true, text: r.data.message }))}>QueSync</button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {nntData.items.map(n => {
+                    const detailPath = `/enterprise-ops/nnt/${encodeURIComponent(n.mst)}`
+                    return (
+                      <tr
+                        key={n.id}
+                        className="clickable"
+                        onClick={() => navigate(detailPath)}
+                        onDoubleClick={() => navigate(detailPath)}
+                        title="Nhấp để mở chi tiết Hồ sơ Người nộp thuế toàn trang"
+                      >
+                        <td className="mono"><b>{n.mst}</b></td>
+                        <td><div><b>{n.nntFullName}</b></div><div className="muted">{n.nntAddress || '—'}</div></td>
+                        <td className="mono">{n.gln || '—'}</td>
+                        <td>{n.presentBy || '—'}</td>
+                        <td><Badge text={n.registerStatus} css={n.registerStatus === 'APPROVED' ? 'success' : 'warning'} /></td>
+                        <td className="right" onClick={(e) => e.stopPropagation()}>
+                          <div style={{ display: 'inline-flex', gap: 5 }}>
+                            <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                            <button type="button" className="btn xs ghost" onClick={() => setNntModal({ ...n, isEdit: true })}>Sửa</button>
+                            <button type="button" className="btn xs info" onClick={() => api.enqueueMstNntSync(n.mst).then(r => setFlash({ ok: true, text: r.data.message }))}>QueSync</button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -491,17 +560,28 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
             <div className="card" style={{ padding: 0 }}>
               <div className="card-header" style={{ padding: '12px 16px', margin: 0 }}><h3 className="card-title">License đang hoạt động</h3></div>
               <div className="table-wrap">
-                <table>
-                  <thead><tr><th>LicenseKey</th><th>MST</th><th className="right">Quota / Đã dùng</th><th>Trạng thái</th></tr></thead>
+                <table data-no-row-detail="true">
+                  <thead><tr><th>LicenseKey</th><th>MST</th><th className="right">Quota / Đã dùng</th><th>Trạng thái</th><th className="right">Chi tiết</th></tr></thead>
                   <tbody>
-                    {licenses.map(l => (
-                      <tr key={l.id} {...ROW}>
-                        <td className="mono"><b>{l.licenseKey}</b></td>
-                        <td className="mono">{l.mst}</td>
-                        <td className="right tnum"><b>{fmtNum(l.totalQuota)}</b> / {fmtNum(l.usedQuota)}</td>
-                        <td><Badge text={l.status} css="success" /></td>
-                      </tr>
-                    ))}
+                    {licenses.map(l => {
+                      const detailPath = `/enterprise-ops/license/${encodeURIComponent(l.licenseKey)}`
+                      return (
+                        <tr
+                          key={l.id}
+                          className="clickable"
+                          onClick={() => navigate(detailPath)}
+                          onDoubleClick={() => navigate(detailPath)}
+                        >
+                          <td className="mono"><b>{l.licenseKey}</b></td>
+                          <td className="mono">{l.mst}</td>
+                          <td className="right tnum"><b>{fmtNum(l.totalQuota)}</b> / {fmtNum(l.usedQuota)}</td>
+                          <td><Badge text={l.status} css="success" /></td>
+                          <td className="right" onClick={(e) => e.stopPropagation()}>
+                            <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -509,20 +589,31 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
             <div className="card" style={{ padding: 0 }}>
               <div className="card-header" style={{ padding: '12px 16px', margin: 0 }}><h3 className="card-title">Đơn hàng Bản quyền OSInos</h3></div>
               <div className="table-wrap">
-                <table>
-                  <thead><tr><th>Mã đơn</th><th>Gói</th><th className="right">Tổng tiền</th><th>Trạng thái</th><th className="right">Kích hoạt</th></tr></thead>
+                <table data-no-row-detail="true">
+                  <thead><tr><th>Mã đơn</th><th>Gói</th><th className="right">Tổng tiền</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
                   <tbody>
-                    {orders.map(o => (
-                      <tr key={o.id} {...ROW}>
-                        <td className="mono"><b>{o.orderNo}</b></td>
-                        <td className="mono">{o.packageCode}</td>
-                        <td className="right tnum">{fmtNum(o.totalAmount)} đ</td>
-                        <td><Badge text={o.status} css={o.status === 'ACTIVATED' ? 'success' : 'warning'} /></td>
-                        <td className="right">
-                          <button type="button" className="btn xs success" disabled={o.status === 'ACTIVATED'} onClick={() => api.activateOsInosOrder(o.orderNo).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>Kích hoạt</button>
-                        </td>
-                      </tr>
-                    ))}
+                    {orders.map(o => {
+                      const detailPath = `/enterprise-ops/order/${encodeURIComponent(o.orderNo)}`
+                      return (
+                        <tr
+                          key={o.id}
+                          className="clickable"
+                          onClick={() => navigate(detailPath)}
+                          onDoubleClick={() => navigate(detailPath)}
+                        >
+                          <td className="mono"><b>{o.orderNo}</b></td>
+                          <td className="mono">{o.packageCode}</td>
+                          <td className="right tnum">{fmtNum(o.totalAmount)} đ</td>
+                          <td><Badge text={o.status} css={o.status === 'ACTIVATED' ? 'success' : 'warning'} /></td>
+                          <td className="right" onClick={(e) => e.stopPropagation()}>
+                            <div style={{ display: 'inline-flex', gap: 5 }}>
+                              <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                              <button type="button" className="btn xs success" disabled={o.status === 'ACTIVATED'} onClick={() => api.activateOsInosOrder(o.orderNo).then(r => { setFlash({ ok: true, text: r.data.message }); loadTab() })}>Kích hoạt</button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -540,12 +631,31 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
           {rsTab === 'invoices' ? (
             <div className="card" style={{ padding: 0 }}>
               <div className="table-wrap">
-                <table>
-                  <thead><tr><th>Số chứng từ</th><th>Loại</th><th>Đối tượng</th><th>Kho / Gói</th><th>Trạng thái</th><th>Ngày phát sinh</th><th>Ghi chú</th></tr></thead>
+                <table data-no-row-detail="true">
+                  <thead><tr><th>Số chứng từ</th><th>Loại</th><th>Đối tượng</th><th>Kho / Gói</th><th>Trạng thái</th><th>Ngày phát sinh</th><th>Ghi chú</th><th className="right">Chi tiết</th></tr></thead>
                   <tbody>
-                    {rsRows.map((r, i) => (
-                      <tr key={i} {...ROW}><td className="mono"><b>{r.invoiceNo}</b></td><td><Badge text={r.sourceType} css="info" /></td><td className="mono">{r.refCode}</td><td className="mono">{r.invCode}</td><td><Badge text={r.status} css="success" /></td><td>{r.issuedAt}</td><td className="muted">{r.remark}</td></tr>
-                    ))}
+                    {rsRows.map((r, i) => {
+                      const detailPath = `/enterprise-ops/invoice/${encodeURIComponent(r.invoiceNo)}`
+                      return (
+                        <tr
+                          key={i}
+                          className="clickable"
+                          onClick={() => navigate(detailPath)}
+                          onDoubleClick={() => navigate(detailPath)}
+                        >
+                          <td className="mono"><b>{r.invoiceNo}</b></td>
+                          <td><Badge text={r.sourceType} css="info" /></td>
+                          <td className="mono">{r.refCode}</td>
+                          <td className="mono">{r.invCode}</td>
+                          <td><Badge text={r.status} css="success" /></td>
+                          <td>{r.issuedAt}</td>
+                          <td className="muted">{r.remark}</td>
+                          <td className="right" onClick={(e) => e.stopPropagation()}>
+                            <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -553,12 +663,29 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
           ) : (
             <div className="card" style={{ padding: 0 }}>
               <div className="table-wrap">
-                <table>
-                  <thead><tr><th>Kho</th><th>Mã SP</th><th className="right">Tổng OK</th><th className="right">Khả dụng</th><th className="right">Tổng NG</th></tr></thead>
+                <table data-no-row-detail="true">
+                  <thead><tr><th>Kho</th><th>Mã SP</th><th className="right">Tổng OK</th><th className="right">Khả dụng</th><th className="right">Tổng NG</th><th className="right">Chi tiết</th></tr></thead>
                   <tbody>
-                    {(rsBal.rows || []).map((b, i) => (
-                      <tr key={i} {...ROW}><td className="mono">{b.invCode}</td><td className="mono"><b>{b.partCode}</b></td><td className="right tnum">{fmtNum(b.qtyTotalOK)}</td><td className="right tnum">{fmtNum(b.qtyAvailOK)}</td><td className="right tnum">{fmtNum(b.qtyTotalNG)}</td></tr>
-                    ))}
+                    {(rsBal.rows || []).map((b, i) => {
+                      const detailPath = `/enterprise-ops/balance/${encodeURIComponent(`${b.invCode}::${b.partCode}`)}`
+                      return (
+                        <tr
+                          key={i}
+                          className="clickable"
+                          onClick={() => navigate(detailPath)}
+                          onDoubleClick={() => navigate(detailPath)}
+                        >
+                          <td className="mono">{b.invCode}</td>
+                          <td className="mono"><b>{b.partCode}</b></td>
+                          <td className="right tnum">{fmtNum(b.qtyTotalOK)}</td>
+                          <td className="right tnum">{fmtNum(b.qtyAvailOK)}</td>
+                          <td className="right tnum">{fmtNum(b.qtyTotalNG)}</td>
+                          <td className="right" onClick={(e) => e.stopPropagation()}>
+                            <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>

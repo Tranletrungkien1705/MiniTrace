@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
-import { Badge, Field, Flash, Modal, Pagination, ROW, openRowDetail } from '../components/Ui'
+import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
 
@@ -8,7 +9,8 @@ const PERIOD_BADGE = {
   LOCKED: 'dark',
   APPROVED: 'success',
   RECONCILED: 'info',
-  OPEN: 'warning'
+  OPEN: 'warning',
+  REJECTED: 'danger'
 }
 
 const VAR_BADGE = {
@@ -18,6 +20,7 @@ const VAR_BADGE = {
 }
 
 export default function InvBalApprovalPage() {
+  const navigate = useNavigate()
   const [periods, setPeriods] = useState([])
   const [periodCode, setPeriodCode] = useState('')
   const [invCode, setInvCode] = useState('ALL')
@@ -118,13 +121,18 @@ export default function InvBalApprovalPage() {
   }, [])
 
   return (
-    <div>
+    <div data-no-row-detail="true">
       <div className="card-header-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
         <div>
           <h1>Phê duyệt &amp; Chốt Tồn kho Định kỳ (ApprInvBal.Console)</h1>
           <div className="muted">Đối soát tự động Sổ tồn kho vs Tem Serial thực tế quét · Giải trình chênh lệch · Chốt InvBalanceMonthDtl &amp; Khóa kỳ</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {periodCode && (
+            <button type="button" className="btn ghost sm" onClick={() => navigate(`/inv-bal-approval/${encodeURIComponent(periodCode)}`)}>
+              Mở Phiếu Chốt kỳ →
+            </button>
+          )}
           <button type="button" className="btn sm" disabled={isLocked} onClick={() => runAction(api.reconcile ? api.reconcile : api.runReconciliation)}>
             Chạy Đối soát Engine
           </button>
@@ -209,36 +217,48 @@ export default function InvBalApprovalPage() {
       {tab === 'lines' ? (
         <div className="card" style={{ padding: 0 }}>
           <div className="table-wrap">
-            <table>
+            <table data-no-row-detail="true">
               <thead>
                 <tr>
                   <th>Kho</th><th>Mã SP</th><th>Tên sản phẩm</th><th className="right">Tồn đầu</th><th className="right">Nhập</th><th className="right">Xuất</th><th className="right">Tồn sổ</th><th className="right">Quét Serial</th><th className="right">Chênh lệch</th><th>Đánh giá</th><th>Giải trình</th><th className="right">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
-                {lines.map((l) => (
-                  <tr key={l.id} {...ROW}>
-                    <td className="mono">{l.invCode}</td>
-                    <td className="mono"><b>{l.partCode}</b></td>
-                    <td>{l.partName}</td>
-                    <td className="right tnum">{fmtNum(l.beginQty)}</td>
-                    <td className="right tnum">{fmtNum(l.inQty)}</td>
-                    <td className="right tnum">{fmtNum(l.outQty)}</td>
-                    <td className="right tnum"><b>{fmtNum(l.systemEndQty)}</b></td>
-                    <td className="right tnum"><b>{fmtNum(l.scannedSerialQty)}</b></td>
-                    <td className="right tnum" style={{ color: Math.abs(l.varianceQty) > 0 ? 'var(--err)' : 'var(--ok)', fontWeight: 700 }}>
-                      {l.varianceQty > 0 ? `+${fmtNum(l.varianceQty)}` : fmtNum(l.varianceQty)}
-                    </td>
-                    <td><Badge text={l.varianceStatus} css={VAR_BADGE[l.varianceStatus]} /></td>
-                    <td>
-                      <div>{l.adjustmentNote || '—'}</div>
-                      <div className="muted">{l.resolved ? 'Đã xác nhận' : 'Cần xử lý'}</div>
-                    </td>
-                    <td className="right">
-                      <button type="button" className="btn xs ghost" disabled={isLocked} onClick={() => setResolveModal({ ...l })}>Giải trình</button>
-                    </td>
-                  </tr>
-                ))}
+                {lines.map((l) => {
+                  const detailPath = `/inv-bal-approval/${l.id}?period=${encodeURIComponent(l.periodCode || periodCode)}`
+                  return (
+                    <tr
+                      key={l.id}
+                      className="clickable"
+                      onClick={() => navigate(detailPath)}
+                      onDoubleClick={() => navigate(detailPath)}
+                      title="Nhấp để mở Phiếu Đối soát & Maker-Checker toàn trang"
+                    >
+                      <td className="mono">{l.invCode}</td>
+                      <td className="mono"><b>{l.partCode}</b></td>
+                      <td>{l.partName}</td>
+                      <td className="right tnum">{fmtNum(l.beginQty)}</td>
+                      <td className="right tnum">{fmtNum(l.inQty)}</td>
+                      <td className="right tnum">{fmtNum(l.outQty)}</td>
+                      <td className="right tnum"><b>{fmtNum(l.systemEndQty)}</b></td>
+                      <td className="right tnum"><b>{fmtNum(l.scannedSerialQty)}</b></td>
+                      <td className="right tnum" style={{ color: Math.abs(l.varianceQty) > 0 ? 'var(--err)' : 'var(--ok)', fontWeight: 700 }}>
+                        {l.varianceQty > 0 ? `+${fmtNum(l.varianceQty)}` : fmtNum(l.varianceQty)}
+                      </td>
+                      <td><Badge text={l.varianceStatus} css={VAR_BADGE[l.varianceStatus]} /></td>
+                      <td>
+                        <div>{l.adjustmentNote || '—'}</div>
+                        <div className="muted">{l.resolved ? 'Đã xác nhận' : 'Cần xử lý'}</div>
+                      </td>
+                      <td className="right" onClick={(e) => e.stopPropagation()}>
+                        <div style={{ display: 'inline-flex', gap: 5 }}>
+                          <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                          <button type="button" className="btn xs ghost" disabled={isLocked} onClick={() => setResolveModal({ ...l })}>Giải trình</button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
                 {lines.length === 0 && <tr><td colSpan={12} className="center muted">Chưa có dòng đối soát cho kỳ này. Nhấn "Chạy Đối soát Engine".</td></tr>}
               </tbody>
             </table>
@@ -248,21 +268,33 @@ export default function InvBalApprovalPage() {
       ) : (
         <div className="card" style={{ padding: 0 }}>
           <div className="table-wrap">
-            <table>
+            <table data-no-row-detail="true">
               <thead>
-                <tr><th>Thời gian (UTC)</th><th>Hành động</th><th>Người thực hiện</th><th>Tóm tắt kết quả</th><th>Chi tiết</th></tr>
+                <tr><th>Thời gian (UTC)</th><th>Hành động</th><th>Người thực hiện</th><th>Tóm tắt kết quả</th><th>Chi tiết</th><th className="right">Phiếu kỳ</th></tr>
               </thead>
               <tbody>
-                {logs.map((lg) => (
-                  <tr key={lg.id} {...ROW}>
-                    <td className="mono">{fmtDateTime(lg.createdAtUtc)}</td>
-                    <td><Badge text={lg.actionType} css={lg.actionType === 'LOCK' ? 'dark' : lg.actionType === 'APPROVE' ? 'success' : 'info'} /></td>
-                    <td className="mono">{lg.actor}</td>
-                    <td><b>{lg.summary}</b></td>
-                    <td className="muted">{lg.detailText || '—'}</td>
-                  </tr>
-                ))}
-                {logs.length === 0 && <tr><td colSpan={5} className="center muted">Chưa có nhật ký thực thi.</td></tr>}
+                {logs.map((lg) => {
+                  const detailPath = `/inv-bal-approval/${encodeURIComponent(lg.periodCode || periodCode)}`
+                  return (
+                    <tr
+                      key={lg.id}
+                      className="clickable"
+                      onClick={() => navigate(detailPath)}
+                      onDoubleClick={() => navigate(detailPath)}
+                      title="Nhấp để mở Phiếu Chốt kỳ toàn trang"
+                    >
+                      <td className="mono">{fmtDateTime(lg.createdAtUtc)}</td>
+                      <td><Badge text={lg.actionType} css={lg.actionType === 'LOCK' ? 'dark' : lg.actionType === 'APPROVE' ? 'success' : lg.actionType === 'REJECT' ? 'danger' : 'info'} /></td>
+                      <td className="mono">{lg.actor}</td>
+                      <td><b>{lg.summary}</b></td>
+                      <td className="muted">{lg.detailText || '—'}</td>
+                      <td className="right" onClick={(e) => e.stopPropagation()}>
+                        <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                      </td>
+                    </tr>
+                  )
+                })}
+                {logs.length === 0 && <tr><td colSpan={6} className="center muted">Chưa có nhật ký thực thi.</td></tr>}
               </tbody>
             </table>
           </div>

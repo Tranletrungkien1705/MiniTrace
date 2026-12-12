@@ -439,30 +439,41 @@ export default function SupplierPortalPage() {
           )}
 
           {tab === 'invbal' && (
-            <table>
+            <table data-no-row-detail="true">
               <thead>
                 <tr>
                   <th>Kỳ đối soát</th><th>Kho</th><th>Mã SP</th><th className="right">Tồn sổ</th><th className="right">Quét Serial</th><th className="right">Chênh lệch</th><th>Đánh giá</th><th className="right">Phê duyệt / Từ chối</th>
                 </tr>
               </thead>
               <tbody>
-                {(pendingBal.items || []).map((l) => (
-                  <tr key={l.id} {...ROW}>
-                    <td className="mono"><b>{l.periodCode}</b></td>
-                    <td className="mono">{l.invCode}</td>
-                    <td><div className="mono">{l.partCode}</div><div className="muted">{l.partName}</div></td>
-                    <td className="right tnum">{fmtNum(l.systemEndQty)}</td>
-                    <td className="right tnum">{fmtNum(l.scannedSerialQty)}</td>
-                    <td className="right tnum" style={{ color: Math.abs(l.varianceQty) > 0 ? 'var(--err)' : 'var(--ok)', fontWeight: 700 }}>{fmtNum(l.varianceQty)}</td>
-                    <td><Badge text={l.resolved ? 'APPROVED' : l.varianceStatus} css={l.resolved ? 'success' : 'warning'} /></td>
-                    <td className="right">
-                      <div style={{ display: 'inline-flex', gap: 6 }}>
-                        <button type="button" className="btn xs success" onClick={() => api.apprInvBalApprove(l.id, { actor: 'admin', note: 'Duyệt tồn kho từ Cổng NCC' }, 'line').then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Duyệt</button>
-                        <button type="button" className="btn xs danger" onClick={() => api.apprInvBalReject(l.id, { actor: 'admin', reason: 'Yêu cầu kiểm kê lại' }, 'line').then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Từ chối</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {(pendingBal.items || []).map((l) => {
+                  const detailPath = `/inv-bal-approval/${l.id}?period=${encodeURIComponent(l.periodCode)}`
+                  return (
+                    <tr
+                      key={l.id}
+                      className="clickable"
+                      onClick={() => navigate(detailPath)}
+                      onDoubleClick={() => navigate(detailPath)}
+                      title="Nhấp để mở chi tiết Đối soát Tồn kho toàn trang"
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <td className="mono"><b>{l.periodCode}</b></td>
+                      <td className="mono">{l.invCode}</td>
+                      <td><div className="mono">{l.partCode}</div><div className="muted">{l.partName}</div></td>
+                      <td className="right tnum">{fmtNum(l.systemEndQty)}</td>
+                      <td className="right tnum">{fmtNum(l.scannedSerialQty)}</td>
+                      <td className="right tnum" style={{ color: Math.abs(l.varianceQty) > 0 ? 'var(--err)' : 'var(--ok)', fontWeight: 700 }}>{fmtNum(l.varianceQty)}</td>
+                      <td><Badge text={l.resolved ? 'APPROVED' : l.varianceStatus} css={l.resolved ? 'success' : 'warning'} /></td>
+                      <td className="right" onClick={(e) => e.stopPropagation()}>
+                        <div style={{ display: 'inline-flex', gap: 6 }}>
+                          <button type="button" className="btn xs ghost" onClick={() => navigate(detailPath)}>Chi tiết</button>
+                          <button type="button" className="btn xs success" onClick={() => api.apprInvBalApprove(l.id, { actor: 'admin', note: 'Duyệt tồn kho từ Cổng NCC' }, 'line').then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Duyệt</button>
+                          <button type="button" className="btn xs danger" onClick={() => api.apprInvBalReject(l.id, { actor: 'admin', reason: 'Yêu cầu kiểm kê lại' }, 'line').then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Từ chối</button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
                 {(pendingBal.items || []).length === 0 && !loading && <tr><td colSpan={8} className="center muted">Không có dòng tồn kho chờ duyệt.</td></tr>}
               </tbody>
             </table>

@@ -19,7 +19,9 @@ import { MediaLibraryPage, BrandPinPage, ContactSupportPage, AccountLoginPage } 
 import SupplierPortalPage from './pages/SupplierPortalPage'
 import SupplierPortalDetailPage from './pages/SupplierPortalDetailPage'
 import InvBalApprovalPage from './pages/InvBalApprovalPage'
+import InvBalApprovalDetailPage from './pages/InvBalApprovalDetailPage'
 import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
+import EnterpriseOpsDetailPage from './pages/EnterpriseOpsDetailPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Badge, Modal, RowDetailHost } from './components/Ui'
 import {
@@ -227,6 +229,12 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
     }
     if (location.pathname.startsWith('/pallets/')) {
       return { mod: NAV_MODULES[2], item: { label: 'Chi tiết Cây Pallet & QR SSCC-18' } }
+    }
+    if (location.pathname.startsWith('/inv-bal-approval/')) {
+      return { mod: NAV_MODULES[0], item: { label: 'Chi tiết Phiếu Đối soát & Chốt tồn kho' } }
+    }
+    if (location.pathname.startsWith('/enterprise-ops/')) {
+      return { mod: NAV_MODULES[3], item: { label: 'Chi tiết Hồ sơ Trung tâm InBrand' } }
     }
     for (const mod of NAV_MODULES) {
       const hit = mod.items.find((it) => matchItem(location, it))
@@ -619,7 +627,10 @@ export default function App() {
           <Route path="supplier-portal/asn/:id" element={<SupplierPortalDetailPage kind="asn" />} />
           <Route path="supplier-portal/recalls/:id" element={<SupplierPortalDetailPage kind="recall" />} />
           <Route path="inv-bal-approval" element={<InvBalApprovalPage />} />
+          <Route path="inv-bal-approval/:id" element={<InvBalApprovalDetailPage />} />
           <Route path="enterprise-ops" element={<EnterpriseOpsRouter />} />
+          <Route path="enterprise-ops/:type/:id" element={<EnterpriseOpsDetailPage />} />
+          <Route path="enterprise-ops/:id" element={<EnterpriseOpsDetailPage />} />
           <Route path="contact" element={<ContactSupportPage />} />
           <Route
             path="login"
