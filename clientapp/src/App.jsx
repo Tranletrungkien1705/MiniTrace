@@ -368,7 +368,7 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
             <div className="mt-brand-mark">MT</div>
             <div className="mt-brand-text">
               <div className="mt-brand-name">MiniTrace</div>
-              <div className="mt-brand-sub">InBrand GS1 Trace</div>
+              <div className="mt-brand-sub">VinaCore GS1 Trace</div>
             </div>
           </Link>
 
