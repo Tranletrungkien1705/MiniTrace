@@ -1,11 +1,10 @@
 /**
- * App.jsx — Khung ứng dụng SPA Single Collapsible Left Sidebar + Topbar Hub (VinaCore UI/UX Pro Max) cho MiniTrace.
- * - Topbar trắng sticky 56px: VinaAppSwitcherButton + Brand + Breadcrumb (trái) | Tìm nhanh + VinaNotifBell + VinaLanguageSwitcher + Phiên MiniSSO (phải).
- * - 1 Left Sidebar duy nhất (mặc định thu gọn các nhóm) + Mobile Slide-Over Drawer (390×844).
- * - Định tuyến đầy đủ 26 routes, VinaRowDetailHost toàn cục & export ngữ cảnh từng màn hình qua VinaPageExportContext.
+ * App.jsx — Khung ứng dụng SPA Horizontal Priority+ Topbar (VinaSkyTopbar · SkyCS) + Full-Width 100% cho MiniTrace.
+ * - Thanh điều hướng ngang 56px: ⊞ Ứng dụng + Logo MiniTrace + 5 nhóm Priority+ Mega-Dropdown (trái) | Tìm nhanh + VinaNotifBell + VinaLanguageSwitcher + Phiên MiniSSO (phải).
+ * - Định tuyến đầy đủ 26+ routes, VinaRowDetailHost toàn cục & export ngữ cảnh từng màn hình qua VinaPageExportContext.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Routes, Route, Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import DashboardPage from './pages/DashboardPage'
 import { TraceUnitsPage, TraceProductsPage, PublicTracePage } from './pages/TracePages'
 import { SerialBalancePage, SerialScanWorkspacePage, CanBoxReplacePage, SecretsAndBoxesPage } from './pages/SerialPages'
@@ -24,7 +23,6 @@ import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Badge, Modal, RowDetailHost } from './components/Ui'
 import {
-  VinaAppSwitcherButton,
   VinaNotifBell,
   VinaRowDetailHost,
   VinaLanguageSwitcher,
@@ -32,6 +30,7 @@ import {
   VinaPageExportProvider,
   useVinaPageExportContext
 } from './vinacore-ui/index.js'
+import { VinaSkyTopbar } from './vinacore-ui/components/VinaSkyTopbar.jsx'
 import { api } from './api'
 
 // URL SSO lấy từ /api/auth/session (ssoPortalUrl / ssoRegisterUrl), không hardcode host.
@@ -47,7 +46,7 @@ const SSO_ERROR_MESSAGES = {
 const NAV_MODULES = [
   {
     id: 'overview',
-    label: 'Chuỗi cung ứng (4 giai đoạn)',
+    label: 'Chuỗi cung ứng',
     icon: 'dashboard',
     items: [
       { to: '/', label: 'Tổng quan Điều hành', icon: 'dashboard', end: true, section: 'Giai đoạn 1 · Nguồn hàng & Tạo lô' },
@@ -208,10 +207,7 @@ function SessionModal({ ssoSession, currentUser, onLogout, onClose }) {
 }
 
 function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout }) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [showSessionModal, setShowSessionModal] = useState(false)
-  const [navFilter, setNavFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
   const [exportErr, setExportErr] = useState('')
@@ -243,14 +239,7 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
     return { mod: NAV_MODULES[0], item: NAV_MODULES[0].items[0] }
   }, [location.pathname, location.search])
 
-  // Mặc định ĐÓNG tất cả nhóm menu khi mới vào; người dùng tự mở.
-  const [openGroups, setOpenGroups] = useState({})
-
-  const [openSections, setOpenSections] = useState({})
-
   useEffect(() => {
-    setNavFilter('')
-    setMobileNavOpen(false)
     setExportErr('')
   }, [matched.mod.id, location.pathname, location.search])
 
@@ -262,35 +251,30 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
       }
       if (e.key === 'Escape') {
         setCmdOpen(false)
-        setMobileNavOpen(false)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const filteredModules = useMemo(() => {
-    const q = navFilter.trim().toLowerCase()
+  const skyGroups = useMemo(() => {
     return NAV_MODULES.map((mod) => ({
-      ...mod,
-      items: q
-        ? mod.items.filter((it) => it.label.toLowerCase().includes(q) || it.to.toLowerCase().includes(q) || mod.label.toLowerCase().includes(q))
-        : mod.items
-    })).filter((mod) => !q || mod.items.length > 0)
-  }, [navFilter])
+      id: mod.id,
+      label: mod.label,
+      items: mod.items.map((it) => ({
+        id: `${mod.id}:${it.to}`,
+        label: it.label,
+        to: it.to,
+        end: it.end,
+        active: matchItem(location, it)
+      }))
+    }))
+  }, [location.pathname, location.search])
 
   const flatItems = useMemo(
     () => NAV_MODULES.flatMap((m) => m.items.map((it) => ({ ...it, path: it.to, group: m.label }))),
     []
   )
-
-  const toggleGroup = (id) => {
-    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }))
-  }
-
-  const toggleSection = (key) => {
-    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }))
-  }
 
   // Màn hình không phải dạng bảng/báo cáo: tuyệt đẹp KHÔNG hiển thị nút xuất.
   const NO_EXPORT_PATHS = ['/login', '/sys-admin', '/sys-group', '/khuyen-mai', '/contact', '/pin-verify', '/trace', '/recalls', '/', '/serial-scan', '/can-box-replace']
@@ -326,276 +310,119 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
       : 'Khách (Truy xuất công khai)'
 
   return (
-    <div className="mt-shell">
-      <header className="mt-topbar">
-        <div className="mt-top-left">
-          <button
-            type="button"
-            className="vc-hamburger-btn"
-            onClick={() => setMobileNavOpen((v) => !v)}
-            aria-label="Mở menu điều hướng"
-            aria-expanded={mobileNavOpen}
-          >
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="4" x2="20" y1="6" y2="6" />
-              <line x1="4" x2="20" y1="12" y2="12" />
-              <line x1="4" x2="20" y1="18" y2="18" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="vc-tb-btn vc-tb-icon mt-desktop-toggle"
-            onClick={() => setSidebarCollapsed((v) => !v)}
-            aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-          >
-            {sidebarCollapsed ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect width="18" height="18" x="3" y="3" rx="2" />
-                <path d="M9 3v18" />
-                <path d="m14 9 3 3-3 3" />
-              </svg>
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect width="18" height="18" x="3" y="3" rx="2" />
-                <path d="M9 3v18" />
-                <path d="m16 15-3-3 3-3" />
-              </svg>
-            )}
-          </button>
-          <VinaAppSwitcherButton />
-          <Link to="/" className="mt-brand" aria-label="Trang chủ MiniTrace" onClick={() => setMobileNavOpen(false)}>
-            <div className="mt-brand-mark">MT</div>
-            <div className="mt-brand-text">
-              <div className="mt-brand-name">MiniTrace</div>
-              <div className="mt-brand-sub">VinaCore GS1 Trace</div>
-            </div>
-          </Link>
-
-          <div className="mt-top-context" aria-label="Ngữ cảnh màn hình hiện tại">
-            <span className="mt-top-crumb-group">{matched.mod.label}</span>
-            <span className="mt-top-crumb-sep">›</span>
-            <span className="mt-top-crumb-page">{matched.item.label}</span>
-          </div>
-        </div>
-
-        <div className="mt-top-right">
-          <button type="button" className="vc-tb-btn mt-search-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh chức năng (Ctrl+K)" aria-label="Tìm nhanh chức năng">
-            <Icon name="search" size={15} />
-            <span className="mt-search-label">Tìm nhanh</span>
-            <span className="mt-kbd">Ctrl+K</span>
-          </button>
-          <VinaNotifBell />
-          <VinaLanguageSwitcher />
-          {ssoDisplayName ? (
-            <button
-              type="button"
-              className="mt-sso-user-btn"
-              onClick={() => setShowSessionModal(true)}
-              title="Xem phiên MiniSSO & Đăng xuất"
-            >
-              <span className="mt-user-ava" aria-hidden="true">
-                {String(ssoSession?.name || ssoSession?.email || 'U').trim().charAt(0).toUpperCase()}
-              </span>
-              <span className="mt-sso-user-label">{ssoDisplayName}</span>
+    <div className="vsky-shell">
+      <VinaSkyTopbar
+        brandName="MiniTrace"
+        brandSub="GS1 Trace"
+        brandMark="MT"
+        onBrandClick={() => navigate('/')}
+        groups={skyGroups}
+        onNavigate={(item) => item?.to && navigate(item.to)}
+        showAppSwitcher={true}
+        rightSlot={
+          <>
+            <button type="button" className="vc-tb-btn mt-search-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh chức năng (Ctrl+K)" aria-label="Tìm nhanh chức năng">
+              <Icon name="search" size={15} />
+              <span className="mt-search-label">Tìm nhanh</span>
+              <span className="mt-kbd">Ctrl+K</span>
             </button>
-          ) : currentUser ? (
-            <button
-              type="button"
-              className="mt-sso-user-btn"
-              onClick={() => setShowSessionModal(true)}
-              title="Xem phiên tài khoản & Đăng xuất"
-            >
-              <span className="mt-user-ava" aria-hidden="true">
-                {String(currentUser.fullName || currentUser.code || 'U').trim().charAt(0).toUpperCase()}
-              </span>
-              <span className="mt-sso-user-label">{currentUser.fullName || `@${currentUser.code}`}</span>
-            </button>
-          ) : (
-            <a href={buildSsoLoginUrl()} className="vc-tb-btn mt-sso-login-btn" title="Đăng nhập một lần qua MiniSSO">
-              <Icon name="lock" size={14} />
-              <span className="mt-sso-login-label">Đăng nhập MiniSSO</span>
-            </a>
-          )}
-          {(ssoSession?.authenticated || currentUser) && (
-            <button
-              type="button"
-              className="vc-tb-btn mt-logout-btn"
-              onClick={onLogout}
-              title="Đăng xuất"
-              aria-label="Đăng xuất"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" x2="9" y1="12" y2="12" />
-              </svg>
-              <span className="mt-logout-label">Đăng xuất</span>
-            </button>
-          )}
-        </div>
-      </header>
-
-      <div className="mt-body">
-        {mobileNavOpen && (
-          <div
-            className="mobile-nav-backdrop vc-mobile-backdrop"
-            onClick={() => setMobileNavOpen(false)}
-            aria-hidden="true"
-          />
-        )}
-        <aside className={`mt-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`} aria-label="Menu điều hướng chính">
-          <div className="mt-sidebar-head">
-            <span className="mt-sidebar-title">Phân hệ MiniTrace</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <VinaNotifBell />
+            <VinaLanguageSwitcher />
+            {ssoDisplayName ? (
               <button
                 type="button"
-                className="vc-sidebar-close"
-                onClick={() => setMobileNavOpen(false)}
-                aria-label="Đóng menu"
-                style={{ background: '#f1f5f9', color: '#0f172a', border: '1px solid var(--border)' }}
+                className="mt-sso-user-btn"
+                onClick={() => setShowSessionModal(true)}
+                title="Xem phiên MiniSSO & Đăng xuất"
               >
-                ✕
+                <span className="mt-user-ava" aria-hidden="true">
+                  {String(ssoSession?.name || ssoSession?.email || 'U').trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="mt-sso-user-label">{ssoDisplayName}</span>
               </button>
-            </div>
-          </div>
-
-          <div className="mt-sidebar-search">
-            <input
-              value={navFilter}
-              onChange={(e) => setNavFilter(e.target.value)}
-              placeholder="Lọc màn hình, Master…"
-              aria-label="Lọc màn hình điều hướng"
-            />
-          </div>
-
-          <nav className="mt-subnav">
-            {filteredModules.map((mod) => {
-              const isFiltering = Boolean(navFilter.trim())
-              const isOpen = isFiltering || Boolean(openGroups[mod.id])
-              const hasActiveItem = mod.items.some((it) => matchItem(location, it))
-              return (
-                <div key={mod.id} style={{ marginBottom: 4 }}>
-                  <button
-                    type="button"
-                    className={`mt-nav-group-btn ${hasActiveItem ? 'active' : ''}`}
-                    onClick={() => toggleGroup(mod.id)}
-                    aria-expanded={isOpen}
-                    title={mod.label}
-                  >
-                    <span className="mt-nav-group-meta">
-                      <Icon name={mod.icon} size={14} />
-                      <span className="mt-nav-group-label">{mod.label}</span>
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <span className="mt-nav-group-count">{mod.items.length}</span>
-                      <span className="mt-nav-group-chevron">{isOpen ? '▾' : '▸'}</span>
-                    </span>
-                  </button>
-                  {isOpen && mod.items.map((it, idx) => {
-                    const prevSec = idx > 0 ? mod.items[idx - 1].section : null
-                    const showSection = Boolean(it.section && it.section !== prevSec)
-                    const secKey = `${mod.id}:${it.section}`
-                    const secOpen = !it.section || isFiltering || Boolean(openSections[secKey])
-                    return (
-                      <React.Fragment key={`${mod.id}:${it.to}`}>
-                        {showSection && (
-                          <button
-                            type="button"
-                            className="mt-subnav-group mt-subnav-group-btn"
-                            aria-expanded={secOpen}
-                            onClick={() => toggleSection(secKey)}
-                          >
-                            <span>{it.section}</span>
-                            <span style={{ fontSize: 10 }}>{secOpen ? '▾' : '▸'}</span>
-                          </button>
-                        )}
-                        {secOpen && <NavLink
-                          to={it.to}
-                          end={it.end}
-                          title={it.label}
-                          onClick={() => setMobileNavOpen(false)}
-                          className={() => `mt-sublink ${matchItem(location, it) ? 'active' : ''}`}
-                        >
-                          <Icon name={it.icon} size={15} />
-                          <span>{it.label}</span>
-                        </NavLink>}
-                      </React.Fragment>
-                    )
-                  })}
-                </div>
-              )
-            })}
-            {filteredModules.length === 0 && (
-              <div className="muted center" style={{ padding: '14px 8px', fontSize: 12 }}>
-                Không tìm thấy mục phù hợp.
-              </div>
+            ) : currentUser ? (
+              <button
+                type="button"
+                className="mt-sso-user-btn"
+                onClick={() => setShowSessionModal(true)}
+                title="Xem phiên tài khoản & Đăng xuất"
+              >
+                <span className="mt-user-ava" aria-hidden="true">
+                  {String(currentUser.fullName || currentUser.code || 'U').trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="mt-sso-user-label">{currentUser.fullName || `@${currentUser.code}`}</span>
+              </button>
+            ) : (
+              <a href={buildSsoLoginUrl()} className="vc-tb-btn mt-sso-login-btn" title="Đăng nhập một lần qua MiniSSO">
+                <Icon name="lock" size={14} />
+                <span className="mt-sso-login-label">Đăng nhập MiniSSO</span>
+              </a>
             )}
-          </nav>
+            {(ssoSession?.authenticated || currentUser) && (
+              <button
+                type="button"
+                className="vc-tb-btn mt-logout-btn"
+                onClick={onLogout}
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" x2="9" y1="12" y2="12" />
+                </svg>
+                <span className="mt-logout-label">Đăng xuất</span>
+              </button>
+            )}
+          </>
+        }
+      />
 
-          <div className="mt-sidebar-foot">
-            {ssoSession?.ssoRegisterUrl && (
-              <a href={ssoSession.ssoRegisterUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, fontSize: 11.5 }}>
+      <main className="vsky-main">
+        <div className="mt-subbar">
+          <div className="breadcrumb">
+            <span>MiniTrace</span>
+            <span>›</span>
+            <span>{matched.mod.label}</span>
+            <span>›</span>
+            <strong>{matched.item.label}</strong>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {excelFn && (
+              <button type="button" className="btn ghost sm" disabled={exportBusy} onClick={() => runPageExport('excel')} title="Xuất Excel theo dữ liệu màn hình hiện tại">
+                <Icon name="order" size={14} /> Xuất Excel (.xlsx)
+              </button>
+            )}
+            {pdfFn && (
+              <button type="button" className="btn ghost sm" disabled={exportBusy} onClick={() => runPageExport('pdf')} title="In / Tải PDF theo dữ liệu màn hình hiện tại">
+                <Icon name="printer" size={14} /> In / Tải PDF
+              </button>
+            )}
+            <Link to="/trace" className="pill">Cổng Tra cứu NTD ↗</Link>
+            {ssoSession?.ssoRegisterUrl && !ssoSession?.authenticated && (
+              <a href={ssoSession.ssoRegisterUrl} target="_blank" rel="noreferrer" className="btn xs ghost">
                 Đăng ký MiniSSO ↗
               </a>
             )}
-            {ssoSession?.authenticated ? (
-              <button type="button" className="btn xs ghost" onClick={() => { setShowSessionModal(true); setMobileNavOpen(false) }}>
-                Tài khoản
-              </button>
-            ) : (
-              <button type="button" className="btn xs ghost" onClick={() => { navigate('/login'); setMobileNavOpen(false) }}>
-                {currentUser ? `@${currentUser.code}` : 'Đăng nhập'}
-              </button>
-            )}
           </div>
-        </aside>
-
-        <div className="mt-main">
-          <div className="mt-subbar">
-            <div className="breadcrumb">
-              <span>MiniTrace</span>
-              <span>›</span>
-              <span>{matched.mod.label}</span>
-              <span>›</span>
-              <strong>{matched.item.label}</strong>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <Link to="/trace" className="pill">Cổng Tra cứu NTD ↗</Link>
-            </div>
-          </div>
-
-          <main className="content-body">
-            {(excelFn || pdfFn) && (
-              <div className="mt-page-export-bar" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-                {excelFn && (
-                  <button type="button" className="btn ghost sm" disabled={exportBusy} onClick={() => runPageExport('excel')} title="Xuất Excel theo dữ liệu màn hình hiện tại">
-                    <Icon name="order" size={14} /> Xuất Excel (.xlsx)
-                  </button>
-                )}
-                {pdfFn && (
-                  <button type="button" className="btn ghost sm" disabled={exportBusy} onClick={() => runPageExport('pdf')} title="In / Tải PDF theo dữ liệu màn hình hiện tại">
-                    <Icon name="printer" size={14} /> In / Tải PDF
-                  </button>
-                )}
-              </div>
-            )}
-            {ssoError && (
-              <div className="flash err" style={{ marginBottom: 14 }}>
-                <span><b>Lỗi đăng nhập MiniSSO:</b> {SSO_ERROR_MESSAGES[ssoError] || ssoError}</span>
-                <button type="button" className="btn xs gray" onClick={onDismissSsoError}>×</button>
-              </div>
-            )}
-            {exportErr && (
-              <div className="flash err" style={{ marginBottom: 14 }}>
-                <span>{exportErr}</span>
-                <button type="button" className="btn xs gray" onClick={() => setExportErr('')}>×</button>
-              </div>
-            )}
-            <Outlet />
-          </main>
         </div>
-      </div>
+
+        <div className="content-body">
+          {ssoError && (
+            <div className="flash err" style={{ marginBottom: 14 }}>
+              <span><b>Lỗi đăng nhập MiniSSO:</b> {SSO_ERROR_MESSAGES[ssoError] || ssoError}</span>
+              <button type="button" className="btn xs gray" onClick={onDismissSsoError}>×</button>
+            </div>
+          )}
+          {exportErr && (
+            <div className="flash err" style={{ marginBottom: 14 }}>
+              <span>{exportErr}</span>
+              <button type="button" className="btn xs gray" onClick={() => setExportErr('')}>×</button>
+            </div>
+          )}
+          <Outlet />
+        </div>
+      </main>
 
       <CommandPalette
         open={cmdOpen}
