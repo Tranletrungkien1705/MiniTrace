@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
-import { Badge, Field, Flash, Modal, Pagination, ROW, openRowDetail } from '../components/Ui'
+import { Badge, Field, Flash, Modal, Pagination, ROW } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
 
@@ -22,6 +22,7 @@ const STATUS_BADGE = {
 }
 
 export default function SupplierPortalPage() {
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const qTab = searchParams.get('tab')
   const [tab, setTab] = useState(() => (['suppliers', 'lots', 'asns', 'recalls', 'invbal'].includes(qTab) ? qTab : 'suppliers'))
@@ -326,7 +327,7 @@ export default function SupplierPortalPage() {
           )}
 
           {tab === 'lots' && (
-            <table>
+            <table data-no-row-detail="true">
               <thead>
                 <tr>
                   <th>Mã hồ sơ</th><th>Nhà cung cấp</th><th>Sản phẩm</th><th>Số lô</th><th className="right">Số lượng</th><th>CoA / CoO</th><th>Trạng thái</th><th className="right">Thao tác</th>
@@ -334,7 +335,14 @@ export default function SupplierPortalPage() {
               </thead>
               <tbody>
                 {rows.map((l) => (
-                  <tr key={l.id} {...ROW}>
+                  <tr
+                    key={l.id}
+                    className="clickable"
+                    onClick={() => navigate(`/supplier-portal/lots/${l.id}`)}
+                    onDoubleClick={() => navigate(`/supplier-portal/lots/${l.id}`)}
+                    title="Nhấp để mở hồ sơ Lô & CoA/CoO toàn trang"
+                    style={{ cursor: 'pointer' }}
+                  >
                     <td className="mono"><b>{l.submissionNo}</b></td>
                     <td><div className="mono">{l.supCode}</div><div className="muted">{l.supName}</div></td>
                     <td><div className="mono">{l.partCode}</div><div className="muted">{l.partName}</div></td>
@@ -342,8 +350,9 @@ export default function SupplierPortalPage() {
                     <td className="right tnum"><b>{fmtNum(l.quantity)}</b> {l.unitCode}</td>
                     <td><div>CoA: {l.coaFileName || '—'} ({l.coaRefNo || '—'})</div><div className="muted">CoO: {l.cooFileName || '—'} · {l.cooOriginCountry || ''}</div></td>
                     <td><Badge text={l.approvalStatus} css={STATUS_BADGE[l.approvalStatus]} /></td>
-                    <td className="right">
+                    <td className="right" onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button type="button" className="btn xs ghost" onClick={() => navigate(`/supplier-portal/lots/${l.id}`)}>Chi tiết</button>
                         <button type="button" className="btn xs success" disabled={l.approvalStatus === 'VERIFIED'} onClick={() => api.verifySupplierLot(l.id, { approve: true, actor: 'kcs01' }).then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Duyệt CoA</button>
                         <button type="button" className="btn xs danger" disabled={l.approvalStatus === 'REJECTED'} onClick={() => api.verifySupplierLot(l.id, { approve: false, actor: 'kcs01', remark: 'Không đạt kiểm tra CoA/CoO' }).then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Từ chối</button>
                       </div>
@@ -356,7 +365,7 @@ export default function SupplierPortalPage() {
           )}
 
           {tab === 'asns' && (
-            <table>
+            <table data-no-row-detail="true">
               <thead>
                 <tr>
                   <th>Số ASN</th><th>NCC / Hồ sơ Lô</th><th>Kho đích</th><th>Vận chuyển / BKS</th><th className="right">SL Giao / Nhận</th><th>Dự kiến đến</th><th>Trạng thái</th><th className="right">Cập nhật chặng</th>
@@ -364,7 +373,14 @@ export default function SupplierPortalPage() {
               </thead>
               <tbody>
                 {rows.map((a) => (
-                  <tr key={a.id} {...ROW}>
+                  <tr
+                    key={a.id}
+                    className="clickable"
+                    onClick={() => navigate(`/supplier-portal/asn/${a.id}`)}
+                    onDoubleClick={() => navigate(`/supplier-portal/asn/${a.id}`)}
+                    title="Nhấp để mở chi tiết vận đơn ASN toàn trang"
+                    style={{ cursor: 'pointer' }}
+                  >
                     <td className="mono"><b>{a.asnNo}</b></td>
                     <td><div className="mono">{a.supCode}</div><div className="muted">{a.submissionNo}</div></td>
                     <td className="mono">{a.invCode}</td>
@@ -372,8 +388,9 @@ export default function SupplierPortalPage() {
                     <td className="right tnum"><b>{fmtNum(a.shippedQty)}</b> / {fmtNum(a.receivedQty)}</td>
                     <td>{a.expectedArrival || '—'}</td>
                     <td><Badge text={a.status} css={STATUS_BADGE[a.status]} /></td>
-                    <td className="right">
+                    <td className="right" onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button type="button" className="btn xs ghost" onClick={() => navigate(`/supplier-portal/asn/${a.id}`)}>Chi tiết</button>
                         <button type="button" className="btn xs ghost" disabled={a.status === 'ARRIVED' || a.status === 'RECEIVED'} onClick={() => api.updateSupplierAsnStatus(a.id, { status: 'ARRIVED', actor: 'gate' }).then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Đã đến</button>
                         <button type="button" className="btn xs success" disabled={a.status === 'RECEIVED'} onClick={() => api.updateSupplierAsnStatus(a.id, { status: 'RECEIVED', receivedQty: a.shippedQty, actor: 'wh-admin' }).then(r => refreshAll({ ok: true, text: r.data.message })).catch(e => setFlash({ ok: false, text: e.message }))}>Đã nhận kho</button>
                       </div>
@@ -386,7 +403,7 @@ export default function SupplierPortalPage() {
           )}
 
           {tab === 'recalls' && (
-            <table>
+            <table data-no-row-detail="true">
               <thead>
                 <tr>
                   <th>Mã phản hồi</th><th>Lệnh thu hồi</th><th>NCC / Lô</th><th className="right">SL Ảnh hưởng / Cách ly</th><th>Biện pháp khắc phục</th><th>Trạng thái</th><th className="right">Thao tác</th>
@@ -394,15 +411,25 @@ export default function SupplierPortalPage() {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} {...ROW}>
+                  <tr
+                    key={r.id}
+                    className="clickable"
+                    onClick={() => navigate(`/supplier-portal/recalls/${r.id}`)}
+                    onDoubleClick={() => navigate(`/supplier-portal/recalls/${r.id}`)}
+                    title="Nhấp để mở chi tiết phản hồi thu hồi NCC toàn trang"
+                    style={{ cursor: 'pointer' }}
+                  >
                     <td className="mono"><b>{r.responseNo}</b></td>
                     <td className="mono">{r.recallRefNo}</td>
                     <td><div className="mono">{r.supCode} · {r.partCode}</div><div className="muted">Lô: {r.lotNo}</div></td>
                     <td className="right tnum">{fmtNum(r.affectedQty)} / <b>{fmtNum(r.quarantinedQty)}</b></td>
                     <td><div>{r.correctiveAction}</div><div className="muted">Chứng từ: {r.evidenceDoc || '—'} · {fmtDateTime(r.respondedAtUtc)}</div></td>
                     <td><Badge text={r.status} css={STATUS_BADGE[r.status]} /></td>
-                    <td className="right">
-                      <button type="button" className="btn xs primary" onClick={() => setRespondModal({ ...r })}>Phản hồi / Cách ly</button>
+                    <td className="right" onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button type="button" className="btn xs ghost" onClick={() => navigate(`/supplier-portal/recalls/${r.id}`)}>Chi tiết</button>
+                        <button type="button" className="btn xs primary" onClick={() => setRespondModal({ ...r })}>Phản hồi / Cách ly</button>
+                      </div>
                     </td>
                   </tr>
                 ))}

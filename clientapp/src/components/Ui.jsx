@@ -291,8 +291,9 @@ export function usePagination(rows = [], initialSize = 15) {
 // Double-click row -> clean read-only detail modal built from the row's own header/cells (no history writes).
 export const ROW_TITLE = 'Nhấp đúp để xem chi tiết'
 export function openRowDetail(e) {
-  if (e.target.closest('button,a,input,select,textarea')) return
+  if (e.target.closest('button,a,input,select,textarea,[data-no-row-detail="true"]')) return
   const tr = e.currentTarget
+  if (!tr || !tr.isConnected || tr.closest('[data-no-row-detail="true"]')) return
   const ths = [...(tr.closest('table')?.querySelectorAll('thead tr:last-child th') || [])]
   const rows = [...tr.cells].map((td, i) => [ths[i]?.textContent?.trim() || `Cột ${i + 1}`, td.textContent.trim()]).filter(([, v]) => v)
   window.dispatchEvent(new CustomEvent('mt-row-detail', { detail: rows }))

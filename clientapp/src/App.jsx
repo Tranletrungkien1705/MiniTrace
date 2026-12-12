@@ -10,12 +10,15 @@ import DashboardPage from './pages/DashboardPage'
 import { TraceUnitsPage, TraceProductsPage, PublicTracePage } from './pages/TracePages'
 import { SerialBalancePage, SerialScanWorkspacePage, CanBoxReplacePage, SecretsAndBoxesPage } from './pages/SerialPages'
 import PalletHierarchyPage from './pages/PalletHierarchyPage'
+import PalletDetailPage from './pages/PalletDetailPage'
 import RecallImpactPage from './pages/RecallImpactPage'
 import { InvInFGPage, InvOutFGPage } from './pages/InventoryDocsPages'
+import InventoryFgDetailPage from './pages/InventoryFgDetailPage'
 import ReportsPage from './pages/ReportsPage'
 import { MstPartPage, MstOrgMasterPage, SystemAdminPage } from './pages/MasterAndAdminPages'
 import { MediaLibraryPage, BrandPinPage, ContactSupportPage, AccountLoginPage } from './pages/BrandPortalPages'
 import SupplierPortalPage from './pages/SupplierPortalPage'
+import SupplierPortalDetailPage from './pages/SupplierPortalDetailPage'
 import InvBalApprovalPage from './pages/InvBalApprovalPage'
 import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
@@ -217,6 +220,18 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
   const { exportConfig } = useVinaPageExportContext()
 
   const matched = useMemo(() => {
+    if (location.pathname.startsWith('/inv-in-fg')) {
+      return { mod: NAV_MODULES[2], item: { label: location.pathname === '/inv-in-fg/new' ? 'Lập Phiếu nhập kho TP mới' : 'Chi tiết Phiếu nhập kho TP' } }
+    }
+    if (location.pathname.startsWith('/inv-out-fg')) {
+      return { mod: NAV_MODULES[2], item: { label: location.pathname === '/inv-out-fg/new' ? 'Lập Phiếu xuất kho TP mới' : 'Chi tiết Phiếu xuất kho TP' } }
+    }
+    if (location.pathname.startsWith('/supplier-portal/')) {
+      return { mod: NAV_MODULES[0], item: { label: 'Chi tiết Hồ sơ Cổng Nhà cung cấp' } }
+    }
+    if (location.pathname.startsWith('/pallets/')) {
+      return { mod: NAV_MODULES[2], item: { label: 'Chi tiết Cây Pallet & QR SSCC-18' } }
+    }
     for (const mod of NAV_MODULES) {
       const hit = mod.items.find((it) => matchItem(location, it))
       if (hit) return { mod, item: hit }
@@ -752,13 +767,18 @@ export default function App() {
           <Route path="trace" element={<PublicTracePage />} />
           <Route path="recalls" element={<RecallImpactPage />} />
           <Route path="pallets" element={<PalletHierarchyPage />} />
+          <Route path="pallets/:sscc" element={<PalletDetailPage />} />
           <Route path="pin-verify" element={<BrandPinPage />} />
           <Route path="serial-balance" element={<SerialBalancePage />} />
           <Route path="serial-scan" element={<SerialScanWorkspacePage />} />
           <Route path="can-box-replace" element={<CanBoxReplacePage />} />
           <Route path="secrets-boxes" element={<SecretsAndBoxesPage />} />
           <Route path="inv-in" element={<InvInFGPage />} />
+          <Route path="inv-in-fg/new" element={<InventoryFgDetailPage mode="in" />} />
+          <Route path="inv-in-fg/:docNo" element={<InventoryFgDetailPage mode="in" />} />
           <Route path="inv-out" element={<InvOutFGPage />} />
+          <Route path="inv-out-fg/new" element={<InventoryFgDetailPage mode="out" />} />
+          <Route path="inv-out-fg/:docNo" element={<InventoryFgDetailPage mode="out" />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="mst-part" element={<MstPartPage />} />
           <Route path="mst-org" element={<MstOrgMasterPage />} />
@@ -768,6 +788,9 @@ export default function App() {
           <Route path="sys-group" element={<SystemAdminPage initialTab="groups" />} />
           <Route path="khuyen-mai" element={<SystemAdminPage initialTab="notify" />} />
           <Route path="supplier-portal" element={<SupplierPortalPage />} />
+          <Route path="supplier-portal/lots/:id" element={<SupplierPortalDetailPage kind="lot" />} />
+          <Route path="supplier-portal/asn/:id" element={<SupplierPortalDetailPage kind="asn" />} />
+          <Route path="supplier-portal/recalls/:id" element={<SupplierPortalDetailPage kind="recall" />} />
           <Route path="inv-bal-approval" element={<InvBalApprovalPage />} />
           <Route path="enterprise-ops" element={<EnterpriseOpsRouter />} />
           <Route path="contact" element={<ContactSupportPage />} />

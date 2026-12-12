@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { api, fmtDateTime } from '../api'
-import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, usePagination } from '../components/Ui'
-import { Icon } from '../components/EnterprisePrimitives'
+import { Badge, ExportButtons, Field, Flash, Modal, Pagination, usePagination } from '../components/Ui'
 
 const STATUS_CSS = {
   OPEN: 'info',
@@ -12,6 +11,7 @@ const STATUS_CSS = {
 }
 
 export default function PalletHierarchyPage() {
+  const navigate = useNavigate()
   const [pallets, setPallets] = useState([])
   const [serials, setSerials] = useState([])
   const [agents, setAgents] = useState([])
@@ -19,10 +19,6 @@ export default function PalletHierarchyPage() {
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(true)
   const [flash, setFlash] = useState(null)
-
-  const [selectedSscc, setSelectedSscc] = useState(null)
-  const [tree, setTree] = useState(null)
-  const [treeLoading, setTreeLoading] = useState(false)
   const [showPackModal, setShowPackModal] = useState(false)
 
   const loadAll = async (search = q) => {
@@ -46,31 +42,6 @@ export default function PalletHierarchyPage() {
   }
 
   useEffect(() => { loadAll('') }, [])
-
-  const openTree = async (sscc) => {
-    setSelectedSscc(sscc)
-    setTree(null)
-    setTreeLoading(true)
-    try {
-      const r = await api.palletTree(sscc)
-      setTree(r.data)
-    } catch (e) {
-      setFlash({ ok: false, text: e.message })
-    } finally {
-      setTreeLoading(false)
-    }
-  }
-
-  const unpackTarget = async (sscc, { canNos, serialNos }) => {
-    try {
-      const r = await api.unpackPallet(sscc, { canNos, serialNos, actor: 'admin' })
-      setFlash({ ok: true, text: r.data.msg })
-      await loadAll(q)
-      await openTree(sscc)
-    } catch (e) {
-      setFlash({ ok: false, text: e.message })
-    }
-  }
 
   const pg = usePagination(pallets, 15)
 
@@ -138,9 +109,9 @@ export default function PalletHierarchyPage() {
         </div>
       </div>
 
-      <div className="card" style={{ padding: 0 }}>
+      <div className="card" style={{ padding: 0 }} data-no-row-detail="true">
         <div className="table-scroll">
-          <table>
+          <table data-no-row-detail="true">
             <thead>
               <tr>
                 <th>Mã Pallet SSCC-18</th>
@@ -159,7 +130,14 @@ export default function PalletHierarchyPage() {
                 <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Đang tải danh sách Pallet SSCC-18…</td></tr>
               )}
               {!loading && pg.pagedRows.map((p) => (
-                <tr key={p.id} className="clickable" onClick={() => openTree(p.palletSSCC)} onDoubleClick={() => openTree(p.palletSSCC)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
+                <tr
+                  key={p.id}
+                  className="clickable"
+                  onClick={() => navigate(`/pallets/${encodeURIComponent(p.palletSSCC)}`)}
+                  onDoubleClick={() => navigate(`/pallets/${encodeURIComponent(p.palletSSCC)}`)}
+                  title="Nhấp để mở chi tiết cây phân cấp Pallet & QR SSCC-18 toàn trang"
+                  style={{ cursor: 'pointer' }}
+                >
                   <td className="mono"><b>{p.palletSSCC}</b></td>
                   <td className="mono">{p.invCode}</td>
                   <td className="mono">{p.agentCode || '—'}</td>
@@ -172,7 +150,7 @@ export default function PalletHierarchyPage() {
                   </td>
                   <td className="muted" style={{ fontSize: 12 }}>{fmtDateTime(p.updatedAt)}</td>
                   <td className="right" onClick={(e) => e.stopPropagation()}>
-                    <button type="button" className="btn xs ghost" onClick={() => openTree(p.palletSSCC)}>Xem cây →</button>
+                    <button type="button" className="btn xs ghost" onClick={() => navigate(`/pallets/${encodeURIComponent(p.palletSSCC)}`)}>Xem cây &amp; QR →</button>
                   </td>
                 </tr>
               ))}
@@ -185,99 +163,6 @@ export default function PalletHierarchyPage() {
         <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} onPageSize={pg.setPageSize} />
       </div>
 
-      {selectedSscc && (
-        <DetailDrawer
-          title={`Cây Phân cấp Đóng gói · Pallet ${selectedSscc}`}
-          subtitle={tree ? `${tree.totalCartons} thùng · ${tree.totalBoxes} hộp · ${tree.totalSerials} serial` : 'Đang tải…'}
-          badge={tree && <Badge text={tree.pallet.status} css={STATUS_CSS[tree.pallet.status] || 'secondary'} />}
-          onClose={() => { setSelectedSscc(null); setTree(null) }}
-          wide
-          footer={tree && (
-            <>
-              <Link to={`/recalls?q=${encodeURIComponent(tree.pallet.palletSSCC)}`} className="btn warning sm">
-                Kiểm tra Tác động Thu hồi →
-              </Link>
-              <Link to={`/trace?code=${encodeURIComponent(tree.pallet.palletSSCC)}`} className="btn sm">
-                Tra cứu Công khai ↗
-              </Link>
-            </>
-          )}
-        >
-          {treeLoading && <div className="muted center" style={{ padding: 20 }}>Đang nạp cây phân cấp Pallet → Thùng → Hộp → Serial…</div>}
-          {!treeLoading && tree && (
-            <>
-              <dl className="dl">
-                <dt>SSCC-18</dt><dd className="mono"><b>{tree.pallet.palletSSCC}</b></dd>
-                <dt>Kho / Đơn vị</dt><dd className="mono">{tree.pallet.invCode} / {tree.pallet.dlCode}</dd>
-                <dt>Đại lý đích</dt><dd className="mono">{tree.pallet.agentCode || 'Lưu kho'}</dd>
-                <dt>Vị trí</dt><dd>{tree.pallet.location || '—'}</dd>
-                <dt>Đã xuất / Thu hồi</dt>
-                <dd>{tree.dispatchedCount} đã xuất · <span style={{ color: tree.recalledCount > 0 ? 'var(--err)' : 'inherit' }}>{tree.recalledCount} thu hồi</span></dd>
-              </dl>
-
-              <div className="section-h">
-                <span>Cấu trúc Thùng ({tree.cartons.length}) → Hộp → Serial</span>
-                {tree.pallet.status !== 'DISPATCHED' && tree.totalSerials > 0 && (
-                  <button
-                    type="button"
-                    className="btn xs danger"
-                    onClick={() => unpackTarget(tree.pallet.palletSSCC, { canNos: [], serialNos: [] })}
-                  >
-                    Tháo toàn bộ Pallet
-                  </button>
-                )}
-              </div>
-
-              {tree.cartons.map((c) => (
-                <div key={c.canNo} className="card" style={{ padding: '12px 14px', marginBottom: 10 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                    <div>
-                      <Badge text="THÙNG (Carton)" css="dark" />{' '}
-                      <b className="mono">{c.canNo}</b>{' '}
-                      <span className="muted">({c.boxCount} hộp · {c.serialCount} serial)</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {c.agentCode && <Badge text={c.agentCode} css="info" />}
-                      {tree.pallet.status !== 'DISPATCHED' && !c.canNo.startsWith('(') && (
-                        <button
-                          type="button"
-                          className="btn xs gray"
-                          onClick={() => unpackTarget(tree.pallet.palletSSCC, { canNos: [c.canNo] })}
-                        >
-                          Tháo thùng
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {c.boxes.map((b) => (
-                    <div key={b.boxNo} style={{ paddingLeft: 16, borderLeft: '2px solid var(--brand-border)', marginBottom: 6 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>
-                        <Icon name="package" size={13} /> Hộp: <span className="mono">{b.boxNo}</span> ({b.serialCount} serial)
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {b.serials.map((s) => (
-                          <Link
-                            key={s.id}
-                            to={`/trace?code=${encodeURIComponent(s.serialNo_Actual)}`}
-                            className={`badge ${s.flagRecall === '1' ? 'danger' : s.flagSales === '1' ? 'success' : 'secondary'} mono`}
-                            title={`${s.partCode} · ${s.serialNo_Actual}`}
-                          >
-                            {s.partCode}: {s.serialNo_Actual.split('?qr=').pop()}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ))}
-              {tree.cartons.length === 0 && (
-                <div className="muted center" style={{ padding: 20 }}>Pallet đang trống (chưa gắn thùng/serial).</div>
-              )}
-            </>
-          )}
-        </DetailDrawer>
-      )}
-
       {showPackModal && (
         <PackPalletModal
           serials={serials}
@@ -288,7 +173,7 @@ export default function PalletHierarchyPage() {
             setShowPackModal(false)
             setFlash({ ok: true, text: msg })
             loadAll(q)
-            if (sscc) openTree(sscc)
+            if (sscc) navigate(`/pallets/${encodeURIComponent(sscc)}`)
           }}
         />
       )}
