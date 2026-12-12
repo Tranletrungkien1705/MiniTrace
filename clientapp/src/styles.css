@@ -257,6 +257,7 @@ h3 { font-size: 14.5px; margin: 0 0 8px; font-weight: 700; }
 /* Layout helpers (backward-compatible across all existing pages) */
 .grid { display: grid; gap: 14px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.pallet-summary-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 14px; align-items: stretch; margin-bottom: 14px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
@@ -447,8 +448,8 @@ tr.selected td { background: var(--brand-soft); }
 
 @media (max-width: 1024px) {
   .mt-topbar { padding: 6px 12px; gap: 8px; height: auto; min-height: 54px; flex-wrap: wrap; }
-  .mt-top-left { gap: 8px; }
-  .mt-brand-sub, .mt-top-context { display: none; }
+  .mt-top-left { gap: 8px; flex: 1 1 auto; }
+  .mt-top-context { display: none; }
   .mt-sidebar {
     position: fixed; top: 0; left: 0; bottom: 0; width: min(290px, 84vw); min-width: 0; height: 100dvh;
     z-index: 1200; transform: translateX(-100%); transition: transform 0.22s ease; box-shadow: var(--shadow-lg);
@@ -460,16 +461,17 @@ tr.selected td { background: var(--brand-soft); }
 }
 
 @media (max-width: 768px) {
-  .mt-topbar { padding: 6px 10px; gap: 6px; }
-  .mt-top-right { gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+  .mt-topbar { padding: 8px 10px; gap: 6px; }
+  .mt-top-left { flex: 1 1 100%; }
+  .mt-top-right { width: 100%; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
   .mt-top-right .mt-kbd, .mt-logout-label, .mt-sso-login-label, .vc-tb-btn-label { display: none; }
   .mt-sso-user-label { max-width: 110px; }
-  .mt-logout-btn, .mt-sso-login-btn { width: 44px; padding: 0; }
+  .mt-logout-btn, .mt-sso-login-btn { width: 38px; height: 36px; padding: 0; }
   .mt-subbar { padding: 10px 12px; gap: 8px; }
   .content-body, .wrap { padding: 12px 12px 76px; }
   .card { padding: 14px 12px; }
   .kpi-grid, .grid.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .grid-2, .grid-3, .grid-4, .form-grid, .dl { grid-template-columns: 1fr; }
+  .grid-2, .grid-3, .grid-4, .form-grid, .dl, .pallet-summary-grid { grid-template-columns: 1fr; }
   input, select, textarea { font-size: 16px; }
   .modal-bg { padding: 10px; }
   .modal, .modal.wide, .modal.xl { width: calc(100vw - 20px); max-width: calc(100vw - 20px); max-height: 90dvh; }
@@ -477,8 +479,8 @@ tr.selected td { background: var(--brand-soft); }
 }
 
 @media (max-width: 480px) {
-  .mt-brand-text, .mt-sso-user-label { display: none; }
-  .mt-sso-user-btn { padding: 0; width: 44px; height: 44px; justify-content: center; }
+  .mt-sso-user-label { display: none; }
+  .mt-sso-user-btn { padding: 0; width: 36px; height: 36px; justify-content: center; }
   .kpi-grid, .grid.kpis { grid-template-columns: 1fr; }
 }
 

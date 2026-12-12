@@ -143,7 +143,7 @@ export default function PalletDetailPage() {
       ) : (
         <>
           {/* Summary + Scannable QR Zoom Card */}
-          <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, 1fr) 260px', alignItems: 'stretch', marginBottom: 14 }}>
+          <div className="pallet-summary-grid">
             <div className="card" style={{ marginBottom: 0 }}>
               <div className="kpi-grid" style={{ marginBottom: 14 }}>
                 <div className="kpi"><div className="kpi-label">Tổng Thùng (Carton)</div><div className="kpi-val tnum">{tree.totalCartons}</div></div>
