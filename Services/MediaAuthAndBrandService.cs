@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using MiniTrace.Data;
 using MiniTrace.Models;
+using VinaCore.Core.Media;
 
 namespace MiniTrace.Services;
 
@@ -190,10 +191,38 @@ public class MediaLibraryService(AppDbContext db) : IMediaLibraryService
             folderCode = "ROOT";
 
         var url = (req.Url ?? "").Trim();
+        var mime = string.IsNullOrWhiteSpace(req.MimeType) ? "image/png" : req.MimeType.Trim();
+        var storedB64 = req.DataBase64;
+
         if (string.IsNullOrWhiteSpace(url) && !string.IsNullOrWhiteSpace(req.DataBase64))
-            url = req.DataBase64.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-                ? req.DataBase64
-                : $"data:{req.MimeType ?? "image/png"};base64,{req.DataBase64}";
+        {
+            var rawB64 = req.DataBase64.Trim();
+            var comma = rawB64.IndexOf(',');
+            if (rawB64.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && comma >= 0)
+            {
+                var headerMime = rawB64[5..comma].Split(';')[0].Trim();
+                if (!string.IsNullOrWhiteSpace(headerMime)) mime = headerMime;
+                rawB64 = rawB64[(comma + 1)..];
+            }
+            try
+            {
+                var decoded = Convert.FromBase64String(rawB64);
+                var r2 = await CloudflareR2EdgeUploader.TryUploadAsync(decoded, fileName, mime, "minitrace", folderCode);
+                if (r2.Ok && !string.IsNullOrWhiteSpace(r2.Url))
+                {
+                    url = r2.Url;
+                    storedB64 = null; // Đã đẩy lên Cloudflare R2 Free — không lưu blob phình DB
+                }
+            }
+            catch
+            {
+                // Giữ nguyên DataBase64 fallback bên dưới
+            }
+            if (string.IsNullOrWhiteSpace(url))
+                url = req.DataBase64.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                    ? req.DataBase64
+                    : $"data:{mime};base64,{req.DataBase64}";
+        }
         if (string.IsNullOrWhiteSpace(url))
             return (false, "Cần cung cấp URL hình ảnh hoặc nội dung tệp tải lên.", null);
 
@@ -202,10 +231,10 @@ public class MediaLibraryService(AppDbContext db) : IMediaLibraryService
             FolderCode = folderCode,
             FileName = fileName,
             Title = string.IsNullOrWhiteSpace(req.Title) ? Path.GetFileNameWithoutExtension(fileName) : req.Title.Trim(),
-            MimeType = string.IsNullOrWhiteSpace(req.MimeType) ? "image/png" : req.MimeType.Trim(),
+            MimeType = mime,
             SizeBytes = req.SizeBytes > 0 ? req.SizeBytes : url.Length,
             Url = url,
-            DataBase64 = req.DataBase64,
+            DataBase64 = storedB64,
             FlagActive = InvConst.Flag.Active,
             CreateBy = string.IsNullOrWhiteSpace(actor) ? "minitrace" : actor.Trim()
         };
@@ -219,6 +248,8 @@ public class MediaLibraryService(AppDbContext db) : IMediaLibraryService
     {
         var file = await db.NetAdvMediaFiles.FirstOrDefaultAsync(f => f.Id == id);
         if (file == null) return (false, "Không tìm thấy tệp hình ảnh.");
+        if (CloudflareR2EdgeUploader.IsCloudflareR2Url(file.Url))
+            await CloudflareR2EdgeUploader.TryDeleteAsync(file.Url);
         db.NetAdvMediaFiles.Remove(file);
         await db.SaveChangesAsync();
         return (true, $"Đã xóa tệp \"{file.FileName}\".");
