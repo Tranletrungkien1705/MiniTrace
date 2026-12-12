@@ -41,7 +41,7 @@ builder.Services.AddScoped<IBrandPinService, BrandPinService>();
 builder.Services.AddScoped<ITraceExportService, TraceExportService>();
 builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
 builder.Services.AddMiniTraceVinaPlatform(conn);
-builder.Services.AddHttpClient();   // đồng bộ danh mục từ MiniPIM & MiniSSO OIDC
+builder.Services.AddHttpClient();   // Ä‘á»“ng bá»™ danh má»¥c tá»« MiniPIM & MiniSSO OIDC
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
 if (string.IsNullOrWhiteSpace(ssoAuthority))
 {
@@ -51,7 +51,7 @@ if (string.IsNullOrWhiteSpace(ssoAuthority))
 }
 var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
 if (string.IsNullOrEmpty(ssoClientSecret))
-    Log.Warning("SSO_CLIENT_SECRET chưa được cấu hình; đăng nhập mật khẩu legacy sẽ không hoạt động.");
+    Log.Warning("SSO_CLIENT_SECRET chÆ°a Ä‘Æ°á»£c cáº¥u hĂ¬nh; Ä‘Äƒng nháº­p máº­t kháº©u legacy sáº½ khĂ´ng hoáº¡t Ä‘á»™ng.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -85,7 +85,7 @@ static HttpContext? ResolveHttpContext(object? resource) => resource switch
 
 builder.Services.AddAuthorization(o =>
 {
-    // Mặc định: bắt buộc đăng nhập, trừ các đường dẫn công khai (health, auth, tra cứu QR).
+    // Máº·c Ä‘á»‹nh: báº¯t buá»™c Ä‘Äƒng nháº­p, trá»« cĂ¡c Ä‘Æ°á»ng dáº«n cĂ´ng khai (health, auth, tra cá»©u QR).
     var defaultPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAssertion(c =>
         {
@@ -134,7 +134,7 @@ static async Task InitializeDatabaseAsync(IServiceProvider services, Microsoft.E
 {
     using var scope = services.CreateScope();
     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
-    logger.LogInformation("Khởi tạo cơ sở dữ liệu MiniTrace hoàn tất.");
+    logger.LogInformation("Khá»Ÿi táº¡o cÆ¡ sá»Ÿ dá»¯ liá»‡u MiniTrace hoĂ n táº¥t.");
 }
 
 if (usePostgres && !app.Environment.IsEnvironment("Testing"))
@@ -152,7 +152,7 @@ if (usePostgres && !app.Environment.IsEnvironment("Testing"))
                 }
                 catch (Exception ex)
                 {
-                    app.Logger.LogError(ex, "Lỗi khi seed dữ liệu PostgreSQL trên nền (lần {Attempt}/2).", attempt);
+                    app.Logger.LogError(ex, "Lá»—i khi seed dá»¯ liá»‡u PostgreSQL trĂªn ná»n (láº§n {Attempt}/2).", attempt);
                     if (attempt < 2)
                     {
                         await Task.Delay(TimeSpan.FromSeconds(3));
@@ -173,9 +173,10 @@ FleetObs.ReportLicense(ssoAuthority, "minitrace");
 app.UseCors("MiniTraceCors");
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseVinaSsoSilentRefresh();
 app.UseAuthentication();
 
-// Nhận diện tenant qua X-Api-Key (header) hoặc cookie; chạy TRƯỚC UseAuthorization để policy ApiKey đọc được.
+// Nháº­n diá»‡n tenant qua X-Api-Key (header) hoáº·c cookie; cháº¡y TRÆ¯á»C UseAuthorization Ä‘á»ƒ policy ApiKey Ä‘á»c Ä‘Æ°á»£c.
 app.Use(async (ctx, next) =>
 {
     if (!ctx.Request.Path.StartsWithSegments("/healthz"))
@@ -227,7 +228,7 @@ app.Use(async (ctx, next) =>
 app.MapGet("/healthz", () => "ok").AllowAnonymous();
 app.MapGet("/health", () => "ok").AllowAnonymous();
 
-// API truy xuất công khai theo mã (người tiêu dùng/ứng dụng)
+// API truy xuáº¥t cĂ´ng khai theo mĂ£ (ngÆ°á»i tiĂªu dĂ¹ng/á»©ng dá»¥ng)
 app.MapGet("/api/trace", async (string code, ITraceService svc) =>
 {
     var u = await svc.PublicUnifiedLookupAsync(code);
@@ -252,11 +253,11 @@ app.MapGet("/api/trace", async (string code, ITraceService svc) =>
     });
 }).AllowAnonymous();
 
-// API tích hợp: MiniWMS ghi sổ phiếu kho → ghi sự kiện truy xuất cho lô hàng (mã lô = số phiếu).
+// API tĂ­ch há»£p: MiniWMS ghi sá»• phiáº¿u kho â†’ ghi sá»± kiá»‡n truy xuáº¥t cho lĂ´ hĂ ng (mĂ£ lĂ´ = sá»‘ phiáº¿u).
 app.MapPost("/api/ext/wh-event", async (WhEventDto dto, ITraceService svc, AppDbContext db, HttpContext ctx) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Product) || string.IsNullOrWhiteSpace(dto.LotNo))
-        return Results.BadRequest(new { error = "Cần Product và LotNo." });
+        return Results.BadRequest(new { error = "Cáº§n Product vĂ  LotNo." });
     var name = dto.Product.Trim();
     var prod = await db.Products.FirstOrDefaultAsync(p => p.Name == name);
     if (prod == null)
@@ -274,16 +275,16 @@ app.MapPost("/api/ext/wh-event", async (WhEventDto dto, ITraceService svc, AppDb
 
 app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 {
-    if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cần Name." });
+    if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cáº§n Name." });
     var org = new Org { Name = dto.Name.Trim(), ApiKey = "trc_" + Guid.NewGuid().ToString("N") };
     db.Orgs.Add(org); await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
 }).RequireAuthorization();
 
-// Import sản phẩm truy xuất từ Mst_Part (dedupe theo Code)
+// Import sáº£n pháº©m truy xuáº¥t tá»« Mst_Part (dedupe theo Code)
 app.MapPost("/api/import/products", async (List<ImportTraceProdDto> rows, AppDbContext db, ITenantContext tc) =>
 {
-    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu." });
+    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "KhĂ´ng cĂ³ dá»¯ liá»‡u." });
     int added = 0, skipped = 0;
     var orgId = tc.OrgId;
     var existCodes = db.Products.Where(p => p.OrgId == orgId).Select(p => p.Code).ToHashSet();
@@ -298,10 +299,10 @@ app.MapPost("/api/import/products", async (List<ImportTraceProdDto> rows, AppDbC
     return Results.Ok(new { added, skipped, total = added + skipped });
 }).RequireAuthorization("AuthOrApiKey");
 
-// Import lô hàng truy xuất (dedupe theo LotNo+ProductCode), tự thêm sự kiện Produced
+// Import lĂ´ hĂ ng truy xuáº¥t (dedupe theo LotNo+ProductCode), tá»± thĂªm sá»± kiá»‡n Produced
 app.MapPost("/api/import/units", async (List<ImportTraceUnitDto> rows, AppDbContext db, ITraceService svc, ITenantContext tc) =>
 {
-    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu." });
+    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "KhĂ´ng cĂ³ dá»¯ liá»‡u." });
     int added = 0, skipped = 0;
     var orgId = tc.OrgId;
     foreach (var row in rows)
