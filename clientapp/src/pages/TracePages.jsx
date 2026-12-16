@@ -7,7 +7,42 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, STAGES } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 import { WorkflowStepper } from '../components/EnterprisePrimitives'
-import { useVinaPageExport } from '../vinacore-ui/index.js'
+import { openVinaMediaZoom, useVinaPageExport } from '../vinacore-ui/index.js'
+
+function buildProductThumbSvg(p) {
+  const code = String(p?.code || 'GS1').slice(-8).toUpperCase()
+  const name = String(p?.name || 'Sản phẩm')
+  const lower = name.toLowerCase()
+  const palette = lower.includes('sen') || lower.includes('vòi')
+    ? ['#0369a1', '#e0f2fe', 'SEN VÒI']
+    : lower.includes('gạch') || lower.includes('ốp') || lower.includes('lát')
+      ? ['#b45309', '#fef3c7', 'GẠCH MEN']
+      : lower.includes('bàn cầu') || lower.includes('chậu') || lower.includes('sứ')
+        ? ['#00703c', '#ecfdf5', 'SỨ VỆ SINH']
+        : lower.includes('cà phê') || lower.includes('trà') || lower.includes('thực phẩm') || lower.includes('gạo')
+          ? ['#15803d', '#dcfce7', 'NÔNG SẢN']
+          : ['#00703c', '#ecfdf5', 'GS1 TRACE']
+  const [fg, bg, cat] = palette
+  const safeCode = code.replace(/[<>&"]/g, '')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="18" fill="${bg}"/><rect x="12" y="12" width="136" height="136" rx="14" fill="#ffffff" stroke="${fg}" stroke-opacity="0.22" stroke-width="2"/><circle cx="80" cy="64" r="28" fill="${bg}"/><path d="M62 66l18-16 18 16v18a4 4 0 01-4 4H66a4 4 0 01-4-4V66z" fill="${fg}" fill-opacity="0.88"/><rect x="74" y="68" width="12" height="14" rx="2" fill="#ffffff"/><text x="80" y="114" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="11" font-weight="800" fill="${fg}">${cat}</text><text x="80" y="132" text-anchor="middle" font-family="Consolas,monospace" font-size="10.5" font-weight="700" fill="#334155">${safeCode}</text></svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+function resolveProductImage(p, mediaFiles = [], customPhotos = {}) {
+  if (customPhotos[p.id]) return customPhotos[p.id]
+  if (p.imageUrl && String(p.imageUrl).trim()) return p.imageUrl
+  if (p.imagePath && String(p.imagePath).trim()) return p.imagePath
+  const codeL = String(p.code || '').toLowerCase()
+  const nameL = String(p.name || '').toLowerCase()
+  const hit = mediaFiles.find((m) => {
+    const hay = `${m.fileName || ''} ${m.title || ''}`.toLowerCase()
+    if (codeL && codeL.length >= 4 && hay.includes(codeL)) return true
+    const words = nameL.split(/\s+/).filter((w) => w.length >= 3)
+    return words.some((w) => hay.includes(w))
+  })
+  if (hit?.url) return hit.url
+  return buildProductThumbSvg(p)
+}
 
 const GS1_STEPS = ['Sản xuất', 'Kiểm định', 'Đóng gói', 'Nhập kho', 'Vận chuyển', 'Đại lý', 'Bày bán', 'Đã bán']
 
@@ -632,6 +667,11 @@ function UnitDetailDrawer({ id, onClose, onChanged, onPreviewInternal }) {
 export function TraceProductsPage() {
   const nav = useNavigate()
   const [rows, setRows] = useState([])
+  const [mediaFiles, setMediaFiles] = useState([])
+  const [customPhotos, setCustomPhotos] = useState(() => {
+    try { return JSON.parse(window.localStorage.getItem('mt_product_photos_v1') || '{}') } catch { return {} }
+  })
+  const [viewMode, setViewMode] = useState('table') // 'table' | 'grid'
   const [q, setQ] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [showImport, setShowImport] = useState(false)
@@ -642,11 +682,24 @@ export function TraceProductsPage() {
 
   const load = async () => {
     try {
-      const r = await api.products()
-      setRows(r.data || [])
+      const [pRes, mRes] = await Promise.allSettled([
+        api.products(),
+        api.mediaFiles({ folderCode: '' })
+      ])
+      if (pRes.status === 'fulfilled') setRows(pRes.value.data || [])
+      else setFlash({ ok: false, text: pRes.reason?.message || 'Lỗi tải danh sách sản phẩm.' })
+      if (mRes.status === 'fulfilled') setMediaFiles(mRes.value.data || [])
     } catch (e) {
       setFlash({ ok: false, text: e.message })
     }
+  }
+
+  const saveCustomPhoto = (prodId, dataUrl) => {
+    setCustomPhotos((prev) => {
+      const next = { ...prev, [prodId]: dataUrl }
+      try { window.localStorage.setItem('mt_product_photos_v1', JSON.stringify(next)) } catch {}
+      return next
+    })
   }
 
   useEffect(() => { load() }, [])
@@ -680,6 +733,10 @@ export function TraceProductsPage() {
         <h1 style={{ margin: 0 }}>Sản phẩm truy xuất nguồn gốc</h1>
         <div className="sp" />
         <input style={{ maxWidth: 220 }} placeholder="Tìm GTIN, tên SP…" value={q} onChange={(e) => { setQ(e.target.value); pg.setPage(1) }} />
+        <div style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+          <button type="button" className={`btn xs ${viewMode === 'table' ? '' : 'ghost'}`} style={{ border: 'none', borderRadius: 0 }} onClick={() => setViewMode('table')}>Bảng</button>
+          <button type="button" className={`btn xs ${viewMode === 'grid' ? '' : 'ghost'}`} style={{ border: 'none', borderRadius: 0 }} onClick={() => setViewMode('grid')}>Thẻ ảnh</button>
+        </div>
         <ExportButtons
           onError={(text) => setFlash({ ok: false, text })}
           getPayload={() => ({
@@ -698,44 +755,91 @@ export function TraceProductsPage() {
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
 
-      <div className="card" style={{ padding: 0 }}>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Mã GTIN</th>
-                <th>Tên sản phẩm</th>
-                <th>Xuất xứ</th>
-                <th>Nhà sản xuất</th>
-                <th className="right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pg.pagedRows.map((p) => (
-                <tr key={p.id} className="clickable" onDoubleClick={() => setDetailProd(p)} onClick={() => setDetailProd(p)}>
-                  <td>{p.id}</td>
-                  <td className="mono">{p.code}</td>
-                  <td><b>{p.name}</b></td>
-                  <td>{p.origin || '—'}</td>
-                  <td>{p.manufacturer || '—'}</td>
-                  <td className="right" onClick={(e) => e.stopPropagation()}>
-                    <button type="button" className="btn xs ghost" onClick={() => setDetailProd(p)}>Chi tiết</button>
-                  </td>
-                </tr>
-              ))}
-              {pg.pagedRows.length === 0 && (
-                <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Chưa có sản phẩm.</td></tr>
-              )}
-            </tbody>
-          </table>
+      {viewMode === 'grid' ? (
+        <div className="card">
+          <div className="grid-4">
+            {pg.pagedRows.map((p) => {
+              const imgSrc = resolveProductImage(p, mediaFiles, customPhotos)
+              return (
+                <div key={p.id} className="card" style={{ marginBottom: 0, padding: 12, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8 }} onClick={() => setDetailProd(p)}>
+                  <img
+                    src={imgSrc}
+                    alt={p.name}
+                    data-testid="product-thumb-img"
+                    style={{ width: '100%', height: 140, objectFit: 'contain', background: '#f8fafc', borderRadius: 10, border: '1px solid var(--border)' }}
+                    onClick={(e) => { e.stopPropagation(); openVinaMediaZoom({ src: imgSrc, title: p.name, subtitle: `Mã GTIN: ${p.code}` }) }}
+                  />
+                  <div style={{ fontWeight: 700, fontSize: 13.5, lineHeight: 1.35 }}>{p.name}</div>
+                  <div className="mono muted" style={{ fontSize: 11.5 }}>{p.code}</div>
+                  <div className="muted" style={{ fontSize: 12 }}>{p.manufacturer || '—'} · {p.origin || '—'}</div>
+                </div>
+              )
+            })}
+            {pg.pagedRows.length === 0 && (
+              <div className="muted center" style={{ gridColumn: '1 / -1', padding: 24 }}>Chưa có sản phẩm phù hợp.</div>
+            )}
+          </div>
+          <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} onPageSize={pg.setPageSize} />
         </div>
-        <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} onPageSize={pg.setPageSize} />
-      </div>
+      ) : (
+        <div className="card" style={{ padding: 0 }}>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 72 }}>Ảnh SP</th>
+                  <th>Mã GTIN</th>
+                  <th>Tên sản phẩm</th>
+                  <th>Xuất xứ</th>
+                  <th>Nhà sản xuất</th>
+                  <th className="right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pg.pagedRows.map((p) => {
+                  const imgSrc = resolveProductImage(p, mediaFiles, customPhotos)
+                  return (
+                    <tr key={p.id} className="clickable" onDoubleClick={() => setDetailProd(p)} onClick={() => setDetailProd(p)}>
+                      <td onClick={(e) => { e.stopPropagation(); openVinaMediaZoom({ src: imgSrc, title: p.name, subtitle: `Mã GTIN: ${p.code}` }) }}>
+                        <img
+                          src={imgSrc}
+                          alt={p.name}
+                          data-testid="product-thumb-img"
+                          title="Bấm để phóng to ảnh sản phẩm"
+                          style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 9, border: '1px solid var(--border)', background: '#f8fafc', display: 'block', cursor: 'zoom-in' }}
+                        />
+                      </td>
+                      <td className="mono"><b>{p.code}</b></td>
+                      <td>
+                        <b>{p.name}</b>
+                        <div className="muted" style={{ fontSize: 11.5 }}>ID #{p.id}</div>
+                      </td>
+                      <td>{p.origin || '—'}</td>
+                      <td>{p.manufacturer || '—'}</td>
+                      <td className="right" onClick={(e) => e.stopPropagation()}>
+                        <button type="button" className="btn xs ghost" onClick={() => setDetailProd(p)}>Chi tiết &amp; Ảnh</button>
+                      </td>
+                    </tr>
+                  )
+                })}
+                {pg.pagedRows.length === 0 && (
+                  <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Chưa có sản phẩm.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} onPageSize={pg.setPageSize} />
+        </div>
+      )}
 
       {detailProd && (
         <ProductDetailDrawer
           product={detailProd}
+          imageSrc={resolveProductImage(detailProd, mediaFiles, customPhotos)}
+          onChangePhoto={(dataUrl) => {
+            saveCustomPhoto(detailProd.id, dataUrl)
+            setFlash({ ok: true, text: `Đã cập nhật ảnh sản phẩm "${detailProd.name}".` })
+          }}
           onClose={() => setDetailProd(null)}
           onSaved={(msg) => { setDetailProd(null); setFlash({ ok: true, text: msg }); load() }}
           onCreateLot={() => { const p = detailProd; setDetailProd(null); setCreateLotForProd(p) }}
@@ -778,10 +882,33 @@ export function TraceProductsPage() {
   )
 }
 
-function ProductDetailDrawer({ product, onClose, onSaved, onCreateLot, onViewLots }) {
+function ProductDetailDrawer({ product, imageSrc, onChangePhoto, onClose, onSaved, onCreateLot, onViewLots }) {
   const [f, setF] = useState({ name: product.name || '', code: product.code || '', origin: product.origin || '', manufacturer: product.manufacturer || '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const handlePhotoFile = (ev) => {
+    const file = ev.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = async () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : ''
+      if (!dataUrl) return
+      onChangePhoto?.(dataUrl)
+      try {
+        await api.saveMediaFile({
+          folderCode: 'ROOT',
+          fileName: `${product.code || product.id}-${file.name}`,
+          title: product.name,
+          mimeType: file.type || 'image/png',
+          sizeBytes: file.size,
+          dataBase64: dataUrl,
+          actor: 'admin',
+        })
+      } catch {}
+    }
+    reader.readAsDataURL(file)
+  }
 
   const save = async () => {
     setBusy(true); setErr('')
@@ -824,6 +951,19 @@ function ProductDetailDrawer({ product, onClose, onSaved, onCreateLot, onViewLot
       }
     >
       {err && <Flash msg={{ ok: false, text: err }} />}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, marginBottom: 14, borderRadius: 12, border: '1px solid var(--border)', background: '#f8fafc' }}>
+        <img
+          src={imageSrc}
+          alt={product.name}
+          style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--border)', background: '#fff', cursor: 'zoom-in', flexShrink: 0 }}
+          onClick={() => openVinaMediaZoom({ src: imageSrc, title: product.name, subtitle: `Mã GTIN: ${product.code}` })}
+        />
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>Hình ảnh đại diện sản phẩm</div>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>Bấm vào ảnh để phóng to hoặc chọn ảnh mới từ máy (.png, .jpg, .webp).</div>
+          <input type="file" accept="image/*" onChange={handlePhotoFile} style={{ padding: 5, fontSize: 12 }} />
+        </div>
+      </div>
       <div className="grid-2">
         <Field label="Tên sản phẩm *"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Mã GTIN *"><input className="mono" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></Field>

@@ -263,7 +263,7 @@ export default function DashboardPage() {
 
       <div className="card" style={{ background: 'linear-gradient(135deg, #064e3b, #065f46 58%, #047857)', color: '#fff', border: 'none', boxShadow: '0 8px 24px -8px rgba(6, 95, 70, 0.35)' }}>
         <div className="row" style={{ alignItems: 'center', gap: 16 }}>
-          <div style={{ flex: 2, minWidth: 260 }}>
+          <div style={{ flex: '1 1 280px', minWidth: 0 }}>
             <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#a7f3d0', fontWeight: 700 }}>
               Tra cứu công khai nguồn gốc &amp; Tem PIN
             </div>
@@ -271,12 +271,12 @@ export default function DashboardPage() {
               Kiểm tra nhanh hành trình lô hàng, tem Serial hoặc mã thùng
             </div>
           </div>
-          <form onSubmit={goTrace} style={{ flex: 2, minWidth: 260, display: 'flex', gap: 8 }}>
+          <form onSubmit={goTrace} style={{ flex: '1 1 280px', minWidth: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input
               value={quickCode}
               onChange={(e) => setQuickCode(e.target.value)}
               placeholder="Nhập mã truy xuất (VD: 89VGC2026001, VGC20260001)…"
-              style={{ borderColor: 'rgba(167,243,208,0.4)', background: '#ffffff', color: '#0f172a' }}
+              style={{ flex: '1 1 200px', minWidth: 0, borderColor: 'rgba(167,243,208,0.4)', background: '#ffffff', color: '#0f172a' }}
             />
             <button type="submit" className="btn warning" style={{ flex: 'none' }}>
               <Icon name="qr" size={15} /> Tra cứu ngay

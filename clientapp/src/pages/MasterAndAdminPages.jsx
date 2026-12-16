@@ -670,6 +670,8 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
   const urlTab = searchParams.get('tab') || initialTab
   const [tab, setTab] = useState(urlTab) // 'groups' | 'notify' | 'orgs'
   const [q, setQ] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'active' | 'inactive'
+  const [showCreateForm, setShowCreateForm] = useState(false)
   const [groups, setGroups] = useState([])
   const [allUsers, setAllUsers] = useState([])
   const [notifs, setNotifs] = useState([])
@@ -700,7 +702,7 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
   }
 
   useEffect(() => { loadAll() }, [])
-  useEffect(() => { setTab(urlTab || initialTab) }, [urlTab, initialTab])
+  useEffect(() => { setTab(urlTab || initialTab); setStatusFilter('all'); setShowCreateForm(false) }, [urlTab, initialTab])
 
   const switchSysTab = (t) => {
     setTab(t)
@@ -712,12 +714,25 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
     if (!t) return list
     return list.filter((x) => Object.values(x).some((v) => String(v ?? '').toLowerCase().includes(t)))
   }
-  const filteredGroups = useMemo(() => filterSys(groups), [groups, q])
-  const filteredNotifs = useMemo(() => filterSys(notifs), [notifs, q])
+  const filteredGroups = useMemo(() => {
+    return filterSys(groups).filter((g) => statusFilter === 'all' || (statusFilter === 'active' ? g.enable : !g.enable))
+  }, [groups, q, statusFilter])
+  const filteredNotifs = useMemo(() => {
+    return filterSys(notifs).filter((n) => statusFilter === 'all' || (statusFilter === 'active' ? n.flagActive === '1' : n.flagActive !== '1'))
+  }, [notifs, q, statusFilter])
   const filteredOrgs = useMemo(() => filterSys(orgsData.items || []), [orgsData.items, q])
   const pgGroups = usePagination(filteredGroups, 10)
   const pgNotifs = usePagination(filteredNotifs, 10)
   const pgOrgs = usePagination(filteredOrgs, 10)
+
+  const activeNotifsCount = useMemo(() => notifs.filter((n) => n.flagActive === '1').length, [notifs])
+  const activeGroupsCount = useMemo(() => groups.filter((g) => g.enable).length, [groups])
+
+  const fmtViDate = (raw) => {
+    if (!raw) return '—'
+    const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})/)
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : raw
+  }
 
   const openPromoPopup = async () => {
     try {
@@ -732,6 +747,7 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
     try {
       const r = await api.createSysGroup({ ...newGroup, actor: 'admin' })
       setNewGroup({ code: '', dlCode: 'HUNGYEN', description: '', enable: true })
+      setShowCreateForm(false)
       setFlash({ ok: true, text: r.data.msg })
       loadAll()
     } catch (e) {
@@ -743,6 +759,7 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
     try {
       const r = await api.saveNotifyForSearch({ ...newNotif, flagActive: '1', actor: 'admin' })
       setNewNotif({ notiFSNo: '', notifyDesc: '', effDateStart: '2026-01-01', effDateEnd: '2026-12-31', remark: '' })
+      setShowCreateForm(false)
       setFlash({ ok: true, text: r.data.msg })
       loadAll()
     } catch (e) {
@@ -762,72 +779,123 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
     }
   }
 
+  const heading = tab === 'notify'
+    ? { title: 'Chương trình Khuyến mãi khi Quét tem', sub: 'Cấu hình ưu đãi & thông điệp tự động hiển thị trên điện thoại khách hàng ngay khi họ quét mã QR / tem xác thực.' }
+    : tab === 'groups'
+      ? { title: 'Nhóm người dùng & Phân quyền truy cập', sub: 'Quản lý danh sách nhóm nhân sự, tìm kiếm nhanh và gán thành viên hoặc quyền thao tác từng chức năng.' }
+      : { title: 'Quản lý Tổ chức & Chi nhánh', sub: 'Danh sách các đơn vị / tổ chức đang dùng chung hạ tầng truy xuất nguồn gốc.' }
+
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Nhóm quyền SysGroup · Khuyến mãi · Tổ chức</h1>
+        <div style={{ minWidth: 0 }}>
+          <h1 style={{ margin: 0 }}>{heading.title}</h1>
+          <div className="muted" style={{ marginTop: 2 }}>{heading.sub}</div>
+        </div>
         <div className="sp" />
-        <input style={{ maxWidth: 220 }} placeholder="Tìm kiếm nhanh…" value={q} onChange={(e) => setQ(e.target.value)} />
         {tab === 'notify' && (
-          <button type="button" className="btn ghost sm" onClick={openPromoPopup}>Xem Popup Khuyến mãi</button>
+          <button type="button" className="btn ghost sm" onClick={openPromoPopup}>Xem trước trên điện thoại khách</button>
         )}
         <ExportButtons
           onError={(text) => setFlash({ ok: false, text })}
           getPayload={() => tab === 'groups' ? ({
-            title: 'Danh sách Nhóm quyền SysGroup',
-            fileName: 'MiniTrace-SysGroup',
+            title: 'Danh sách Nhóm người dùng & Phân quyền',
+            fileName: 'MiniTrace-NhomQuyen',
             headers: ['Mã nhóm', 'Đơn vị', 'Mô tả', 'Trạng thái'],
             rows: filteredGroups.map((g) => [g.code, g.dlCode, g.description, g.enable ? 'Kích hoạt' : 'Tắt'])
           }) : tab === 'notify' ? ({
             title: 'Danh sách Chương trình Khuyến mãi Quét tem',
             fileName: 'MiniTrace-KhuyenMai',
-            headers: ['Mã TB', 'Nội dung', 'Từ ngày', 'Đến ngày', 'Trạng thái'],
-            rows: filteredNotifs.map((n) => [n.notiFSNo, n.notifyDesc, n.effDateStart, n.effDateEnd, n.flagActive === '1' ? 'Hoạt động' : 'Tắt'])
+            headers: ['Mã chương trình', 'Nội dung khuyến mãi', 'Từ ngày', 'Đến ngày', 'Trạng thái'],
+            rows: filteredNotifs.map((n) => [n.notiFSNo, n.notifyDesc, fmtViDate(n.effDateStart), fmtViDate(n.effDateEnd), n.flagActive === '1' ? 'Đang chạy' : 'Tạm tắt'])
           }) : ({
-            title: 'Danh sách Tổ chức Tenant',
+            title: 'Danh sách Tổ chức',
             fileName: 'MiniTrace-Orgs',
-            headers: ['Tên tổ chức', 'API Key', 'Trạng thái'],
+            headers: ['Tên tổ chức', 'Mã kết nối', 'Trạng thái'],
             rows: filteredOrgs.map((o) => [o.name, o.apiKey, o.isCurrent ? 'Đang hoạt động' : '—'])
           })}
         />
+        {(tab === 'notify' || tab === 'groups') && (
+          <button type="button" className="btn sm" onClick={() => setShowCreateForm((v) => !v)}>
+            {showCreateForm ? 'Đóng biểu mẫu' : (tab === 'notify' ? '+ Tạo chương trình mới' : '+ Tạo nhóm mới')}
+          </button>
+        )}
       </div>
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'groups' ? 'active' : ''}`} onClick={() => switchSysTab('groups')}>Nhóm người dùng &amp; Phân quyền</button>
-        <button type="button" className={`tab-btn ${tab === 'notify' ? 'active' : ''}`} onClick={() => switchSysTab('notify')}>Thông báo khuyến mãi quét tem</button>
-        <button type="button" className={`tab-btn ${tab === 'orgs' ? 'active' : ''}`} onClick={() => switchSysTab('orgs')}>Tổ chức / Tenant ({orgsData.items?.length || 0})</button>
+        <button type="button" className={`tab-btn ${tab === 'notify' ? 'active' : ''}`} onClick={() => switchSysTab('notify')}>Khuyến mãi quét tem ({notifs.length})</button>
+        <button type="button" className={`tab-btn ${tab === 'groups' ? 'active' : ''}`} onClick={() => switchSysTab('groups')}>Nhóm người dùng &amp; Phân quyền ({groups.length})</button>
+        <button type="button" className={`tab-btn ${tab === 'orgs' ? 'active' : ''}`} onClick={() => switchSysTab('orgs')}>Tổ chức / Chi nhánh ({orgsData.items?.length || 0})</button>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
 
       {tab === 'groups' && (
         <>
-          <div className="card">
-            <h3>Tạo nhóm người dùng mới</h3>
-            <div className="grid-3">
-              <Field label="Mã nhóm *"><input className="mono" value={newGroup.code} onChange={(e) => setNewGroup({ ...newGroup, code: e.target.value })} placeholder="VD: KHO_HY" /></Field>
-              <Field label="Mã đơn vị *"><input className="mono" value={newGroup.dlCode} onChange={(e) => setNewGroup({ ...newGroup, dlCode: e.target.value })} /></Field>
-              <Field label="Mô tả nhóm *"><input value={newGroup.description} onChange={(e) => setNewGroup({ ...newGroup, description: e.target.value })} /></Field>
-            </div>
-            <div style={{ marginTop: 10, textAlign: 'right' }}><button type="button" className="btn sm" onClick={addGroup}>+ Tạo nhóm</button></div>
+          <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+            <div className="kpi"><div className="kpi-label">Tổng số nhóm quyền</div><div className="kpi-val">{groups.length}</div></div>
+            <div className="kpi"><div className="kpi-label">Đang kích hoạt</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{activeGroupsCount}</div></div>
+            <div className="kpi"><div className="kpi-label">Nhân sự toàn hệ thống</div><div className="kpi-val">{allUsers.length}</div></div>
           </div>
 
+          <div className="filter-bar" data-testid="groups-filter-bar">
+            <div className="f-item" style={{ flex: 2, minWidth: 220 }}>
+              <label htmlFor="groups-search-input">Tìm kiếm nhóm người dùng</label>
+              <input
+                id="groups-search-input"
+                data-testid="groups-search-input"
+                value={q}
+                onChange={(e) => { setQ(e.target.value); pgGroups.setPage(1) }}
+                placeholder="Nhập mã nhóm, mã đơn vị hoặc mô tả (VD: KHO, ADMIN, Kinh doanh)…"
+              />
+            </div>
+            <div className="f-item" style={{ maxWidth: 200 }}>
+              <label htmlFor="groups-status-filter">Trạng thái</label>
+              <select id="groups-status-filter" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); pgGroups.setPage(1) }}>
+                <option value="all">Tất cả trạng thái</option>
+                <option value="active">Đang kích hoạt</option>
+                <option value="inactive">Đang tạm tắt</option>
+              </select>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button type="button" className="btn ghost sm" onClick={() => { setQ(''); setStatusFilter('all'); pgGroups.setPage(1) }}>Đặt lại</button>
+              <span className="pill">Hiển thị {filteredGroups.length} / {groups.length} nhóm</span>
+            </div>
+          </div>
+
+          {showCreateForm && (
+            <div className="card">
+              <h3>Tạo nhóm người dùng mới</h3>
+              <div className="grid-3">
+                <Field label="Mã nhóm *"><input className="mono" value={newGroup.code} onChange={(e) => setNewGroup({ ...newGroup, code: e.target.value })} placeholder="VD: KHO_HUNG_YEN" /></Field>
+                <Field label="Mã đơn vị áp dụng *"><input className="mono" value={newGroup.dlCode} onChange={(e) => setNewGroup({ ...newGroup, dlCode: e.target.value })} /></Field>
+                <Field label="Tên / Mô tả nhóm *"><input value={newGroup.description} onChange={(e) => setNewGroup({ ...newGroup, description: e.target.value })} placeholder="VD: Nhân sự Kho thành phẩm" /></Field>
+              </div>
+              <div style={{ marginTop: 10, textAlign: 'right' }}><button type="button" className="btn sm" onClick={addGroup}>Lưu nhóm mới</button></div>
+            </div>
+          )}
+
           <div className="card" style={{ padding: 0 }}>
-            <table>
-              <thead><tr><th>Mã nhóm</th><th>Đơn vị</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Phân quyền</th></tr></thead>
-              <tbody>
-                {pgGroups.pagedRows.map((g) => (
-                  <tr key={g.code} {...ROW}>
-                    <td className="mono"><b>{g.code}</b></td><td className="mono">{g.dlCode}</td><td>{g.description}</td>
-                    <td><Badge text={g.enable ? 'Kích hoạt' : 'Tắt'} css={g.enable ? 'success' : 'secondary'} /></td>
-                    <td className="right">
-                      <button type="button" className="btn xs ghost" onClick={() => setPermModal({ type: 'users', groupCode: g.code })} style={{ marginRight: 4 }}>Thành viên</button>
-                      <button type="button" className="btn xs ghost" onClick={() => setPermModal({ type: 'modules', groupCode: g.code })} style={{ marginRight: 4 }}>Module / Quyền</button>
-                      <button type="button" className="btn xs danger" onClick={async () => { try { const r = await api.deleteSysGroup(g.code); setFlash({ ok: true, text: r.data.msg }); loadAll() } catch (e) { setFlash({ ok: false, text: e.message }) } }}>Xóa</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Mã nhóm</th><th>Đơn vị</th><th>Mô tả nhóm quyền</th><th>Trạng thái</th><th className="right">Phân quyền</th></tr></thead>
+                <tbody>
+                  {pgGroups.pagedRows.map((g) => (
+                    <tr key={g.code} {...ROW}>
+                      <td className="mono"><b>{g.code}</b></td><td className="mono">{g.dlCode}</td><td>{g.description}</td>
+                      <td><Badge text={g.enable ? 'Đang kích hoạt' : 'Tạm tắt'} css={g.enable ? 'success' : 'secondary'} /></td>
+                      <td className="right">
+                        <button type="button" className="btn xs ghost" onClick={() => setPermModal({ type: 'users', groupCode: g.code })} style={{ marginRight: 4 }}>Thành viên</button>
+                        <button type="button" className="btn xs ghost" onClick={() => setPermModal({ type: 'modules', groupCode: g.code })} style={{ marginRight: 4 }}>Chức năng / Quyền</button>
+                        <button type="button" className="btn xs danger" onClick={async () => { try { const r = await api.deleteSysGroup(g.code); setFlash({ ok: true, text: r.data.msg }); loadAll() } catch (e) { setFlash({ ok: false, text: e.message }) } }}>Xóa</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {pgGroups.pagedRows.length === 0 && (
+                    <tr><td colSpan={5} className="muted center" style={{ padding: 24 }}>Không tìm thấy nhóm người dùng phù hợp từ khóa.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
             <Pagination page={pgGroups.page} pageSize={pgGroups.pageSize} totalCount={pgGroups.totalCount} onPage={pgGroups.setPage} />
           </div>
         </>
@@ -835,71 +903,156 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
 
       {tab === 'notify' && (
         <>
-          <div className="card">
-            <h3>Thêm / Cập nhật Thông báo khuyến mãi quét tem</h3>
-            <div className="grid-4">
-              <Field label="Mã thông báo *"><input className="mono" value={newNotif.notiFSNo} onChange={(e) => setNewNotif({ ...newNotif, notiFSNo: e.target.value })} placeholder="VD: KM-2026-09" /></Field>
-              <Field label="Hiệu lực từ"><input type="date" value={newNotif.effDateStart} onChange={(e) => setNewNotif({ ...newNotif, effDateStart: e.target.value })} /></Field>
-              <Field label="Đến ngày"><input type="date" value={newNotif.effDateEnd} onChange={(e) => setNewNotif({ ...newNotif, effDateEnd: e.target.value })} /></Field>
-              <Field label="Ghi chú"><input value={newNotif.remark} onChange={(e) => setNewNotif({ ...newNotif, remark: e.target.value })} /></Field>
-            </div>
-            <Field label="Nội dung thông báo *"><input value={newNotif.notifyDesc} onChange={(e) => setNewNotif({ ...newNotif, notifyDesc: e.target.value })} /></Field>
-            <div style={{ marginTop: 10, textAlign: 'right' }}><button type="button" className="btn sm" onClick={addNotif}>+ Lưu thông báo</button></div>
+          <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+            <div className="kpi"><div className="kpi-label">Tổng chương trình</div><div className="kpi-val">{notifs.length}</div></div>
+            <div className="kpi"><div className="kpi-label">Đang hiển thị cho khách</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{activeNotifsCount}</div></div>
+            <div className="kpi"><div className="kpi-label">Tạm tắt / Lưu trữ</div><div className="kpi-val" style={{ color: 'var(--text-muted)' }}>{Math.max(0, notifs.length - activeNotifsCount)}</div></div>
           </div>
 
-          <div className="card" style={{ padding: 0 }}>
-            <table>
-              <thead><tr><th>Mã</th><th>Nội dung</th><th>Hiệu lực</th><th>Trạng thái</th></tr></thead>
-              <tbody>
-                {pgNotifs.pagedRows.map((n) => (
-                  <tr key={n.notiFSNo} {...ROW}>
-                    <td className="mono"><b>{n.notiFSNo}</b></td><td>{n.notifyDesc}</td>
-                    <td>{n.effDateStart} → {n.effDateEnd}</td>
-                    <td><Badge text={n.flagActive === '1' ? 'Hoạt động' : 'Tắt'} css={n.flagActive === '1' ? 'success' : 'secondary'} /></td>
-                  </tr>
+          <div className="filter-bar" data-testid="promo-filter-bar">
+            <div className="f-item" style={{ flex: 2, minWidth: 220 }}>
+              <label htmlFor="promo-search-input">Tìm chương trình khuyến mãi</label>
+              <input
+                id="promo-search-input"
+                value={q}
+                onChange={(e) => { setQ(e.target.value); pgNotifs.setPage(1) }}
+                placeholder="Tìm theo mã chương trình hoặc nội dung ưu đãi…"
+              />
+            </div>
+            <div className="f-item" style={{ maxWidth: 200 }}>
+              <label htmlFor="promo-status-filter">Trạng thái áp dụng</label>
+              <select id="promo-status-filter" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); pgNotifs.setPage(1) }}>
+                <option value="all">Tất cả</option>
+                <option value="active">Đang chạy</option>
+                <option value="inactive">Tạm tắt</option>
+              </select>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button type="button" className="btn ghost sm" onClick={() => { setQ(''); setStatusFilter('all'); pgNotifs.setPage(1) }}>Đặt lại</button>
+              <span className="pill">Hiển thị {filteredNotifs.length} / {notifs.length} chương trình</span>
+            </div>
+          </div>
+
+          {showCreateForm && (
+            <div className="card">
+              <h3>Tạo hoặc cập nhật chương trình khuyến mãi quét tem</h3>
+              <div className="grid-4">
+                <Field label="Mã chương trình *"><input className="mono" value={newNotif.notiFSNo} onChange={(e) => setNewNotif({ ...newNotif, notiFSNo: e.target.value })} placeholder="VD: KM-2026-09" /></Field>
+                <Field label="Áp dụng từ ngày"><input type="date" value={newNotif.effDateStart} onChange={(e) => setNewNotif({ ...newNotif, effDateStart: e.target.value })} /></Field>
+                <Field label="Đến hết ngày"><input type="date" value={newNotif.effDateEnd} onChange={(e) => setNewNotif({ ...newNotif, effDateEnd: e.target.value })} /></Field>
+                <Field label="Điều kiện / Ghi chú"><input value={newNotif.remark} onChange={(e) => setNewNotif({ ...newNotif, remark: e.target.value })} placeholder="VD: Áp dụng toàn quốc" /></Field>
+              </div>
+              <Field label="Nội dung ưu đãi gửi tới khách hàng *">
+                <input value={newNotif.notifyDesc} onChange={(e) => setNewNotif({ ...newNotif, notifyDesc: e.target.value })} placeholder="VD: Tặng phiếu bảo hành mở rộng 12 tháng + giảm 10% khi kích hoạt tem QR" />
+              </Field>
+              <div style={{ marginTop: 10, textAlign: 'right' }}><button type="button" className="btn sm" onClick={addNotif}>Lưu chương trình</button></div>
+            </div>
+          )}
+
+          <div className="charts-grid">
+            <div className="card" style={{ padding: 0, marginBottom: 0 }}>
+              <div className="card-header" style={{ padding: '14px 16px 10px', marginBottom: 0 }}>
+                <h2 className="card-title">Danh sách chương trình khuyến mãi</h2>
+                <span className="muted">Hiển thị tự động trên màn hình kết quả quét QR</span>
+              </div>
+              <div className="table-scroll">
+                <table>
+                  <thead><tr><th>Mã CT</th><th>Nội dung ưu đãi cho khách hàng</th><th>Thời gian áp dụng</th><th>Trạng thái</th></tr></thead>
+                  <tbody>
+                    {pgNotifs.pagedRows.map((n) => (
+                      <tr key={n.notiFSNo} {...ROW}>
+                        <td className="mono"><b>{n.notiFSNo}</b></td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{n.notifyDesc}</div>
+                          {n.remark && <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{n.remark}</div>}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{fmtViDate(n.effDateStart)} → {fmtViDate(n.effDateEnd)}</td>
+                        <td><Badge text={n.flagActive === '1' ? 'Đang chạy' : 'Tạm tắt'} css={n.flagActive === '1' ? 'success' : 'secondary'} /></td>
+                      </tr>
+                    ))}
+                    {pgNotifs.pagedRows.length === 0 && (
+                      <tr><td colSpan={4} className="muted center" style={{ padding: 24 }}>Chưa có chương trình khuyến mãi nào khớp bộ lọc.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination page={pgNotifs.page} pageSize={pgNotifs.pageSize} totalCount={pgNotifs.totalCount} onPage={pgNotifs.setPage} />
+            </div>
+
+            <div className="card" style={{ marginBottom: 0, background: 'linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%)', borderColor: 'var(--brand-border)' }}>
+              <div className="card-header">
+                <div>
+                  <h2 className="card-title">Xem trước trên điện thoại khách</h2>
+                  <div className="muted">Nội dung khách nhìn thấy sau khi quét mã QR tem</div>
+                </div>
+                <span className="badge success">Trực quan</span>
+              </div>
+              <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 14, padding: 14, boxShadow: 'var(--shadow-xs)' }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--brand)', textTransform: 'uppercase', marginBottom: 6 }}>
+                  Ưu đãi chính hãng đang áp dụng
+                </div>
+                {notifs.filter((n) => n.flagActive === '1').slice(0, 3).map((n) => (
+                  <div key={n.notiFSNo} className="promo-card" style={{ cursor: 'default' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                      <span className="mono" style={{ fontWeight: 700, fontSize: 12, color: '#854d0e' }}>{n.notiFSNo}</span>
+                      <span className="muted" style={{ fontSize: 11 }}>{fmtViDate(n.effDateStart)} – {fmtViDate(n.effDateEnd)}</span>
+                    </div>
+                    <div style={{ fontWeight: 600, marginTop: 4, color: '#0f172a' }}>{n.notifyDesc}</div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-            <Pagination page={pgNotifs.page} pageSize={pgNotifs.pageSize} totalCount={pgNotifs.totalCount} onPage={pgNotifs.setPage} />
+                {activeNotifsCount === 0 && (
+                  <div className="muted" style={{ padding: 12, textAlign: 'center' }}>
+                    Chưa có chương trình nào đang bật. Bấm <b>+ Tạo chương trình mới</b> để thêm ưu đãi đầu tiên.
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </>
       )}
 
       {tab === 'orgs' && (
         <>
-          <div className="card">
-            <div className="row" style={{ alignItems: 'flex-end' }}>
-              <Field label="Đăng ký Tổ chức (Tenant) mới"><input value={newOrgName} onChange={(e) => setNewOrgName(e.target.value)} placeholder="VD: Công ty ABC..." /></Field>
-              <div style={{ flex: 'none' }}><button type="button" className="btn" onClick={createOrg}>+ Tạo &amp; Chuyển Tenant</button></div>
+          <div className="filter-bar">
+            <div className="f-item" style={{ flex: 2, minWidth: 220 }}>
+              <label htmlFor="orgs-search-input">Tìm tổ chức / chi nhánh</label>
+              <input id="orgs-search-input" value={q} onChange={(e) => { setQ(e.target.value); pgOrgs.setPage(1) }} placeholder="Nhập tên tổ chức…" />
             </div>
+            <div className="f-item" style={{ flex: 2, minWidth: 220 }}>
+              <label htmlFor="orgs-new-input">Đăng ký Tổ chức mới</label>
+              <input id="orgs-new-input" value={newOrgName} onChange={(e) => setNewOrgName(e.target.value)} placeholder="VD: Công ty ABC..." />
+            </div>
+            <button type="button" className="btn sm" onClick={createOrg}>+ Tạo &amp; Chuyển Tổ chức</button>
           </div>
           <div className="card" style={{ padding: 0 }}>
-            <table>
-              <thead><tr><th>Tên tổ chức</th><th>API Key</th><th>Trạng thái</th><th className="right">Chuyển đổi</th></tr></thead>
-              <tbody>
-                {pgOrgs.pagedRows.map((o) => (
-                  <tr key={o.id} className={o.isCurrent ? 'selected' : ''} {...ROW}>
-                    <td><b>{o.name}</b></td>
-                    <td className="mono">{o.apiKey}</td>
-                    <td>{o.isCurrent ? <Badge text="Đang hoạt động" css="success" /> : <span className="muted">—</span>}</td>
-                    <td className="right">
-                      <button
-                        type="button"
-                        className="btn xs ghost"
-                        disabled={o.isCurrent}
-                        onClick={async () => {
-                          const r = await api.switchOrg(o.apiKey)
-                          setFlash({ ok: true, text: r.data.msg })
-                          loadAll()
-                        }}
-                      >
-                        Chuyển sang Tenant này
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Tên tổ chức</th><th>Mã kết nối</th><th>Trạng thái</th><th className="right">Chuyển đổi</th></tr></thead>
+                <tbody>
+                  {pgOrgs.pagedRows.map((o) => (
+                    <tr key={o.id} className={o.isCurrent ? 'selected' : ''} {...ROW}>
+                      <td><b>{o.name}</b></td>
+                      <td className="mono">{o.apiKey}</td>
+                      <td>{o.isCurrent ? <Badge text="Đang hoạt động" css="success" /> : <span className="muted">—</span>}</td>
+                      <td className="right">
+                        <button
+                          type="button"
+                          className="btn xs ghost"
+                          disabled={o.isCurrent}
+                          onClick={async () => {
+                            const r = await api.switchOrg(o.apiKey)
+                            setFlash({ ok: true, text: r.data.msg })
+                            loadAll()
+                          }}
+                        >
+                          Chuyển sang Tổ chức này
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <Pagination page={pgOrgs.page} pageSize={pgOrgs.pageSize} totalCount={pgOrgs.totalCount} onPage={pgOrgs.setPage} />
           </div>
         </>
