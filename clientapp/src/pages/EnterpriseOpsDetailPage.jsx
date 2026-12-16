@@ -1087,9 +1087,9 @@ export default function EnterpriseOpsDetailPage() {
                       </Field>
                       <Field label="Trạng thái License">
                         <select value={licQuotaEdit.status} onChange={e => setLicQuotaEdit({ ...licQuotaEdit, status: e.target.value })}>
-                          <option value="ACTIVE">ACTIVE</option>
-                          <option value="SUSPENDED">SUSPENDED</option>
-                          <option value="EXPIRED">EXPIRED</option>
+                          <option value="ACTIVE">Đang hoạt động</option>
+                          <option value="SUSPENDED">Tạm ngưng</option>
+                          <option value="EXPIRED">Hết hạn</option>
                         </select>
                       </Field>
                       <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
