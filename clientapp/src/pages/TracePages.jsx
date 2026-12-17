@@ -1099,7 +1099,7 @@ function QrBadgeSvg({ code }) {
     : <div className="qr-img" style={{ width: 168, height: 168 }} />
 }
 
-export function PublicTracePage() {
+export function PublicTracePage({ isPublicStandalone = false }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const [code, setCode] = useState(searchParams.get('code') || '89VGC2026001')
   const [samples, setSamples] = useState([])
@@ -1165,11 +1165,13 @@ export function PublicTracePage() {
           <div style={{ flex: 'none' }}>
             <button type="button" className="btn" onClick={() => doTrace(code)}>Tra cứu hành trình</button>
           </div>
-          <div style={{ flex: 'none' }}>
-            <Link to={`/recalls?q=${encodeURIComponent(res?.lotNo || res?.canNo || code)}`} className="btn ghost">
-              Mô phỏng Thu hồi Lô này →
-            </Link>
-          </div>
+          {!isPublicStandalone && (
+            <div style={{ flex: 'none' }}>
+              <Link to={`/recalls?q=${encodeURIComponent(res?.lotNo || res?.canNo || code)}`} className="btn ghost">
+                Mô phỏng Thu hồi Lô này →
+              </Link>
+            </div>
+          )}
         </div>
         {samples.length > 0 && (
           <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
@@ -1225,8 +1227,14 @@ export function PublicTracePage() {
                 {res.serialNo && <><dt>Serial tem</dt><dd className="mono">{res.serialNo}</dd></>}
                 {res.boxNo && <><dt>Mã hộp</dt><dd className="mono">{res.boxNo}</dd></>}
                 {res.canNo && <><dt>Mã thùng</dt><dd className="mono">{res.canNo}</dd></>}
-                {res.palletSscc && <><dt>Pallet SSCC-18</dt><dd className="mono"><Link to={`/pallets`}>{res.palletSscc}</Link></dd></>}
+                {res.palletSscc && <><dt>Pallet SSCC-18</dt><dd className="mono">{isPublicStandalone ? res.palletSscc : <Link to={`/pallets`}>{res.palletSscc}</Link>}</dd></>}
               </dl>
+              {res.videoUrl && (
+                <div style={{ marginBottom: 14 }}>
+                  <div className="muted" style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 6 }}>VIDEO GIỚI THIỆU &amp; HƯỚNG DẪN SẢN PHẨM</div>
+                  <video src={res.videoUrl} controls preload="metadata" style={{ width: '100%', maxHeight: 240, borderRadius: 10, background: '#0f172a' }} />
+                </div>
+              )}
 
               <WorkflowStepper
                 steps={GS1_STEPS}

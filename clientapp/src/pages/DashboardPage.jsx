@@ -161,6 +161,10 @@ export default function DashboardPage() {
         countLabel: pendingSups > 0 ? `(${pendingSups} chờ duyệt)` : 'NCC',
         status: pendingSups > 0 ? 'warn' : 'ok',
         route: '/supplier-portal',
+        passLabel: 'Bước 2 · Tạo Lô SX',
+        passRoute: '/units',
+        failLabel: 'Từ chối / Chờ bổ sung NCC',
+        failRoute: '/supplier-portal?tab=recalls',
       },
       {
         id: 'mt-b2',
@@ -185,6 +189,10 @@ export default function DashboardPage() {
         countLabel: pendingLots > 0 ? 'lô chờ KCS' : 'phiếu nhập TP',
         status: pendingLots > 0 ? 'warn' : 'ok',
         route: '/inv-bal-approval',
+        passLabel: 'Bước 4 · Đóng gói GS1',
+        passRoute: '/pallets',
+        failLabel: 'Khóa Lô NG / Thu hồi (/recalls)',
+        failRoute: '/recalls',
       },
       {
         id: 'mt-b4',
@@ -209,6 +217,10 @@ export default function DashboardPage() {
         countLabel: recalledCount > 0 ? 'cảnh báo thu hồi' : 'phiếu xuất ĐL',
         status: recalledCount > 0 ? 'danger' : 'ok',
         route: recalledCount > 0 ? '/recalls' : '/inv-out',
+        passLabel: 'Bước 6 · Xác thực NTD',
+        passRoute: '/pin-verify',
+        failLabel: 'Thu hồi khẩn cấp (/recalls)',
+        failRoute: '/recalls',
       },
       {
         id: 'mt-b6',
@@ -221,6 +233,10 @@ export default function DashboardPage() {
         countLabel: 'đã xác thực',
         status: 'ok',
         route: '/pin-verify',
+        passLabel: 'Bước 7 · Truy xuất & BI',
+        passRoute: '/reports?tab=bi',
+        failLabel: 'Cảnh báo giả / Sai PIN (/enterprise-ops)',
+        failRoute: '/enterprise-ops',
       },
       {
         id: 'mt-b7',

@@ -587,6 +587,28 @@ export default function App() {
       <VinaRowDetailHost />
       <RowDetailHost />
       <Routes>
+        {!authenticated && (
+          <Route
+            path="/trace"
+            element={
+              <div style={{ minHeight: '100dvh', background: '#f8fafc', padding: '18px 16px 40px' }}>
+                <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 16, padding: '10px 14px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span style={{ width: 32, height: 32, borderRadius: 8, background: '#00703c', color: '#fff', display: 'inline-grid', placeItems: 'center', fontWeight: 800, fontSize: 12 }}>MT</span>
+                      <div>
+                        <strong style={{ fontSize: 14, color: '#0f172a' }}>MiniTrace · Cổng Tra cứu Nguồn gốc Công khai</strong>
+                        <div className="muted" style={{ fontSize: 11.5 }}>Xác thực sản phẩm chính hãng theo chuẩn GS1</div>
+                      </div>
+                    </div>
+                    <a href={buildSsoLoginUrl()} className="btn ghost sm">Đăng nhập Nhân viên</a>
+                  </div>
+                  <PublicTracePage isPublicStandalone={true} />
+                </div>
+              </div>
+            }
+          />
+        )}
         <Route
           path="/"
           element={

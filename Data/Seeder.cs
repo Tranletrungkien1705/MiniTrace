@@ -27,6 +27,49 @@ public static class Seeder
         await SeedInventoryInBrandAsync(db);
         await SeedWave7EnterpriseDataAsync(db);
         await TraceClosingSeeder.SeedAsync(db);
+        await ScrubLegacyBrandStringsAsync(db);
+    }
+
+    /// <summary>Dọn sạch mọi chuỗi thương hiệu cũ (idocNet/eCore) còn sót trong dữ liệu DB đã seed từ các phiên bản trước.</summary>
+    private static async Task ScrubLegacyBrandStringsAsync(AppDbContext db)
+    {
+        var conn = db.Database.GetDbConnection();
+        var shouldClose = conn.State != System.Data.ConnectionState.Open;
+        if (shouldClose) await conn.OpenAsync();
+        try
+        {
+            var isPg = db.Database.IsNpgsql();
+            var schemaPrefix = isPg ? "minitrace." : "";
+            var targets = new (string Table, string Col)[]
+            {
+                ("Orgs", "Name"),
+                ("Products", "Manufacturer"),
+                ("Inv_InventoryBalanceSerial", "SerialNo"),
+                ("Inv_InventoryBalanceSerial", "SerialNo_Actual"),
+                ("Inv_InventoryBalanceSerial", "BoxNo"),
+                ("Inv_InventoryBalanceSerial", "Remark"),
+                ("Mst_NNT", "NNTFullName"),
+                ("Mst_NNT", "ContactEmail"),
+                ("Mst_Agent", "AgentName"),
+                ("Mst_Part", "PartName"),
+            };
+            foreach (var (tbl, col) in targets)
+            {
+                await using var cmd = conn.CreateCommand();
+                var pOld = cmd.CreateParameter(); pOld.ParameterName = "@old"; pOld.Value = "idocNet";
+                var pNew = cmd.CreateParameter(); pNew.ParameterName = "@rep"; pNew.Value = "VinaCore";
+                cmd.Parameters.Add(pOld);
+                cmd.Parameters.Add(pNew);
+                cmd.CommandText = isPg
+                    ? $"UPDATE {schemaPrefix}\"{tbl}\" SET \"{col}\" = regexp_replace(\"{col}\", 'idocnet', @rep, 'gi') WHERE \"{col}\" ILIKE '%idocnet%'"
+                    : $"UPDATE \"{tbl}\" SET \"{col}\" = REPLACE(\"{col}\", @old, @rep) WHERE LOWER(\"{col}\") LIKE '%idocnet%'";
+                try { await cmd.ExecuteNonQueryAsync(); } catch { }
+            }
+        }
+        finally
+        {
+            if (shouldClose) await conn.CloseAsync();
+        }
     }
 
     /// <summary>Nạp 14 sản phẩm GS1 và 16 đơn vị truy xuất phủ đủ 8 giai đoạn CTE/KDE.</summary>
