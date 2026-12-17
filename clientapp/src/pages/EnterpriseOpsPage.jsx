@@ -547,7 +547,9 @@ export default function EnterpriseOpsPage({ initialTab = 'verified' }) {
               <div className="f-item">
                 <label>Chọn Gói</label>
                 <select value={orderForm.packageCode} onChange={e => setOrderForm({ ...orderForm, packageCode: e.target.value })}>
-                  {packages.map(p => <option key={p.packageCode} value={p.packageCode}>{p.packageCode} — {p.name}</option>)}
+                  {packages.length > 0
+                    ? packages.map(p => <option key={p.packageCode} value={p.packageCode}>{p.packageCode} — {p.name}</option>)
+                    : <option value={orderForm.packageCode || 'INBRAND.PRO'}>{orderForm.packageCode || 'INBRAND.PRO'}</option>}
                 </select>
               </div>
               <div className="f-item"><label>MST</label><input value={orderForm.mst} onChange={e => setOrderForm({ ...orderForm, mst: e.target.value })} /></div>

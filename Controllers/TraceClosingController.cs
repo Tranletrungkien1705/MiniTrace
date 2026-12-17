@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniTrace.Models;
 using MiniTrace.Services;
@@ -9,6 +10,7 @@ namespace MiniTrace.Controllers;
 /// QueSync, MapIDInBox, ReportServer, MstNNT, OSInos) và 2 phân hệ P0 (bizSupplier.web &amp; ApprInvBal.Console).
 /// </summary>
 [ApiController]
+[Authorize]
 public class TraceClosingController(ITraceClosingService svc, ITraceExportService exportSvc) : ControllerBase
 {
     private const string XlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

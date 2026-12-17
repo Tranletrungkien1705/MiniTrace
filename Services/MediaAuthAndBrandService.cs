@@ -83,7 +83,7 @@ public class MediaLibraryService(AppDbContext db) : IMediaLibraryService
             var upper = dlCode.Trim().ToUpperInvariant();
             query = query.Where(f => f.DLCode == null || f.DLCode == "" || f.DLCode.ToUpper() == upper);
         }
-        return await query.OrderByDescending(f => f.IsRoot).ThenBy(f => f.FolderName).ToListAsync();
+        return await query.AsNoTracking().OrderByDescending(f => f.IsRoot).ThenBy(f => f.FolderName).ToListAsync();
     }
 
     /// <inheritdoc />
@@ -166,7 +166,7 @@ public class MediaLibraryService(AppDbContext db) : IMediaLibraryService
             var pat = $"%{q.Trim()}%";
             query = query.Where(f => EF.Functions.Like(f.FileName, pat) || (f.Title != null && EF.Functions.Like(f.Title, pat)));
         }
-        return await query.OrderByDescending(f => f.Id).Take(200).ToListAsync();
+        return await query.AsNoTracking().OrderByDescending(f => f.Id).Take(200).ToListAsync();
     }
 
     /// <inheritdoc />
@@ -274,7 +274,7 @@ public class ContactInquiryService(AppDbContext db) : IContactInquiryService
                 EF.Functions.Like(x.FullName, pat) ||
                 EF.Functions.Like(x.Subject, pat));
         }
-        return await query.OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync();
+        return await query.AsNoTracking().OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync();
     }
 
     /// <inheritdoc />
@@ -510,6 +510,6 @@ public class BrandPinService(AppDbContext db) : IBrandPinService
                 EF.Functions.Like(x.CustomerPhoneNo, pat) ||
                 (x.PartCode != null && EF.Functions.Like(x.PartCode, pat)));
         }
-        return await query.OrderByDescending(x => x.ActivatedAt).Take(100).ToListAsync();
+        return await query.AsNoTracking().OrderByDescending(x => x.ActivatedAt).Take(100).ToListAsync();
     }
 }

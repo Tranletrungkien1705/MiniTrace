@@ -242,7 +242,9 @@ function PackPalletModal({ serials, invs, agents, onClose, onSaved }) {
         </Field>
         <Field label="Kho thực hiện">
           <select value={invCode} onChange={(e) => setInvCode(e.target.value)}>
-            {invs.map((i) => <option key={i.invCode} value={i.invCode}>{i.invCode} — {i.invName}</option>)}
+            {invs.length > 0
+              ? invs.map((i) => <option key={i.invCode} value={i.invCode}>{i.invCode} — {i.invName}</option>)
+              : <option value={invCode || 'HUNGYEN'}>{invCode || 'HUNGYEN'}</option>}
           </select>
         </Field>
         <Field label="Đại lý dự kiến (tùy chọn)">

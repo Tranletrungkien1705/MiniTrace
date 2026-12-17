@@ -516,7 +516,7 @@ export default function App() {
 
   useEffect(() => {
     if (authenticated) {
-      try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      try { sessionStorage.removeItem('vc_sso_retried') } catch (err) { console.warn('Không thể xóa vc_sso_retried:', err) }
       return
     }
     if (isPublicRoute || !checked) return
@@ -527,12 +527,14 @@ export default function App() {
     try {
       if (sessionStorage.getItem('vc_sso_retried') !== '1') {
         const t = setTimeout(() => {
-          try { sessionStorage.setItem('vc_sso_retried', '1') } catch {}
+          try { sessionStorage.setItem('vc_sso_retried', '1') } catch (err) { console.warn('Không thể lưu vc_sso_retried:', err) }
           startSsoLogin()
         }, 1200)
         return () => clearTimeout(t)
       }
-    } catch {}
+    } catch (err) {
+      console.warn('Không thể truy cập sessionStorage cho SSO retry:', err)
+    }
   }, [isPublicRoute, checked, authenticated, ssoError, startSsoLogin])
 
   useEffect(() => {

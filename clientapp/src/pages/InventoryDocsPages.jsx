@@ -216,7 +216,9 @@ export function InvInFGPage() {
           <div className="row" style={{ marginTop: 10, alignItems: 'flex-end' }}>
             <Field label="Kho nhận nhập">
               <select value={importInv} onChange={(e) => setImportInv(e.target.value)}>
-                {invs.map((i) => <option key={i.invCode} value={i.invCode}>{i.invCode} — {i.invName}</option>)}
+                {invs.length > 0
+                  ? invs.map((i) => <option key={i.invCode} value={i.invCode}>{i.invCode} — {i.invName}</option>)
+                  : <option value={importInv || 'HUNGYEN'}>{importInv || 'HUNGYEN'}</option>}
               </select>
             </Field>
             <div style={{ flex: 'none', display: 'flex', gap: 8 }}>

@@ -238,7 +238,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         if (!string.IsNullOrWhiteSpace(flagBlock)) query = query.Where(x => x.FlagBlock == flagBlock.Trim());
 
         var total = await query.CountAsync();
-        var items = await query.OrderByDescending(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
 
         var allStats = await db.InvVerifiedIds.AsNoTracking()
             .GroupBy(_ => 1)
@@ -582,7 +582,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         if (!string.IsNullOrWhiteSpace(invCode)) query = query.Where(x => x.InvCode == invCode.Trim());
 
         var total = await query.CountAsync();
-        var items = await query.OrderByDescending(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         var distinctBoxes = await db.MapIdInBoxes.AsNoTracking().Where(x => x.FlagActive == "1").Select(x => x.BoxNo).Distinct().CountAsync();
         return new PagedResult<MapIdInBox>(items, total, page, pageSize, new { totalMappings = total, distinctBoxes });
     }
@@ -802,7 +802,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
             var term = q.Trim();
             query = query.Where(n => EF.Functions.Like(n.MST, $"%{term}%") || EF.Functions.Like(n.NNTFullName, $"%{term}%"));
         }
-        return await query.OrderBy(n => n.MST).ToListAsync();
+        return await query.AsNoTracking().OrderBy(n => n.MST).ToListAsync();
     }
 
     public async Task<PagedResult<object>> ReportInvoicesAsync(int page, int pageSize)
@@ -878,7 +878,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
                 (n.GLN != null && EF.Functions.Like(n.GLN, $"%{term}%")));
         }
         var total = await query.CountAsync();
-        var items = await query.OrderBy(n => n.MST).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderBy(n => n.MST).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new PagedResult<MstNnt>(items, total, page, pageSize);
     }
 
@@ -1123,7 +1123,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
             query = query.Where(s => s.OnboardingStatus == status.Trim().ToUpperInvariant());
 
         var total = await query.CountAsync();
-        var items = await query.OrderByDescending(s => s.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(s => s.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new PagedResult<MstSupplier>(items, total, page, pageSize);
     }
 
@@ -1207,7 +1207,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(l => l.ApprovalStatus == status.Trim().ToUpperInvariant());
 
         var total = await query.CountAsync();
-        var items = await query.OrderByDescending(l => l.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(l => l.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new PagedResult<SupplierLotSubmission>(items, total, page, pageSize);
     }
 
@@ -1279,7 +1279,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
             query = query.Where(a => a.Status == status.Trim().ToUpperInvariant());
 
         var total = await query.CountAsync();
-        var items = await query.OrderByDescending(a => a.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(a => a.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new PagedResult<SupplierAsnShipment>(items, total, page, pageSize);
     }
 
@@ -1367,7 +1367,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(r => r.Status == status.Trim().ToUpperInvariant());
 
         var total = await query.CountAsync();
-        var items = await query.OrderByDescending(r => r.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(r => r.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return new PagedResult<SupplierRecallResponse>(items, total, page, pageSize);
     }
 
@@ -1465,7 +1465,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         }
 
         var total = await query.CountAsync();
-        var items = await query.OrderBy(l => l.InvCode).ThenBy(l => l.PartCode)
+        var items = await query.AsNoTracking().OrderBy(l => l.InvCode).ThenBy(l => l.PartCode)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
 
         var header = await db.InvBalanceApprovalPeriods.AsNoTracking()

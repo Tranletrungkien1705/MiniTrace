@@ -239,27 +239,37 @@ function MstPartFormModal({ initial, lookups, onClose, onSaved }) {
         <Field label="Tên tiếng Anh *"><input value={f.partNameFS} onChange={(e) => setF({ ...f, partNameFS: e.target.value })} /></Field>
         <Field label="Loại SP">
           <select value={f.partType} onChange={(e) => setF({ ...f, partType: e.target.value })}>
-            {lookups.partTypes.map((x) => <option key={x.partType} value={x.partType}>{x.partType} — {x.partTypeName}</option>)}
+            {lookups.partTypes.length > 0
+              ? lookups.partTypes.map((x) => <option key={x.partType} value={x.partType}>{x.partType} — {x.partTypeName}</option>)
+              : <option value={f.partType || 'SANPHAM'}>{f.partType || 'SANPHAM'}</option>}
           </select>
         </Field>
         <Field label="Nhóm vật liệu">
           <select value={f.pmType} onChange={(e) => setF({ ...f, pmType: e.target.value })}>
-            {lookups.partMaterialTypes.map((x) => <option key={x.pmType} value={x.pmType}>{x.pmType} — {x.pmTypeName}</option>)}
+            {lookups.partMaterialTypes.length > 0
+              ? lookups.partMaterialTypes.map((x) => <option key={x.pmType} value={x.pmType}>{x.pmType} — {x.pmTypeName}</option>)
+              : <option value={f.pmType || 'SENVOI'}>{f.pmType || 'SENVOI'}</option>}
           </select>
         </Field>
         <Field label="Thương hiệu (Brand)">
           <select value={f.brandCode} onChange={(e) => setF({ ...f, brandCode: e.target.value })}>
-            {lookups.brands.map((x) => <option key={x.brandCode} value={x.brandCode}>{x.brandCode} — {x.brandName}</option>)}
+            {lookups.brands.length > 0
+              ? lookups.brands.map((x) => <option key={x.brandCode} value={x.brandCode}>{x.brandCode} — {x.brandName}</option>)
+              : <option value={f.brandCode || 'VIGLACERA'}>{f.brandCode || 'VIGLACERA'}</option>}
           </select>
         </Field>
         <Field label="ĐVT Chuẩn">
           <select value={f.partUnitCodeStd} onChange={(e) => setF({ ...f, partUnitCodeStd: e.target.value })}>
-            {lookups.partUnits.map((x) => <option key={x.partUnitCode} value={x.partUnitCode}>{x.partUnitCode} — {x.partUnitName}</option>)}
+            {lookups.partUnits.length > 0
+              ? lookups.partUnits.map((x) => <option key={x.partUnitCode} value={x.partUnitCode}>{x.partUnitCode} — {x.partUnitName}</option>)
+              : <option value={f.partUnitCodeStd || 'CAI'}>{f.partUnitCodeStd || 'CAI'}</option>}
           </select>
         </Field>
         <Field label="ĐVT Mặc định">
           <select value={f.partUnitCodeDefault} onChange={(e) => setF({ ...f, partUnitCodeDefault: e.target.value })}>
-            {lookups.partUnits.map((x) => <option key={x.partUnitCode} value={x.partUnitCode}>{x.partUnitCode} — {x.partUnitName}</option>)}
+            {lookups.partUnits.length > 0
+              ? lookups.partUnits.map((x) => <option key={x.partUnitCode} value={x.partUnitCode}>{x.partUnitCode} — {x.partUnitName}</option>)
+              : <option value={f.partUnitCodeDefault || 'CAI'}>{f.partUnitCodeDefault || 'CAI'}</option>}
           </select>
         </Field>
         <Field label="Tồn tối thiểu"><input type="number" value={f.qtyMinSt} onChange={(e) => setF({ ...f, qtyMinSt: e.target.value })} /></Field>
@@ -651,7 +661,9 @@ function DealerFormModal({ initial, invs, onClose, onSaved }) {
         <Field label="Đơn vị cha"><input value={f.dlCodeParent} onChange={(e) => setF({ ...f, dlCodeParent: e.target.value })} /></Field>
         <Field label="Kho mặc định">
           <select value={f.invCode} onChange={(e) => setF({ ...f, invCode: e.target.value })}>
-            {invs.map((i) => <option key={i.invCode} value={i.invCode}>{i.invCode} — {i.invName}</option>)}
+            {invs.length > 0
+              ? invs.map((i) => <option key={i.invCode} value={i.invCode}>{i.invCode} — {i.invName}</option>)
+              : <option value={f.invCode || 'HUNGYEN'}>{f.invCode || 'HUNGYEN'}</option>}
           </select>
         </Field>
         <Field label="Nhóm SP"><input value={f.pmType} onChange={(e) => setF({ ...f, pmType: e.target.value })} /></Field>

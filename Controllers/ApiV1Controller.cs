@@ -12,6 +12,7 @@ namespace MiniTrace.Controllers;
 /// DTO phẳng, POST/PUT lưu đủ cột & GET projection trả đủ cột (chống lỗi câm §12).
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/v1")]
 [Produces("application/json")]
 public class ApiV1Controller(
@@ -573,7 +574,7 @@ public class ApiV1Controller(
         if (!string.IsNullOrWhiteSpace(agentCode)) { var u = agentCode.Trim().ToUpperInvariant(); q = q.Where(x => x.AgentCode != null && x.AgentCode.ToUpper() == u); }
         if (!string.IsNullOrWhiteSpace(invCode)) { var u = invCode.Trim().ToUpperInvariant(); q = q.Where(x => x.InvCode.ToUpper() == u); }
 
-        var list = await q.OrderByDescending(x => x.Id).Take(200).ToListAsync();
+        var list = await q.AsNoTracking().OrderByDescending(x => x.Id).Take(200).ToListAsync();
         return Ok(list.Select(ToSerialDto));
     }
 
@@ -662,7 +663,7 @@ public class ApiV1Controller(
                 || (x.AgentCode != null && EF.Functions.Like(x.AgentCode, pat))
                 || (x.DocNo != null && EF.Functions.Like(x.DocNo, pat)));
         }
-        var items = await query.OrderByDescending(x => x.Id).Take(300).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(x => x.Id).Take(300).ToListAsync();
         return Ok(new { count = items.Count, items });
     }
 
@@ -781,7 +782,7 @@ public class ApiV1Controller(
         var q = db.InvTransactions.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(invCode)) { var u = invCode.Trim().ToUpperInvariant(); q = q.Where(x => x.InvCode.ToUpper() == u); }
         if (!string.IsNullOrWhiteSpace(partCode)) { var u = partCode.Trim().ToUpperInvariant(); q = q.Where(x => x.PartCode.ToUpper() == u); }
-        var list = await q.OrderByDescending(x => x.Id).Take(200).ToListAsync();
+        var list = await q.AsNoTracking().OrderByDescending(x => x.Id).Take(200).ToListAsync();
         return Ok(list.Select(t => new
         {
             t.Id, t.AutoId, t.InvCode, t.PartCode,
@@ -1624,7 +1625,7 @@ public class ApiV1Controller(
             var pat = $"%{q.Trim()}%";
             query = query.Where(s => EF.Functions.Like(s.SerialNo_Actual, pat) || EF.Functions.Like(s.SecretNo, pat));
         }
-        var items = await query.OrderByDescending(x => x.Id).Take(200).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(x => x.Id).Take(200).ToListAsync();
         return Ok(items.Select(s => new { s.Id, s.SerialNo_Actual, s.SecretNo, s.Remark, s.LogLUDTime, s.LogLUBy, s.CreateBy, s.UpdateBy }));
     }
 
@@ -1691,7 +1692,7 @@ public class ApiV1Controller(
         }
         if (!string.IsNullOrWhiteSpace(invCode)) { var u = invCode.Trim().ToUpperInvariant(); q = q.Where(x => x.InvCode.ToUpper() == u); }
         if (!string.IsNullOrWhiteSpace(partCode)) { var u = partCode.Trim().ToUpperInvariant(); q = q.Where(x => x.PartCode.ToUpper() == u); }
-        var rows = await q.OrderByDescending(x => x.InvBalMonth).ThenBy(x => x.InvCode).ThenBy(x => x.PartCode).Take(200).ToListAsync();
+        var rows = await q.AsNoTracking().OrderByDescending(x => x.InvBalMonth).ThenBy(x => x.InvCode).ThenBy(x => x.PartCode).Take(200).ToListAsync();
         return Ok(rows.Select(x => new
         {
             x.Id, x.InvBalMonth, x.InvCode, x.PartCode, x.QtyInvBegin, x.QtyIn, x.QtyOut, x.QtyInvEnd,

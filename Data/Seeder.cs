@@ -63,7 +63,14 @@ public static class Seeder
                 cmd.CommandText = isPg
                     ? $"UPDATE {schemaPrefix}\"{tbl}\" SET \"{col}\" = regexp_replace(\"{col}\", 'idocnet', @rep, 'gi') WHERE \"{col}\" ILIKE '%idocnet%'"
                     : $"UPDATE \"{tbl}\" SET \"{col}\" = REPLACE(\"{col}\", @old, @rep) WHERE LOWER(\"{col}\") LIKE '%idocnet%'";
-                try { await cmd.ExecuteNonQueryAsync(); } catch { }
+                try
+                {
+                    await cmd.ExecuteNonQueryAsync();
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning($"[MiniTrace.Seeder] Bỏ qua dọn chuỗi cũ cho {tbl}.{col}: {ex.Message}");
+                }
             }
         }
         finally

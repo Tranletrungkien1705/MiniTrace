@@ -217,7 +217,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         if (!string.IsNullOrEmpty(invUpper))
             q = q.Where(x => x.InvCode.ToUpper() == invUpper);
 
-        var balances = await q.OrderByDescending(x => x.CreateDTime).ThenBy(x => x.InvCode).ThenBy(x => x.PartCode).ToListAsync();
+        var balances = await q.AsNoTracking().OrderByDescending(x => x.CreateDTime).ThenBy(x => x.InvCode).ThenBy(x => x.PartCode).ToListAsync();
         var parts = (await db.MstParts.AsNoTracking().ToListAsync())
             .GroupBy(p => U(p.PartCode)).ToDictionary(g => g.Key, g => g.First());
         var invs = (await db.MstInventories.AsNoTracking().ToListAsync())
@@ -287,7 +287,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             serialQuery = serialQuery.Where(s => s.PartCode.ToUpper() == partUpper);
         if (!string.IsNullOrEmpty(agentUpper))
             serialQuery = serialQuery.Where(s => s.AgentCode != null && s.AgentCode.ToUpper() == agentUpper);
-        var serials = await serialQuery.ToListAsync();
+        var serials = await serialQuery.AsNoTracking().ToListAsync();
 
         var parts = (await db.MstParts.AsNoTracking().ToListAsync())
             .GroupBy(p => U(p.PartCode)).ToDictionary(g => g.Key, g => g.First());
@@ -2113,7 +2113,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             var st = U(status);
             q = q.Where(x => x.IF_InvOutFGStatus.ToUpper() == st);
         }
-        return await q.OrderByDescending(x => x.Id).Take(100).ToListAsync();
+        return await q.AsNoTracking().OrderByDescending(x => x.Id).Take(100).ToListAsync();
     }
 
     public async Task<InvFInventoryOutFGVm?> GetInvOutFGForApproveAsync(string? ifInvOutFGNo)
@@ -2253,7 +2253,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             var st = U(status);
             q = q.Where(x => x.IF_InvInFGStatus.ToUpper() == st);
         }
-        return await q.OrderByDescending(x => x.Id).Take(100).ToListAsync();
+        return await q.AsNoTracking().OrderByDescending(x => x.Id).Take(100).ToListAsync();
     }
 
     public async Task<InvFInventoryInFGVm?> GetInvInFGAsync(string? ifInvInFGNo)
@@ -3876,7 +3876,7 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
             q = q.Where(x => matchedNos.Contains(x.IF_InvInFGNo.ToUpper()));
         }
         var totalCount = await q.CountAsync();
-        var items = await q.OrderByDescending(x => x.CreateDTime).ThenByDescending(x => x.Id)
+        var items = await q.AsNoTracking().OrderByDescending(x => x.CreateDTime).ThenByDescending(x => x.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();

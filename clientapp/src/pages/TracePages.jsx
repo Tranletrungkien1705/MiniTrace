@@ -697,7 +697,11 @@ export function TraceProductsPage() {
   const saveCustomPhoto = (prodId, dataUrl) => {
     setCustomPhotos((prev) => {
       const next = { ...prev, [prodId]: dataUrl }
-      try { window.localStorage.setItem('mt_product_photos_v1', JSON.stringify(next)) } catch {}
+      try {
+        window.localStorage.setItem('mt_product_photos_v1', JSON.stringify(next))
+      } catch (err) {
+        console.warn('Không thể lưu cache ảnh sản phẩm vào localStorage:', err)
+      }
       return next
     })
   }
@@ -905,7 +909,9 @@ function ProductDetailDrawer({ product, imageSrc, onChangePhoto, onClose, onSave
           dataBase64: dataUrl,
           actor: 'admin',
         })
-      } catch {}
+      } catch (err) {
+        setErr(err?.message ? `Ảnh đã xem trước cục bộ nhưng chưa lưu lên máy chủ: ${err.message}` : 'Không thể đồng bộ ảnh lên thư viện Media.')
+      }
     }
     reader.readAsDataURL(file)
   }

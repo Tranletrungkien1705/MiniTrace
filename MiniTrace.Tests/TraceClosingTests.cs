@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -9,6 +12,8 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using MiniTrace.Controllers;
 using MiniTrace.Data;
 using MiniTrace.Services;
@@ -32,6 +37,20 @@ public class TraceClosingTests
         }
     }
 
+    private sealed class AlwaysAuthHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options,
+        ILoggerFactory logger,
+        UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            var claims = new[] { new Claim("sub", "tester"), new Claim("name", "tester"), new Claim("role", "Admin") };
+            var identity = new ClaimsIdentity(claims, "TestScheme", "name", "role");
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), "TestScheme")));
+        }
+    }
+
     private static async Task<(WebApplication app, HttpClient client, SqliteConnection conn)> StartServerAsync()
     {
         var conn = new SqliteConnection("DataSource=:memory:");
@@ -52,6 +71,12 @@ public class TraceClosingTests
         builder.Services.AddScoped<IBrandPinService, BrandPinService>();
         builder.Services.AddScoped<ITraceExportService, TraceExportService>();
         builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
+        builder.Services.AddAuthentication(o =>
+        {
+            o.DefaultAuthenticateScheme = "TestScheme";
+            o.DefaultChallengeScheme = "TestScheme";
+        }).AddScheme<AuthenticationSchemeOptions, AlwaysAuthHandler>("TestScheme", _ => { });
+        builder.Services.AddAuthorization();
         builder.Services.AddControllers().AddApplicationPart(typeof(TraceClosingController).Assembly);
 
         var app = builder.Build();
@@ -62,6 +87,8 @@ public class TraceClosingTests
             await Seeder.SeedAsync(db); // kiểm chứng idempotent
         }
 
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.MapControllers();
         await app.StartAsync();
         var addr = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();

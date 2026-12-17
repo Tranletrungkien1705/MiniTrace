@@ -579,12 +579,16 @@ function UpsertBalanceMonthModal({ parts, invs, defaultMonth, onClose, onSaved }
         <Field label="Tháng chốt"><input type="month" value={f.invBalMonth} onChange={(e) => setF({ ...f, invBalMonth: e.target.value })} /></Field>
         <Field label="Kho hàng">
           <select value={f.invCode} onChange={(e) => setF({ ...f, invCode: e.target.value })}>
-            {invs.map((i) => <option key={i.invCode} value={i.invCode}>{i.invCode}</option>)}
+            {invs.length > 0
+              ? invs.map((i) => <option key={i.invCode} value={i.invCode}>{i.invCode}</option>)
+              : <option value={f.invCode || 'HUNGYEN'}>{f.invCode || 'HUNGYEN'}</option>}
           </select>
         </Field>
         <Field label="Mã sản phẩm">
           <select value={f.partCode} onChange={(e) => setF({ ...f, partCode: e.target.value })}>
-            {parts.map((p) => <option key={p.partCode} value={p.partCode}>{p.partCode} — {p.partName}</option>)}
+            {parts.length > 0
+              ? parts.map((p) => <option key={p.partCode} value={p.partCode}>{p.partCode} — {p.partName}</option>)
+              : <option value={f.partCode || ''}>{f.partCode || 'Chưa có sản phẩm'}</option>}
           </select>
         </Field>
         <Field label="Tồn đầu kỳ"><input type="number" value={f.qtyInvBegin} onChange={(e) => setF({ ...f, qtyInvBegin: e.target.value })} /></Field>

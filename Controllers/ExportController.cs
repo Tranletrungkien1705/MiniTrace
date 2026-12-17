@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniTrace.Services;
 
 namespace MiniTrace.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/v1/export")]
 public class ExportController(ITraceExportService svc, IInventoryReportAndSerialService invSvc) : ControllerBase
 {
