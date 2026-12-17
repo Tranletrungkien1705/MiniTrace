@@ -136,7 +136,8 @@ static async Task InitializeDatabaseAsync(IServiceProvider services, Microsoft.E
 {
     using var scope = services.CreateScope();
     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
-    logger.LogInformation("Khá»Ÿi táº¡o cÆ¡ sá»Ÿ dá»¯ liá»‡u MiniTrace hoĂ n táº¥t.");
+    await services.GetRequiredService<MiniTrace.Endpoints.LotGenealogyStore>().EnsureInitializedAsync();
+    logger.LogInformation("Khởi tạo cơ sở dữ liệu MiniTrace hoàn tất.");
 }
 
 if (usePostgres && !app.Environment.IsEnvironment("Testing"))

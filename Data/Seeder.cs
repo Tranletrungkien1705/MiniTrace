@@ -1082,6 +1082,67 @@ public static class Seeder
             );
             await db.SaveChangesAsync();
         }
+
+        // 10. Serial chi tiết Nhập/Xuất kho TP + Nhật ký thay thế thùng/hộp + Ngoại lệ thùng ĐLC
+        var seededSerials = await db.InvBalanceSerials.AsNoTracking().OrderBy(s => s.Id).Take(6).ToListAsync();
+        if (seededSerials.Count > 0 && !await db.InvInFGInstSerials.AnyAsync())
+        {
+            foreach (var s in seededSerials)
+            {
+                db.InvInFGInstSerials.Add(new InvFInventoryInFGInstSerial
+                {
+                    IF_InvInFGNo = "IN20260001",
+                    PartCode = s.PartCode,
+                    SerialNo = s.SerialNo_Actual,
+                    IF_InvInFGISStatus = "APPROVE",
+                    LogLUDTime = nowStr,
+                    LogLUBy = "kcs01",
+                    CreateBy = "kcs01"
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        if (seededSerials.Count > 0 && !await db.InvOutFGInstSerials.AnyAsync())
+        {
+            foreach (var s in seededSerials.Take(3))
+            {
+                db.InvOutFGInstSerials.Add(new InvFInventoryOutFGInstSerial
+                {
+                    IF_InvOutFGNo = "OUT20260001",
+                    PartCode = s.PartCode,
+                    SerialNo = s.SerialNo,
+                    SerialNo_Actual = s.SerialNo_Actual,
+                    IF_InvOutFGISStatus = "APPROVE",
+                    LogLUDTime = nowStr,
+                    LogLUBy = "kcs01",
+                    CreateBy = "kcs01"
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        if (!await db.InvCanBoxReplaceLogs.AnyAsync())
+        {
+            db.InvCanBoxReplaceLogs.Add(new InvCanBoxReplaceLog
+            {
+                DTimeImport = DateTime.Now.AddDays(-1).ToString("yyyyMMdd.HHmmss.fff"),
+                ReplaceType = "CAN",
+                CodeCurr = "THU-2026-0099",
+                CodeNew = "THU-2026-0001",
+                AffectedSerialCount = 12,
+                InputStatus = "1",
+                ReplacedBy = "kcs01",
+                ReplacedAt = DateTime.Now.AddDays(-1)
+            });
+            await db.SaveChangesAsync();
+        }
+        if (!await db.InvCanDlcs.AnyAsync())
+        {
+            db.InvCanDlcs.AddRange(
+                new InvInventoryCanDlc { CanNo = "THU-DLC-20260001", LogLUDTime = DateTime.Now, LogLUBy = "kcs01" },
+                new InvInventoryCanDlc { CanNo = "THU-TS-20260001", LogLUDTime = DateTime.Now, LogLUBy = "kcs02" }
+            );
+            await db.SaveChangesAsync();
+        }
     }
 
     private static async Task MigratePostgresAsync(AppDbContext db)
