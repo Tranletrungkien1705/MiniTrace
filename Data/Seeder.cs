@@ -237,7 +237,8 @@ public static class Seeder
                         var alterSql = $"ALTER TABLE \"{tableName}\" ADD COLUMN \"{colName}\" {sqlType}{notNull}";
                         using var alterCmd = conn.CreateCommand();
                         alterCmd.CommandText = alterSql;
-                        try { await alterCmd.ExecuteNonQueryAsync(); } catch { }
+                        try { await alterCmd.ExecuteNonQueryAsync(); }
+                        catch (Exception ex) { Console.Error.WriteLine($"[MiniTrace.Seeder] Skip SQLite ALTER {tableName}.{colName}: {ex.Message}"); }
                     }
                 }
             }
@@ -1139,7 +1140,8 @@ public static class Seeder
             {
                 await using var cmd = conn.CreateCommand();
                 cmd.CommandText = s;
-                try { await cmd.ExecuteNonQueryAsync(); } catch { }
+                try { await cmd.ExecuteNonQueryAsync(); }
+                catch (Exception ex) { Console.Error.WriteLine($"[MiniTrace.Seeder] Skip Postgres DDL statement: {ex.Message}"); }
             }
         }
         finally

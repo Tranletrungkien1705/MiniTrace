@@ -11,6 +11,7 @@ import { SerialBalancePage, SerialScanWorkspacePage, CanBoxReplacePage, SecretsA
 import PalletHierarchyPage from './pages/PalletHierarchyPage'
 import PalletDetailPage from './pages/PalletDetailPage'
 import RecallImpactPage from './pages/RecallImpactPage'
+import LotGenealogyPage from './pages/LotGenealogyPage'
 import { InvInFGPage, InvOutFGPage } from './pages/InventoryDocsPages'
 import InventoryFgDetailPage from './pages/InventoryFgDetailPage'
 import ReportsPage from './pages/ReportsPage'
@@ -63,6 +64,7 @@ const NAV_MODULES = [
       { to: '/inv-in', label: 'Nhập kho Thành phẩm FG', icon: 'inbox', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
 
       { to: '/inv-out', label: 'B5. Xuất hàng đến Đại lý', icon: 'car', section: 'Giai đoạn 3 · Xuất đại lý & Thu hồi' },
+      { to: '/lot-genealogy', label: 'Phả hệ Lô hàng & Diễn tập Mock Recall 1-Click', icon: 'layers', section: 'Giai đoạn 3 · Xuất đại lý & Thu hồi' },
       { to: '/recalls', label: 'B5. Chặn Lô NG & Thu hồi', icon: 'alert', section: 'Giai đoạn 3 · Xuất đại lý & Thu hồi' },
       { to: '/pin-verify', label: 'B6. Xác thực PIN & Bảo hành', icon: 'key', section: 'Giai đoạn 3 · Xuất đại lý & Thu hồi' },
       { to: '/enterprise-ops?tab=verified', label: 'Tem xác thực & Quét', icon: 'qr', section: 'Giai đoạn 3 · Xuất đại lý & Thu hồi' },
@@ -119,6 +121,7 @@ const NAV_MODULES = [
     icon: 'qr',
     items: [
       { to: '/trace', label: 'Tra cứu QR công khai', icon: 'qr' },
+      { to: '/lot-genealogy', label: 'Phả hệ Lô hàng & Mock Recall 1-Click', icon: 'layers' },
       { to: '/enterprise-ops?tab=verified', label: 'Tem xác thực & Quét', icon: 'qr' },
       { to: '/recalls', label: 'Mô phỏng Thu hồi & Phạm vi', icon: 'alert' },
       { to: '/pin-verify', label: 'Xác thực PIN & Bảo hành', icon: 'key' },
@@ -600,6 +603,7 @@ export default function App() {
           <Route path="units" element={<TraceUnitsPage />} />
           <Route path="products" element={<TraceProductsPage />} />
           <Route path="trace" element={<PublicTracePage />} />
+          <Route path="lot-genealogy" element={<LotGenealogyPage />} />
           <Route path="recalls" element={<RecallImpactPage />} />
           <Route path="pallets" element={<PalletHierarchyPage />} />
           <Route path="pallets/:sscc" element={<PalletDetailPage />} />

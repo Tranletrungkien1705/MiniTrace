@@ -31,17 +31,20 @@ public sealed class TraceExportService(AppDbContext db, ITenantContext tenant) :
     public async Task<byte[]> ExportTraceExcelAsync()
     {
         var units = await db.Units
+            .AsNoTracking()
             .Include(u => u.Product)
             .Include(u => u.Events)
             .OrderByDescending(u => u.CreatedAt)
             .ToListAsync();
 
         var serials = await db.InvBalanceSerials
+            .AsNoTracking()
             .OrderByDescending(s => s.Id)
             .Take(2000)
             .ToListAsync();
 
         var events = await db.Events
+            .AsNoTracking()
             .Include(e => e.Unit)
             .ThenInclude(u => u.Product)
             .OrderByDescending(e => e.OccurredAt)
@@ -127,12 +130,14 @@ public sealed class TraceExportService(AppDbContext db, ITenantContext tenant) :
         var orgName = await ResolveOrgNameAsync();
         var prodCount = await db.Products.CountAsync();
         var units = await db.Units
+            .AsNoTracking()
             .Include(u => u.Product)
             .Include(u => u.Events)
             .OrderByDescending(u => u.CreatedAt)
             .Take(80)
             .ToListAsync();
         var serials = await db.InvBalanceSerials
+            .AsNoTracking()
             .OrderByDescending(s => s.Id)
             .Take(80)
             .ToListAsync();
@@ -367,7 +372,7 @@ public sealed class TraceExportService(AppDbContext db, ITenantContext tenant) :
 
     private async Task<string> ResolveOrgNameAsync()
     {
-        var org = await db.Orgs.FirstOrDefaultAsync(o => o.Id == tenant.OrgId);
+        var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == tenant.OrgId);
         return org?.Name ?? "MiniTrace GS1";
     }
 

@@ -36,7 +36,8 @@ public static class TraceClosingSeeder
             {
                 await using var cmd = conn.CreateCommand();
                 cmd.CommandText = sql;
-                try { await cmd.ExecuteNonQueryAsync(); } catch { }
+                try { await cmd.ExecuteNonQueryAsync(); }
+                catch (Exception ex) { Console.Error.WriteLine($"[MiniTrace.TraceClosingSeeder] Skip index creation: {ex.Message}"); }
             }
         }
         finally

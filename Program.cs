@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniTrace.Data;
+using MiniTrace.Endpoints;
 using MiniTrace.Models;
 using MiniTrace.Services;
 using Serilog;
@@ -40,6 +41,7 @@ builder.Services.AddScoped<IAccountAuthService, AccountAuthService>();
 builder.Services.AddScoped<IBrandPinService, BrandPinService>();
 builder.Services.AddScoped<ITraceExportService, TraceExportService>();
 builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
+builder.Services.AddSingleton(new LotGenealogyStore(usePostgres ? DbUtil.ToNpgsql(conn) : conn));
 builder.Services.AddMiniTraceVinaPlatform(conn);
 builder.Services.AddHttpClient();   // Ä‘á»“ng bá»™ danh má»¥c tá»« MiniPIM & MiniSSO OIDC
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
@@ -324,6 +326,7 @@ app.MapPost("/api/import/units", async (List<ImportTraceUnitDto> rows, AppDbCont
 }).RequireAuthorization("AuthOrApiKey");
 
 app.UseVinaCorePlatform();
+app.MapLotGenealogyEndpoints();
 app.MapControllers();
 app.MapFallbackToFile("index.html").AllowAnonymous();
 app.Run();

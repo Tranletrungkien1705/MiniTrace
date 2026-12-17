@@ -1742,7 +1742,7 @@ public class ApiV1Controller(
     [HttpGet("orgs")]
     public async Task<IActionResult> ListOrgs()
     {
-        var orgs = await db.Orgs.IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
+        var orgs = await db.Orgs.IgnoreQueryFilters().AsNoTracking().OrderBy(o => o.CreatedAt).ToListAsync();
         Request.Cookies.TryGetValue(TenantContext.CookieName, out var curKey);
         curKey ??= TenantContext.DefaultApiKey;
         return Ok(new
@@ -1762,7 +1762,7 @@ public class ApiV1Controller(
             Response.Cookies.Delete("org_name");
             return Ok(new { ok = true, apiKey = TenantContext.DefaultApiKey, msg = "Đã đặt lại về tổ chức mặc định." });
         }
-        var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.ApiKey == r.ApiKey.Trim());
+        var org = await db.Orgs.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(o => o.ApiKey == r.ApiKey.Trim());
         if (org == null) return NotFound(new { error = "Không tìm thấy tổ chức." });
         var opts = new CookieOptions { IsEssential = true, Expires = DateTimeOffset.UtcNow.AddDays(30) };
         Response.Cookies.Append(TenantContext.CookieName, org.ApiKey, opts);

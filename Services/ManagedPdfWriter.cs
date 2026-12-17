@@ -108,9 +108,10 @@ public sealed class ManagedPdfWriter : IDisposable
             {
                 GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 // Font resolver already locked by host/platform.
+                Console.Error.WriteLine($"[ManagedPdfWriter] Font resolver already initialized: {ex.Message}");
             }
             _fontResolverInitialized = true;
         }

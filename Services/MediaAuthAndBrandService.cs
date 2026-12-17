@@ -214,9 +214,10 @@ public class MediaLibraryService(AppDbContext db) : IMediaLibraryService
                     storedB64 = null; // Đã đẩy lên Cloudflare R2 Free — không lưu blob phình DB
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 // Giữ nguyên DataBase64 fallback bên dưới
+                Console.Error.WriteLine($"[MiniTrace.Media] R2 upload fallback to DataBase64 for '{fileName}': {ex.GetType().Name}: {ex.Message}");
             }
             if (string.IsNullOrWhiteSpace(url))
                 url = req.DataBase64.StartsWith("data:", StringComparison.OrdinalIgnoreCase)

@@ -164,7 +164,7 @@ public interface ITraceService
 
 public class TraceService(AppDbContext db, IHttpClientFactory httpFactory) : ITraceService
 {
-    public Task<List<Product>> ProductsAsync() => db.Products.OrderBy(p => p.Code).ToListAsync();
+    public Task<List<Product>> ProductsAsync() => db.Products.AsNoTracking().OrderBy(p => p.Code).ToListAsync();
 
     // Đồng bộ danh mục chuẩn từ MiniPIM (nguồn master data) — upsert theo Code.
     public async Task<(int added, int updated, int total)> ImportFromPimAsync()
@@ -223,12 +223,12 @@ public class TraceService(AppDbContext db, IHttpClientFactory httpFactory) : ITr
             var term = q.Trim();
             query = query.Where(u => EF.Functions.Like(u.Code, $"%{term}%") || EF.Functions.Like(u.LotNo, $"%{term}%") || EF.Functions.Like(u.Product.Name, $"%{term}%"));
         }
-        var list = await query.ToListAsync();
+        var list = await query.AsNoTracking().ToListAsync();
         return list.OrderByDescending(u => u.CreatedAt).Take(500).ToList();
     }
 
     public Task<TraceUnit?> GetUnitAsync(int id) =>
-        db.Units.Include(u => u.Product).Include(u => u.Events).FirstOrDefaultAsync(u => u.Id == id);
+        db.Units.AsNoTracking().Include(u => u.Product).Include(u => u.Events).FirstOrDefaultAsync(u => u.Id == id);
 
     public async Task<int> CreateUnitAsync(int productId, string lotNo)
     {
@@ -283,7 +283,7 @@ public class TraceService(AppDbContext db, IHttpClientFactory httpFactory) : ITr
     }
 
     public Task<TraceUnit?> PublicLookupAsync(string code) =>
-        db.Units.IgnoreQueryFilters().Include(u => u.Product).Include(u => u.Events)
+        db.Units.IgnoreQueryFilters().AsNoTracking().Include(u => u.Product).Include(u => u.Events)
           .FirstOrDefaultAsync(u => u.Code == code.Trim());
 
     public async Task<UnifiedTraceResult?> PublicUnifiedLookupAsync(string? rawCode)
@@ -579,7 +579,7 @@ public class TraceService(AppDbContext db, IHttpClientFactory httpFactory) : ITr
 
     public async Task<TraceDash> DashboardAsync()
     {
-        var units = await db.Units.Include(u => u.Events).ToListAsync();
+        var units = await db.Units.AsNoTracking().Include(u => u.Events).ToListAsync();
         var byStage = new List<(EventType, int)>();
         foreach (EventType s in Enum.GetValues(typeof(EventType)))
             byStage.Add((s, units.Count(u => u.LastStage == s)));
@@ -659,7 +659,7 @@ public class TraceService(AppDbContext db, IHttpClientFactory httpFactory) : ITr
 
     public async Task<List<InvInventoryPallet>> ListPalletsAsync(string? q = null)
     {
-        var list = await db.InvPallets.OrderByDescending(p => p.Id).ToListAsync();
+        var list = await db.InvPallets.AsNoTracking().OrderByDescending(p => p.Id).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim();
@@ -676,10 +676,11 @@ public class TraceService(AppDbContext db, IHttpClientFactory httpFactory) : ITr
     {
         if (string.IsNullOrWhiteSpace(sscc)) return null;
         var key = sscc.Trim().ToUpperInvariant();
-        var pallet = await db.InvPallets.FirstOrDefaultAsync(p => p.PalletSSCC.ToUpper() == key);
+        var pallet = await db.InvPallets.AsNoTracking().FirstOrDefaultAsync(p => p.PalletSSCC.ToUpper() == key);
         if (pallet == null) return null;
 
         var serials = await db.InvBalanceSerials
+            .AsNoTracking()
             .Where(s => s.PalletSSCC != null && s.PalletSSCC.ToUpper() == key)
             .OrderBy(s => s.CanNo).ThenBy(s => s.BoxNo).ThenBy(s => s.SerialNo_Actual)
             .ToListAsync();
@@ -776,7 +777,7 @@ public class TraceService(AppDbContext db, IHttpClientFactory httpFactory) : ITr
         }
         await db.SaveChangesAsync();
 
-        var allPalletSerials = await db.InvBalanceSerials.Where(s => s.PalletSSCC == sscc).ToListAsync();
+        var allPalletSerials = await db.InvBalanceSerials.AsNoTracking().Where(s => s.PalletSSCC == sscc).ToListAsync();
         var cartonCnt = allPalletSerials.Select(s => s.CanNo).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct().Count();
         var anyRecall = allPalletSerials.Any(s => s.FlagRecall == "1");
         var allDispatched = allPalletSerials.Count > 0 && allPalletSerials.All(s => s.FlagSales == "1");
@@ -892,14 +893,15 @@ public class TraceService(AppDbContext db, IHttpClientFactory httpFactory) : ITr
         return (true, $"Đã tháo {targets.Count} serial khỏi Pallet {key}. Còn lại {remaining} serial.", pallet, targets.Count);
     }
 
-    private async Task<(List<TraceUnit> Units, List<InvInventoryBalanceSerial> Serials)> FindRecallScopeAsync(string query)
+    private async Task<(List<TraceUnit> Units, List<InvInventoryBalanceSerial> Serials)> FindRecallScopeAsync(string query, bool asNoTracking = false)
     {
         var q = (query ?? "").Trim();
         var up = q.ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(q)) return ([], []);
 
-        var allUnits = await db.Units.Include(u => u.Product).Include(u => u.Events).ToListAsync();
-        var allSerials = await db.InvBalanceSerials.ToListAsync();
+        var unitsQuery = db.Units.Include(u => u.Product).Include(u => u.Events);
+        var allUnits = await (asNoTracking ? unitsQuery.AsNoTracking() : unitsQuery).ToListAsync();
+        var allSerials = await (asNoTracking ? db.InvBalanceSerials.AsNoTracking() : db.InvBalanceSerials).ToListAsync();
 
         var matchedUnits = allUnits.Where(u =>
             u.Code.Contains(q, StringComparison.OrdinalIgnoreCase) ||
@@ -938,7 +940,7 @@ public class TraceService(AppDbContext db, IHttpClientFactory httpFactory) : ITr
 
     public async Task<RecallImpactResult> SimulateRecallImpactAsync(string query)
     {
-        var (units, serials) = await FindRecallScopeAsync(query);
+        var (units, serials) = await FindRecallScopeAsync(query, asNoTracking: true);
         var parts = (await db.MstParts.AsNoTracking().ToListAsync())
             .GroupBy(p => p.PartCode.ToUpperInvariant()).ToDictionary(g => g.Key, g => g.First());
         var agents = (await db.MstAgents.AsNoTracking().ToListAsync())

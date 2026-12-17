@@ -81,15 +81,15 @@ public class InventoryReportAndSerialService(AppDbContext db) : IInventoryReport
         => $"{prefix}{DateTime.Now:yyMMddHHmmssfff}{System.Threading.Interlocked.Increment(ref _docSeq) % 1000:000}";
 
     public Task<List<MstPart>> GetActivePartsAsync() =>
-        db.MstParts.Where(p => p.FlagActive == InvConst.Flag.Active)
+        db.MstParts.AsNoTracking().Where(p => p.FlagActive == InvConst.Flag.Active)
             .OrderBy(p => p.PartCode).ToListAsync();
 
     public Task<List<MstAgent>> GetActiveAgentsAsync() =>
-        db.MstAgents.Where(a => a.FlagActive == InvConst.Flag.Active)
+        db.MstAgents.AsNoTracking().Where(a => a.FlagActive == InvConst.Flag.Active)
             .OrderBy(a => a.AgentCode).ToListAsync();
 
     public Task<List<MstInventory>> GetActiveInventoriesAsync() =>
-        db.MstInventories.Where(i => i.FlagActive == InvConst.Flag.Active)
+        db.MstInventories.AsNoTracking().Where(i => i.FlagActive == InvConst.Flag.Active)
             .OrderBy(i => i.InvCode).ToListAsync();
 
     public Task AdjustInventoryBalanceAsync(string invCode, string partCode, double deltaQty, string actor)
