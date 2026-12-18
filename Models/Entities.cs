@@ -1450,8 +1450,10 @@ public class AccountLoginReq
 /// <summary>DTO đổi mật khẩu người dùng (Account/ChangePassword).</summary>
 public class AccountChangePasswordReq
 {
-    /// <summary>Mã người dùng cần đổi mật khẩu.</summary>
+    /// <summary>Mã người dùng cần đổi mật khẩu (không dùng ở API — hệ thống luôn lấy từ phiên đã xác thực).</summary>
     public string? UserCode { get; set; }
+    /// <summary>Mật khẩu hiện tại.</summary>
+    public string? CurrentPassword { get; set; }
     /// <summary>Mật khẩu mới.</summary>
     public string? NewPassword { get; set; }
     /// <summary>Xác nhận mật khẩu mới.</summary>

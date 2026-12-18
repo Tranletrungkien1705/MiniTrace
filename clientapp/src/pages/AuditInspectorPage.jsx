@@ -296,15 +296,13 @@ export function AuditInspectorPage() {
       setItems(rows)
       setTotalCount(data?.totalCount || 0)
       setSummary(data?.summary || null)
-      if (rows.length > 0 && (!selectedId || !rows.some(r => r.id === selectedId))) {
-        setSelectedId(rows[0].id)
-      }
+      setSelectedId(prev => (prev && rows.some(r => r.id === prev)) ? prev : (rows[0]?.id ?? null))
     } catch (e) {
       setFlash({ ok: false, text: e.message })
     } finally {
       setLoading(false)
     }
-  }, [entityType, action, actor, q, page, pageSize, selectedId])
+  }, [entityType, action, actor, q, page, pageSize])
 
   useEffect(() => { loadList() }, [loadList])
 

@@ -78,7 +78,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 static bool IsPublicPath(PathString p) =>
     p.StartsWithSegments("/health") || p.StartsWithSegments("/healthz")
-    || p.StartsWithSegments("/api/v1/auth") || p.StartsWithSegments("/api/auth")
+    || p.Equals("/api/v1/auth/me", StringComparison.OrdinalIgnoreCase)
+    || p.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase)
+    || p.Equals("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase)
+    || p.StartsWithSegments("/api/auth")
     || p.StartsWithSegments("/api/trace") || p.StartsWithSegments("/api/lookup");
 
 static HttpContext? ResolveHttpContext(object? resource) => resource switch

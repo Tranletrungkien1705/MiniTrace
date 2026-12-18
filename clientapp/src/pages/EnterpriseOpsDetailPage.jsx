@@ -493,7 +493,7 @@ export default function EnterpriseOpsDetailPage() {
           {resolvedType === 'verified' && verifiedDetail?.item && (() => {
             const v = verifiedDetail.item
             const ps = verifiedDetail.partSpec
-            const traceEvents = verifiedDetail.traceData?.events || []
+            const traceEvents = verifiedDetail.traceData?.journey || verifiedDetail.traceData?.events || []
             return (
               <>
                 <div className="kpi-grid" style={{ marginBottom: 14 }}>
@@ -659,7 +659,7 @@ export default function EnterpriseOpsDetailPage() {
                     {traceEvents.length > 0 ? traceEvents.map((ev, i) => (
                       <div key={ev.id || i} className="timeline-item">
                         <div className="timeline-dot ok" />
-                        <div><b>{ev.stageName || `Chặng ${ev.stage}`}</b> · <span className="muted">{ev.location || '—'} · {fmtDateTime(ev.timestamp || ev.createdAtUtc)}</span></div>
+                        <div><b>{ev.stage || ev.stageName || `Chặng ${i + 1}`}</b> · <span className="muted">{ev.location || '—'} · {fmtDateTime(ev.occurredAt || ev.timestamp || ev.createdAtUtc)}</span></div>
                         <div className="muted">{ev.note || '—'}</div>
                       </div>
                     )) : (

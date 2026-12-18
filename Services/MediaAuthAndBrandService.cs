@@ -49,6 +49,8 @@ public interface IAccountAuthService
     Task<SysUser?> GetByCodeAsync(string? userCode);
     /// <summary>Đổi mật khẩu tài khoản theo mã người dùng.</summary>
     Task<(bool Ok, string Message)> ChangePasswordAsync(string? userCode, string? newPassword, string? confirmPassword);
+    /// <summary>Đổi mật khẩu tài khoản có xác thực mật khẩu hiện tại.</summary>
+    Task<(bool Ok, string Message)> ChangePasswordAsync(string? userCode, string? currentPassword, string? newPassword, string? confirmPassword);
 }
 
 /// <summary>
@@ -369,10 +371,24 @@ public class AccountAuthService(AppDbContext db) : IAccountAuthService
     }
 
     /// <inheritdoc />
-    public async Task<(bool Ok, string Message)> ChangePasswordAsync(string? userCode, string? newPassword, string? confirmPassword)
+    public Task<(bool Ok, string Message)> ChangePasswordAsync(string? userCode, string? newPassword, string? confirmPassword)
+        => ChangePasswordCoreAsync(userCode, currentPassword: null, requireCurrentPassword: false, newPassword, confirmPassword);
+
+    /// <inheritdoc />
+    public Task<(bool Ok, string Message)> ChangePasswordAsync(string? userCode, string? currentPassword, string? newPassword, string? confirmPassword)
+        => ChangePasswordCoreAsync(userCode, currentPassword, requireCurrentPassword: true, newPassword, confirmPassword);
+
+    private async Task<(bool Ok, string Message)> ChangePasswordCoreAsync(
+        string? userCode,
+        string? currentPassword,
+        bool requireCurrentPassword,
+        string? newPassword,
+        string? confirmPassword)
     {
         if (string.IsNullOrWhiteSpace(userCode))
             return (false, "Chưa xác định tài khoản đang đăng nhập!");
+        if (requireCurrentPassword && string.IsNullOrWhiteSpace(currentPassword))
+            return (false, "Vui lòng nhập mật khẩu hiện tại!");
         if (string.IsNullOrWhiteSpace(newPassword))
             return (false, "Mật khẩu mới trống!");
         if (string.IsNullOrWhiteSpace(confirmPassword))
@@ -384,7 +400,17 @@ public class AccountAuthService(AppDbContext db) : IAccountAuthService
         var user = await db.SysUsers.FirstOrDefaultAsync(u => u.Code.ToUpper() == codeUpper);
         if (user == null) return (false, "Không tìm thấy người dùng trong hệ thống!");
 
-        user.Password = newPassword.Trim();
+        if (requireCurrentPassword)
+        {
+            var storedPass = user.Password ?? "";
+            var currentOk = storedPass.StartsWith(VinaCore.Core.Security.VinaPasswordHash.SchemePrefix, StringComparison.Ordinal)
+                ? VinaCore.Core.Security.VinaPasswordHash.VerifyPassword(currentPassword!.Trim(), storedPass)
+                : !string.IsNullOrEmpty(storedPass) && string.Equals(storedPass, currentPassword!.Trim(), StringComparison.Ordinal);
+            if (!currentOk)
+                return (false, "Mật khẩu hiện tại không đúng!");
+        }
+
+        user.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword(newPassword.Trim());
         user.UpdateBy = user.Code;
         user.LogLUBy = user.Code;
         user.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");

@@ -555,7 +555,7 @@ export function ContactSupportPage() {
 export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
   const [me, setMe] = useState(null)
   const [loginForm, setLoginForm] = useState({ userName: 'admin', password: '', rememberMe: true })
-  const [passForm, setPassForm] = useState({ newPassword: '', confirmPassword: '' })
+  const [passForm, setPassForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
   const [flash, setFlash] = useState(null)
   const [showPw, setShowPw] = useState(false)
 
@@ -619,9 +619,9 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
   const doChangePass = async (e) => {
     e.preventDefault()
     try {
-      const r = await api.authChangePassword({ userCode: me?.code, ...passForm })
+      const r = await api.authChangePassword({ ...passForm })
       setFlash({ ok: true, text: r.data.msg })
-      setPassForm({ newPassword: '', confirmPassword: '' })
+      setPassForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
     } catch (err) {
       setFlash({ ok: false, text: err.message })
     }
@@ -712,6 +712,7 @@ export function AccountLoginPage({ onAuthChanged, ssoSession, onLogout }) {
                 <dt>Email</dt><dd>{me.email || '—'}</dd>
               </dl>
               <form onSubmit={doChangePass}>
+                <Field label="Mật khẩu hiện tại *"><input type="password" value={passForm.currentPassword} onChange={(e) => setPassForm({ ...passForm, currentPassword: e.target.value })} required /></Field>
                 <div className="grid-2">
                   <Field label="Mật khẩu mới *"><input type="password" value={passForm.newPassword} onChange={(e) => setPassForm({ ...passForm, newPassword: e.target.value })} required /></Field>
                   <Field label="Nhập lại mật khẩu *"><input type="password" value={passForm.confirmPassword} onChange={(e) => setPassForm({ ...passForm, confirmPassword: e.target.value })} required /></Field>

@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniTrace.Data;
@@ -221,11 +223,20 @@ public class ApiV1MediaAuthController(
     }
 
     /// <summary>Đổi mật khẩu tài khoản hiện tại.</summary>
+    [Authorize]
     [HttpPost("auth/change-password")]
     public async Task<IActionResult> AuthChangePassword([FromBody] AccountChangePasswordReq req)
     {
-        var code = string.IsNullOrWhiteSpace(req.UserCode) ? Request.Cookies[UserCookieName] : req.UserCode;
-        var (ok, msg) = await authSvc.ChangePasswordAsync(code, req.NewPassword, req.ConfirmPassword);
+        var code = User.FindFirstValue("preferred_username")
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub")
+            ?? User.Identity?.Name
+            ?? User.FindFirstValue(ClaimTypes.Email)
+            ?? User.FindFirstValue("email");
+        if (string.IsNullOrWhiteSpace(code))
+            return Unauthorized(new { ok = false, error = "Chưa xác thực người dùng hợp lệ." });
+
+        var (ok, msg) = await authSvc.ChangePasswordAsync(code, req.CurrentPassword, req.NewPassword, req.ConfirmPassword);
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
 
