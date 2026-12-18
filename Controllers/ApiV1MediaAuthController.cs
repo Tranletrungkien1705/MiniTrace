@@ -149,7 +149,12 @@ public class ApiV1MediaAuthController(
     [HttpPost("system/contact")]
     public async Task<IActionResult> SubmitContact([FromBody] ContactInquiryReq req)
     {
-        var (ok, msg, inquiry) = await contactSvc.SubmitInquiryAsync(req, req.Actor ?? Request.Cookies[UserCookieName] ?? "guest");
+        var actor = req.Actor
+            ?? (User.Identity?.IsAuthenticated == true
+                ? User.FindFirstValue("preferred_username") ?? User.Identity?.Name
+                : null)
+            ?? "guest";
+        var (ok, msg, inquiry) = await contactSvc.SubmitInquiryAsync(req, actor);
         if (!ok || inquiry == null) return BadRequest(new { ok, error = msg });
         return Ok(new
         {
@@ -162,11 +167,17 @@ public class ApiV1MediaAuthController(
     // 3. ACCOUNT LOGIN & SESSION (port 1:1 Account/Login.cshtml)
     // =========================================================================
 
-    /// <summary>Lấy thông tin người dùng hiện tại từ cookie phiên.</summary>
+    /// <summary>Lấy thông tin người dùng hiện tại từ principal đã xác thực (cookie ký số hoặc JWT).</summary>
     [HttpGet("auth/me")]
     public async Task<IActionResult> AuthMe()
     {
-        var code = Request.Cookies[UserCookieName];
+        if (User.Identity?.IsAuthenticated != true)
+            return Ok(new { authenticated = false, user = (object?)null });
+
+        var code = User.FindFirstValue("preferred_username")
+            ?? User.FindFirstValue("sub")
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.Identity?.Name;
         if (string.IsNullOrWhiteSpace(code))
             return Ok(new { authenticated = false, user = (object?)null });
 
@@ -181,7 +192,7 @@ public class ApiV1MediaAuthController(
         });
     }
 
-    /// <summary>Đăng nhập tài khoản nội bộ SysUser và cấp cookie phiên.</summary>
+    /// <summary>Đăng nhập tài khoản nội bộ SysUser và cấp cookie phiên đã ký số.</summary>
     [HttpPost("auth/login")]
     public async Task<IActionResult> AuthLogin([FromBody] AccountLoginReq req)
     {
@@ -192,8 +203,8 @@ public class ApiV1MediaAuthController(
         var (ok, msg, user) = await authSvc.AuthenticateAsync(req.UserName, req.Password);
         if (!ok || user == null) return Unauthorized(new { ok = false, error = msg });
 
-        var opts = new CookieOptions { IsEssential = true, Expires = req.RememberMe ? DateTimeOffset.UtcNow.AddDays(14) : DateTimeOffset.UtcNow.AddHours(8) };
-        Response.Cookies.Append(UserCookieName, user.Code, opts);
+        var opts = new CookieOptions { HttpOnly = true, IsEssential = true, SameSite = SameSiteMode.Lax, Path = "/", Expires = req.RememberMe ? DateTimeOffset.UtcNow.AddDays(14) : DateTimeOffset.UtcNow.AddHours(8) };
+        Response.Cookies.Delete(UserCookieName);
         Response.Cookies.Append(DlCookieName, user.DLCode ?? "", opts);
 
         string[] roles = ["QA/QC"];

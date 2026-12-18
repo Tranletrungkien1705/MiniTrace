@@ -3,7 +3,7 @@
  */
 import QRCode from 'qrcode'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams, useNavigate, Link } from 'react-router-dom'
+import { useSearchParams, useParams, useNavigate, Link } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, STAGES } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 import { WorkflowStepper } from '../components/EnterprisePrimitives'
@@ -1106,8 +1106,9 @@ function QrBadgeSvg({ code }) {
 }
 
 export function PublicTracePage({ isPublicStandalone = false }) {
+  const { code: routeCode } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [code, setCode] = useState(searchParams.get('code') || '89VGC2026001')
+  const [code, setCode] = useState(routeCode || searchParams.get('code') || '89VGC2026001')
   const [samples, setSamples] = useState([])
   const [res, setRes] = useState(null)
   const [notifs, setNotifs] = useState([])
@@ -1117,7 +1118,7 @@ export function PublicTracePage({ isPublicStandalone = false }) {
   const doTrace = async (target = code) => {
     const c = (target || '').trim()
     if (!c) return
-    setSearchParams({ code: c })
+    setSearchParams({ code: c }, { replace: true })
     try {
       const [tRes, nRes] = await Promise.all([api.trace(c), api.notifyForSearch(false)])
       setRes(tRes.data)
@@ -1131,10 +1132,10 @@ export function PublicTracePage({ isPublicStandalone = false }) {
 
   useEffect(() => {
     api.traceSamples().then((r) => setSamples(r.data || [])).catch(() => {})
-    const initial = searchParams.get('code') || '89VGC2026001'
+    const initial = routeCode || searchParams.get('code') || '89VGC2026001'
     setCode(initial)
     doTrace(initial)
-  }, [])
+  }, [routeCode])
 
   const traceExportRef = useRef(null)
   traceExportRef.current = () => {

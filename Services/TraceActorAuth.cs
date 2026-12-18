@@ -1,7 +1,11 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using MiniTrace.Data;
 using MiniTrace.Models;
 using VinaCore.Core.Copilot;
@@ -13,6 +17,7 @@ namespace MiniTrace.Services;
 /// </summary>
 public static class TraceActorAuth
 {
+    public const string SchemeName = "TraceActorCookie";
     public const string CookieName = "vc_trace_actor";
 
     private static readonly Lazy<byte[]> SecretKey = new(() =>
@@ -135,6 +140,39 @@ public static class TraceActorAuth
             IpAddress: http.Connection.RemoteIpAddress?.ToString());
     }
 
+    public static bool TryAuthenticatePrincipal(HttpRequest request, out ClaimsPrincipal? principal)
+    {
+        principal = null;
+        if (!request.Cookies.TryGetValue(CookieName, out var rawToken) || !TryVerifyToken(rawToken, out var parsed) || parsed is null)
+            return false;
+
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, parsed.UserId),
+            new("sub", parsed.UserId),
+            new("preferred_username", parsed.UserId),
+            new("name", string.IsNullOrWhiteSpace(parsed.FullName) ? parsed.UserId : parsed.FullName),
+            new(ClaimTypes.Name, string.IsNullOrWhiteSpace(parsed.FullName) ? parsed.UserId : parsed.FullName),
+            new("auth_method", "local_cookie")
+        };
+
+        if (!string.IsNullOrWhiteSpace(parsed.Email))
+        {
+            claims.Add(new Claim("email", parsed.Email));
+            claims.Add(new Claim(ClaimTypes.Email, parsed.Email));
+        }
+
+        foreach (var role in parsed.Roles.Where(r => !string.IsNullOrWhiteSpace(r)))
+        {
+            claims.Add(new Claim("role", role));
+            claims.Add(new Claim(ClaimTypes.Role, role));
+        }
+
+        var identity = new ClaimsIdentity(claims, SchemeName, "name", "role");
+        principal = new ClaimsPrincipal(identity);
+        return true;
+    }
+
     private static bool TryVerifyToken(string? rawToken, out SignedSessionPayload? payload)
     {
         payload = null;
@@ -179,5 +217,25 @@ public static class TraceActorAuth
         var mod = padded.Length % 4;
         if (mod > 0) padded = padded.PadRight(padded.Length + (4 - mod), '=');
         return Convert.FromBase64String(padded);
+    }
+}
+
+/// <summary>
+/// ASP.NET Core authentication handler validating the HMAC-SHA256 signed <c>vc_trace_actor</c> cookie for local login sessions.
+/// </summary>
+public sealed class TraceActorAuthenticationHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        if (!Request.Cookies.ContainsKey(TraceActorAuth.CookieName))
+            return Task.FromResult(AuthenticateResult.NoResult());
+
+        if (TraceActorAuth.TryAuthenticatePrincipal(Request, out var principal) && principal is not null)
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
+
+        return Task.FromResult(AuthenticateResult.Fail("Invalid or expired signed actor session cookie."));
     }
 }

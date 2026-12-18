@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -57,7 +58,29 @@ if (string.IsNullOrWhiteSpace(ssoAuthority))
 var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
 if (string.IsNullOrEmpty(ssoClientSecret))
     Log.Warning("SSO_CLIENT_SECRET chÆ°a Ä‘Æ°á»£c cáº¥u hĂ¬nh; Ä‘Äƒng nháº­p máº­t kháº©u legacy sáº½ khĂ´ng hoáº¡t Ä‘á»™ng.");
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
+const string authPolicyScheme = "MiniTraceAuth";
+builder.Services.AddAuthentication(o =>
+{
+    o.DefaultScheme = authPolicyScheme;
+    o.DefaultAuthenticateScheme = authPolicyScheme;
+    o.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddPolicyScheme(authPolicyScheme, "JWT Bearer or Signed TraceActor Cookie", o =>
+{
+    o.ForwardDefaultSelector = ctx =>
+    {
+        var authHeader = ctx.Request.Headers.Authorization.ToString();
+        if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            || (ctx.Request.Cookies.TryGetValue("vc_access_token", out var jwtCookie) && !string.IsNullOrWhiteSpace(jwtCookie)))
+            return JwtBearerDefaults.AuthenticationScheme;
+
+        if (ctx.Request.Cookies.TryGetValue(TraceActorAuth.CookieName, out var actorCookie) && !string.IsNullOrWhiteSpace(actorCookie))
+            return TraceActorAuth.SchemeName;
+
+        return JwtBearerDefaults.AuthenticationScheme;
+    };
+})
+.AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
     o.RequireHttpsMetadata = ssoAuthority.StartsWith("https");
@@ -75,7 +98,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
             return Task.CompletedTask;
         }
     };
-});
+})
+.AddScheme<AuthenticationSchemeOptions, TraceActorAuthenticationHandler>(TraceActorAuth.SchemeName, _ => { });
 static bool IsPublicPath(PathString p) =>
     p.StartsWithSegments("/health") || p.StartsWithSegments("/healthz")
     || p.Equals("/api/v1/auth/me", StringComparison.OrdinalIgnoreCase)

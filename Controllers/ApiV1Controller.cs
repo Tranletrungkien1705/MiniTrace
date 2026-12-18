@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using MiniTrace.Data;
 using MiniTrace.Models;
@@ -281,9 +282,12 @@ public class ApiV1Controller(
         return Ok(new { ok = true, msg, count, pallet });
     }
 
-    [HttpPost("recalls/impact-trace")]
     [HttpGet("recalls/impact-trace")]
-    public async Task<IActionResult> SimulateRecallImpact([FromQuery] string? query = null, [FromBody] RecallImpactReq? req = null)
+    public async Task<IActionResult> SimulateRecallImpactGet([FromQuery] string? query = null)
+        => Ok(await svc.SimulateRecallImpactAsync(query ?? ""));
+
+    [HttpPost("recalls/impact-trace")]
+    public async Task<IActionResult> SimulateRecallImpact([FromQuery] string? query = null, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RecallImpactReq? req = null)
     {
         var q = !string.IsNullOrWhiteSpace(req?.Query) ? req!.Query! : (query ?? "");
         return Ok(await svc.SimulateRecallImpactAsync(q));
