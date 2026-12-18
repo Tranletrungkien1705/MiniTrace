@@ -54,7 +54,7 @@ public class InBrand1To1CompletionTests
             var (ok1, _, doc1, saved1) = await invSvc.SaveSerialNoPartBoxCanAsync(rows1, "kcs01", "tester");
             Assert.True(ok1);
             Assert.Single(saved1);
-            Assert.Contains(await db.InvSerialMapHistories.ToListAsync(),
+            Assert.Contains(await db.InvSerialMapHistories.AsNoTracking().ToListAsync(),
                 h => h.FlowCode == "SerialNoPartBoxCan" && h.DocNo == doc1 && h.CanNo == "THU|VGC-TEST-009");
 
             // 2. BoxNoCanNo (use seeded VGC20260005 / B0005)
@@ -65,7 +65,7 @@ public class InBrand1To1CompletionTests
             var (ok2, _, _, saved2) = await invSvc.SaveBoxNoCanNoAsync(rows2, "kcs01", "kcs01", "tester");
             Assert.True(ok2);
             Assert.Single(saved2);
-            Assert.Contains(await db.InvSerialMapHistories.ToListAsync(),
+            Assert.Contains(await db.InvSerialMapHistories.AsNoTracking().ToListAsync(),
                 h => h.FlowCode == "BoxNoCanNo" && h.CanNo == "THU|VGC-TEST-005");
 
             // 3. CanNoAgentCode (out-inv using THU|VGC-TEST-005 -> DL-HN01)
@@ -77,7 +77,7 @@ public class InBrand1To1CompletionTests
             var (ok3, _, _, outDoc3, saved3) = await invSvc.SaveOutInvAsync(dtls3, "tester");
             Assert.True(ok3);
             Assert.Single(saved3);
-            Assert.Contains(await db.InvSerialMapHistories.ToListAsync(),
+            Assert.Contains(await db.InvSerialMapHistories.AsNoTracking().ToListAsync(),
                 h => h.DocNo == outDoc3 && h.AgentCode == "DL-HN01");
 
             // 4. CanNoAgentCodeDC (THU-TN-0001 -> HUNGYEN)
@@ -89,7 +89,7 @@ public class InBrand1To1CompletionTests
             var (ok4, _, _, outDc, inDc, saved4) = await invSvc.SaveOutInvMoveAsync(dtls4, "tester");
             Assert.True(ok4);
             Assert.Equal(2, saved4.Count);
-            Assert.Contains(await db.InvSerialMapHistories.ToListAsync(),
+            Assert.Contains(await db.InvSerialMapHistories.AsNoTracking().ToListAsync(),
                 h => h.FlowCode == "CanNoAgentCodeDC" && h.DocNo == $"{outDc}->{inDc}");
         }
     }

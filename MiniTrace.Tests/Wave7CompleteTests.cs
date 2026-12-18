@@ -34,7 +34,7 @@ public class Wave7CompleteTests
         using (conn)
         {
             Assert.True(await db.Products.CountAsync() >= 12);
-            var units = await db.Units.Include(u => u.Events).ToListAsync();
+            var units = await db.Units.AsNoTracking().Include(u => u.Events).ToListAsync();
             Assert.True(units.Count >= 15);
             foreach (EventType stage in Enum.GetValues(typeof(EventType)))
                 Assert.Contains(units, u => u.LastStage == stage);
