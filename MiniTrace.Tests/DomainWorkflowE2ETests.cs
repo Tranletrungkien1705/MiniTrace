@@ -92,6 +92,7 @@ public sealed class DomainWorkflowE2ETests
         builder.Services.AddScoped<IBrandPinService, BrandPinService>();
         builder.Services.AddScoped<ITraceExportService, TraceExportService>();
         builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
+        builder.Services.AddScoped<ILotGenealogyService, LotGenealogyService>();
 
         builder.Services.AddAuthentication(opts =>
         {
@@ -150,6 +151,9 @@ public sealed class DomainWorkflowE2ETests
             Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.GetAsync("/api/v1/export/trace.xlsx")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.GetAsync("/api/v1/export/trace.pdf")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.GetAsync("/api/v1/lot-genealogy/FG-2601-C/tree?direction=forward")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.GetAsync("/api/v1/trace/genealogy/FG-2601-C?direction=both&depth=6")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PostAsJsonAsync("/api/v1/recalls/simulate", new { lotCode = "FG-2601-C" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PostAsJsonAsync("/api/v1/recalls/1/quarantine", new { note = "test" })).StatusCode);
 
             // Public QR trace & search notice endpoints stay accessible anonymously
             Assert.Equal(HttpStatusCode.OK, (await guestClient.GetAsync("/api/v1/trace/samples")).StatusCode);
@@ -277,6 +281,35 @@ public sealed class DomainWorkflowE2ETests
             });
             Assert.Equal(HttpStatusCode.OK, mockRecallRes.StatusCode);
             Assert.True(JsonDocument.Parse(await mockRecallRes.Content.ReadAsStringAsync()).RootElement.GetProperty("ok").GetBoolean());
+
+            // 3b. New BFS Lot Genealogy Graph + Mock Recall Simulate + 1-Click Quarantine API
+            var bfsRes = await authClient.GetAsync("/api/v1/trace/genealogy/FG-2601-C?direction=both&depth=6");
+            Assert.Equal(HttpStatusCode.OK, bfsRes.StatusCode);
+            var bfsJson = JsonDocument.Parse(await bfsRes.Content.ReadAsStringAsync()).RootElement;
+            Assert.Equal("FG-2601-C", bfsJson.GetProperty("focusCode").GetString());
+            Assert.True(bfsJson.GetProperty("nodes").GetArrayLength() >= 6);
+            Assert.True(bfsJson.GetProperty("edges").GetArrayLength() >= 5);
+
+            var simRes = await authClient.PostAsJsonAsync("/api/v1/recalls/simulate", new
+            {
+                lotCode = "FG-2602-C",
+                reason = "E2E Mock Recall Simulation"
+            });
+            Assert.Equal(HttpStatusCode.OK, simRes.StatusCode);
+            var simJson = JsonDocument.Parse(await simRes.Content.ReadAsStringAsync()).RootElement;
+            Assert.True(simJson.GetProperty("ok").GetBoolean());
+            var campaignId = simJson.GetProperty("campaign").GetProperty("id").GetInt32();
+            Assert.Equal("Simulated", simJson.GetProperty("campaign").GetProperty("status").GetString());
+
+            var quarRes = await authClient.PostAsJsonAsync($"/api/v1/recalls/{campaignId}/quarantine", new
+            {
+                note = "E2E Atomic Quarantine Lock"
+            });
+            Assert.Equal(HttpStatusCode.OK, quarRes.StatusCode);
+            var quarJson = JsonDocument.Parse(await quarRes.Content.ReadAsStringAsync()).RootElement;
+            Assert.True(quarJson.GetProperty("ok").GetBoolean());
+            Assert.Equal("Quarantined", quarJson.GetProperty("campaign").GetProperty("status").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(quarJson.GetProperty("recallNotice").GetProperty("noticeNo").GetString()));
 
             var guestUnitTrace = await guestClient.GetAsync($"/api/v1/trace?code={Uri.EscapeDataString(unitCode)}");
             Assert.Equal(HttpStatusCode.OK, guestUnitTrace.StatusCode);

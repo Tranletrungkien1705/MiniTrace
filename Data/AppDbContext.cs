@@ -62,6 +62,10 @@ public partial class AppDbContext : DbContext
     public DbSet<InvSerialMapHistory> InvSerialMapHistories => Set<InvSerialMapHistory>();
     /// <summary>Quản lý đóng gói Pallet chuẩn GS1 SSCC-18 (Serial -> Hộp -> Thùng -> Pallet).</summary>
     public DbSet<InvInventoryPallet> InvPallets => Set<InvInventoryPallet>();
+    /// <summary>Cạnh đồ thị phả hệ lô hàng đa chặng (Nguyên liệu -> Lô SX -> Thành phẩm -> Pallet -> Đại lý -> Tem bán lẻ).</summary>
+    public DbSet<LotGenealogyEdge> LotGenealogyEdges => Set<LotGenealogyEdge>();
+    /// <summary>Chiến dịch mô phỏng thu hồi &amp; khóa cách ly (Mock Recall / Quarantine).</summary>
+    public DbSet<RecallCampaign> RecallCampaigns => Set<RecallCampaign>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -131,6 +135,19 @@ public partial class AppDbContext : DbContext
         b.Entity<InvWarrantyActivationLog>(e => { e.HasIndex(x => new { x.OrgId, x.SerialNo_Actual }); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvSerialMapHistory>(e => { e.HasIndex(x => new { x.OrgId, x.FlowCode, x.CreatedAt }); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<InvInventoryPallet>(e => { e.HasIndex(x => new { x.OrgId, x.PalletSSCC }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
+        b.Entity<LotGenealogyEdge>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.ParentCode, x.ChildCode }).IsUnique();
+            e.HasIndex(x => new { x.OrgId, x.ChainCode });
+            e.HasIndex(x => new { x.OrgId, x.ChildCode });
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<RecallCampaign>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.OrgId, x.RootLotCode });
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
         TraceClosingModelBuilder.Configure(b, _orgId);
     }
 

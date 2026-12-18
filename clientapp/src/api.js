@@ -211,6 +211,12 @@ export const api = {
   unpackPallet: (sscc, b) => req(`${v1}/pallets/${encodeURIComponent(sscc)}/unpack`, { method: 'POST', body: b }),
   recallImpactTrace: (query) => req(`${v1}/recalls/impact-trace`, { method: 'POST', body: { query } }),
   recallCascadeExecute: (b) => req(`${v1}/recalls/cascade-execute`, { method: 'POST', body: b }),
+  traceGenealogyRoots: (q) => req(`${v1}/trace/genealogy${qs({ q })}`),
+  traceGenealogy: (lotOrSerial, direction = 'both', depth = 6) => req(`${v1}/trace/genealogy/${encodeURIComponent(lotOrSerial)}${qs({ direction, depth })}`),
+  simulateRecallCampaign: (b) => req(`${v1}/recalls/simulate`, { method: 'POST', body: b }),
+  quarantineRecallCampaign: (id, b) => req(`${v1}/recalls/${id}/quarantine`, { method: 'POST', body: b || {} }),
+  recallCampaigns: (limit = 30) => req(`${v1}/recalls/campaigns${qs({ limit })}`),
+  recallCampaignDetail: (id) => req(`${v1}/recalls/campaigns/${id}`),
   traceabilityBi: () => req(`${v1}/reports/traceability-bi`),
 
   // Export Excel & PDF

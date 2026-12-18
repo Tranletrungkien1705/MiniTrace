@@ -1,5 +1,9 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using MiniTrace.Data;
 using MiniTrace.Endpoints;
+using MiniTrace.Models;
+using MiniTrace.Services;
 using Xunit;
 
 namespace MiniTrace.Tests;
@@ -96,5 +100,111 @@ public sealed class LotGenealogyTests
         {
             await CleanupAsync(store, dbPath);
         }
+    }
+
+    private static async Task<(AppDbContext db, LotGenealogyService svc, SqliteConnection conn)> CreateEfGenealogyAsync()
+    {
+        var conn = new SqliteConnection("DataSource=:memory:");
+        await conn.OpenAsync();
+        var opt = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conn).Options;
+        var db = new AppDbContext(opt, new TenantContext { OrgId = TenantContext.DefaultOrgId });
+        await Seeder.SeedAsync(db);
+        return (db, new LotGenealogyService(db), conn);
+    }
+
+    [Fact]
+    public async Task BfsGenealogy_RespectsDirectionAndDepth_AcrossSixStages()
+    {
+        var (db, svc, conn) = await CreateEfGenealogyAsync();
+        await using var _ = conn;
+        await using var __ = db;
+
+        // Depth 1 from FG-2601-C should include only immediate neighbors: PRD-2601-B (-1) and Pallets (+1)
+        var depth1 = await svc.GetGenealogyGraphAsync("FG-2601-C", "both", 1);
+        Assert.NotNull(depth1);
+        Assert.Equal("FG-2601-C", depth1!.FocusCode);
+        Assert.Contains(depth1.Nodes, n => n.Code == "PRD-2601-B" && n.Depth == -1);
+        Assert.Contains(depth1.Nodes, n => n.Stage == "Pallet" && n.Depth == 1);
+        Assert.DoesNotContain(depth1.Nodes, n => n.Stage == "RawMaterial");
+        Assert.DoesNotContain(depth1.Nodes, n => n.Stage == "Dealer");
+
+        // Full depth=6 forward from RM-2601-A reaches RawMaterial -> ProductionBatch -> FinishedLot -> Pallet -> Dealer -> RetailScan
+        var fwd6 = await svc.GetGenealogyGraphAsync("RM-2601-A", "forward", 6);
+        Assert.NotNull(fwd6);
+        Assert.Equal(0, fwd6!.Summary.UpstreamCount);
+        Assert.True(fwd6.Summary.MaxDownstreamDepth >= 5);
+        Assert.Contains(fwd6.Nodes, n => n.Stage == "RawMaterial" && n.Depth == 0);
+        Assert.Contains(fwd6.Nodes, n => n.Stage == "ProductionBatch");
+        Assert.Contains(fwd6.Nodes, n => n.Stage == "FinishedLot");
+        Assert.Contains(fwd6.Nodes, n => n.Stage == "Pallet");
+        Assert.Contains(fwd6.Nodes, n => n.Stage == "Dealer");
+        Assert.Contains(fwd6.Nodes, n => n.Stage == "RetailScan");
+
+        // Backward from SER-2601-S1 traces back to RM-2601-A
+        var bwd6 = await svc.GetGenealogyGraphAsync("SER-2601-S1", "backward", 6);
+        Assert.NotNull(bwd6);
+        Assert.Equal(0, bwd6!.Summary.DownstreamCount);
+        Assert.Contains(bwd6.Nodes, n => n.Code == "RM-2601-A" && n.Depth < 0);
+    }
+
+    [Fact]
+    public async Task SimulateAndQuarantine_AtomicallyLocksEdgesUnitsSerialsPallets_AndEmitsRecallNotice()
+    {
+        var (db, svc, conn) = await CreateEfGenealogyAsync();
+        await using var _ = conn;
+        await using var __ = db;
+
+        // Pick a live seeded carton/lot linked to serials & pallet in AppDbContext (THU-TS-20260003)
+        var (simRes, simErr) = await svc.SimulateRecallAsync(
+            new SimulateRecallRequest("FG-2601-C", "Kiểm định sai số lớp men lô 01", "both"),
+            "qa.tester@vinatrace.vn");
+
+        Assert.Null(simErr);
+        Assert.NotNull(simRes);
+        Assert.Equal("Simulated", simRes!.Campaign.Status);
+        Assert.True(simRes.BlastRadius.ImpactedWarehousesCount >= 1);
+        Assert.True(simRes.BlastRadius.ImpactedDealersCount >= 2);
+        Assert.True(simRes.BlastRadius.ShippedUnits > 0);
+        Assert.True(simRes.BlastRadius.RetailScansCount > 0);
+
+        var (quarRes, quarErr) = await svc.QuarantineCampaignAsync(
+            simRes.Campaign.Id,
+            new QuarantineCampaignRequest("Niêm phong khẩn cấp toàn bộ kho & đại lý"),
+            "qa.lead@vinatrace.vn");
+
+        Assert.Null(quarErr);
+        Assert.NotNull(quarRes);
+        Assert.Equal("Quarantined", quarRes!.Campaign.Status);
+        Assert.True(quarRes.Campaign.QuarantinedUnits > 0);
+        Assert.NotNull(quarRes.Campaign.QuarantinedAtUtc);
+        Assert.True(quarRes.LockStats.LockedEdges >= 6);
+        Assert.StartsWith("TBTH-", quarRes.RecallNotice.NoticeNo);
+        Assert.NotEmpty(quarRes.RecallNotice.ActionInstructions);
+
+        // Verify downstream edges are QUARANTINED in DB
+        var lockedEdges = await db.LotGenealogyEdges.AsNoTracking()
+            .Where(e => e.ChainCode == "CH-01" && e.Stage != "ProductionBatch")
+            .ToListAsync();
+        Assert.All(lockedEdges, e => Assert.Equal("QUARANTINED", e.Status));
+
+        // Verify live serial + pallet cascade lock via SimulateRecallAsync on THU-TS-20260003
+        var (simLive, errLive) = await svc.SimulateRecallAsync(
+            new SimulateRecallRequest("THU-TS-20260003", "Khóa lô thùng thực tế", "both"),
+            "qa.lead@vinatrace.vn");
+        Assert.Null(errLive);
+        Assert.NotNull(simLive);
+
+        var (quarLive, errQuarLive) = await svc.QuarantineCampaignAsync(
+            simLive!.Campaign.Id,
+            new QuarantineCampaignRequest("Lock live carton & pallet"),
+            "qa.lead@vinatrace.vn");
+        Assert.Null(errQuarLive);
+        Assert.NotNull(quarLive);
+        Assert.True(quarLive!.LockStats.LockedSerials >= 2);
+        Assert.True(quarLive.LockStats.LockedPallets >= 1);
+
+        var ser = await db.InvBalanceSerials.AsNoTracking().FirstAsync(s => s.CanNo == "THU-TS-20260003");
+        Assert.Equal("1", ser.FlagRecall);
+        Assert.Equal("S", ser.BlockStatus);
     }
 }

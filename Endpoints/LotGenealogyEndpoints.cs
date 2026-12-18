@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
+using MiniTrace.Services;
 using VinaCore.Core.Data;
 
 namespace MiniTrace.Endpoints;
@@ -662,6 +663,23 @@ public sealed class LotGenealogyStore : IAsyncDisposable
         return Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
     }
 
+    public async Task MarkNodesQuarantinedAsync(IEnumerable<string> lotCodes, CancellationToken ct = default)
+    {
+        var codes = lotCodes.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (codes.Count == 0) return;
+        await EnsureInitializedAsync(ct);
+        await _pool.ExecuteAsync(async conn =>
+        {
+            foreach (var code in codes)
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE TraceLotNodes SET Status = 'QUARANTINED' WHERE LOWER(LotCode) = LOWER(@lot);";
+                VinaDbUtil.AddParameter(cmd, "@lot", code);
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+        }, ct);
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _pool.DisposeAsync();
@@ -796,6 +814,110 @@ public static class LotGenealogyEndpoints
                 ok = true,
                 drill,
                 affectedNodes = affected
+            });
+        });
+
+        // =====================================================================
+        // End-to-End Multi-Hop Lot Genealogy BFS & Mock Recall Quarantine API
+        // =====================================================================
+        var traceGen = app.MapGroup("/api/v1/trace/genealogy")
+            .WithTags("Lot Genealogy Graph")
+            .RequireAuthorization();
+
+        traceGen.MapGet("/", async (
+            ILotGenealogyService svc,
+            string? q,
+            CancellationToken ct) =>
+        {
+            var chains = await svc.ListRootChainsAsync(q, ct);
+            return Results.Ok(new { chains, total = chains.Count });
+        });
+
+        traceGen.MapGet("/{lotOrSerial}", async (
+            string lotOrSerial,
+            string? direction,
+            int? depth,
+            ILotGenealogyService svc,
+            CancellationToken ct) =>
+        {
+            var decoded = Uri.UnescapeDataString(lotOrSerial);
+            var graph = await svc.GetGenealogyGraphAsync(decoded, direction ?? "both", depth ?? 6, ct);
+            if (graph is null)
+                return Results.NotFound(new { error = $"Không tìm thấy mã lô hoặc serial '{decoded}' trong đồ thị phả hệ." });
+
+            return Results.Ok(graph);
+        });
+
+        var recalls = app.MapGroup("/api/v1/recalls")
+            .WithTags("Mock Recall & Quarantine")
+            .RequireAuthorization();
+
+        recalls.MapGet("/campaigns", async (
+            ILotGenealogyService svc,
+            int? limit,
+            CancellationToken ct) =>
+        {
+            var items = await svc.ListCampaignsAsync(limit ?? 30, ct);
+            return Results.Ok(new { items, total = items.Count });
+        });
+
+        recalls.MapGet("/campaigns/{id:int}", async (
+            int id,
+            ILotGenealogyService svc,
+            CancellationToken ct) =>
+        {
+            var (campaign, notice) = await svc.GetCampaignDetailAsync(id, ct);
+            if (campaign is null)
+                return Results.NotFound(new { error = $"Không tìm thấy chiến dịch thu hồi #{id}." });
+            return Results.Ok(new { campaign, recallNotice = notice });
+        });
+
+        recalls.MapPost("/simulate", async (
+            HttpContext http,
+            SimulateRecallRequest req,
+            ILotGenealogyService svc,
+            CancellationToken ct) =>
+        {
+            var actor = ResolveActor(http);
+            var (res, err) = await svc.SimulateRecallAsync(req, actor, ct);
+            if (res is null)
+            {
+                var status = string.IsNullOrWhiteSpace(req.LotCode) ? 400 : 404;
+                return Results.Json(new { ok = false, error = err }, statusCode: status);
+            }
+
+            return Results.Ok(new
+            {
+                ok = true,
+                campaign = res.Campaign,
+                blastRadius = res.BlastRadius,
+                graph = res.Graph,
+                recallNoticePreview = res.RecallNoticePreview
+            });
+        });
+
+        recalls.MapPost("/{id:int}/quarantine", async (
+            HttpContext http,
+            int id,
+            QuarantineCampaignRequest? req,
+            ILotGenealogyService svc,
+            LotGenealogyStore store,
+            CancellationToken ct) =>
+        {
+            var actor = ResolveActor(http);
+            var (res, err) = await svc.QuarantineCampaignAsync(id, req, actor, ct);
+            if (res is null)
+                return Results.NotFound(new { ok = false, error = err });
+
+            await store.MarkNodesQuarantinedAsync(res.RecallNotice.AffectedLotCodes, ct);
+
+            return Results.Ok(new
+            {
+                ok = true,
+                msg = $"Đã khóa cách ly chiến dịch {res.Campaign.Code}: {res.LockStats.LockedEdges} mắt xích, {res.LockStats.LockedPallets} pallet, {res.LockStats.LockedSerials} serial.",
+                campaign = res.Campaign,
+                lockStats = res.LockStats,
+                recallNotice = res.RecallNotice
             });
         });
 

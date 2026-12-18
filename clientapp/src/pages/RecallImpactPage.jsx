@@ -1,19 +1,45 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtNum } from '../api'
-import { Badge, ExportButtons, Field, Flash, Pagination, usePagination, ROW, openRowDetail } from '../components/Ui'
+import { Badge, ExportButtons, Field, Flash, Pagination, usePagination, ROW } from '../components/Ui'
+import {
+  BlastRadiusSummary,
+  GenealogyGraph,
+  QuarantineActionModal,
+} from '../components/GenealogyRecallWidgets'
+import { VinaAuditDiffDrawer } from '../vinacore-ui/index.js'
 
 const SAMPLES = [
-  { label: 'Lô mẫu Thu hồi (VG514-RC)', q: 'LOT-VG514-RC' },
+  { label: 'Lô mẫu Thu hồi (LOT-VG514-RC)', q: 'LOT-VG514-RC' },
+  { label: 'Lô TP Sữa (FG-2603-C)', q: 'FG-2603-C' },
   { label: 'Thùng THU-2026-0001', q: 'THU-2026-0001' },
   { label: 'Pallet 008935011100000016', q: '008935011100000016' },
   { label: 'Mã hàng SV-VG111', q: 'SV-VG111' }
 ]
 
+const RECALL_AUDIT_LABELS = {
+  rootLotCode: 'Mã lô gốc',
+  code: 'Mã chiến dịch',
+  status: 'Trạng thái',
+  lotStatus: 'Trạng thái lô',
+  palletStatus: 'Trạng thái Pallet',
+  affectedUnits: 'Đơn vị chịu ảnh hưởng',
+  quarantinedUnits: 'Đơn vị đã cách ly',
+  impactedWarehousesCount: 'Kho ảnh hưởng',
+  impactedDealersCount: 'Đại lý ảnh hưởng',
+  shippedUnitsCount: 'SL đã xuất đại lý',
+  retailScansCount: 'Tem bán lẻ / NTD',
+  lockedEdges: 'Mắt xích đã khóa',
+  lockedUnits: 'Lô GS1 đã khóa',
+  lockedSerials: 'Tem Serial đã khóa',
+  lockedPallets: 'Pallet SSCC đã khóa',
+  lockedVerifiedIds: 'Tem xác thực đã khóa',
+}
+
 export default function RecallImpactPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialQ = searchParams.get('q') || 'THU-2026-0001'
+  const initialQ = searchParams.get('q') || 'LOT-VG514-RC'
   const [query, setQuery] = useState(initialQ)
   const [reason, setReason] = useState('Kiểm tra chất lượng & thu hồi lô theo cảnh báo KCS')
   const [impact, setImpact] = useState(null)
@@ -21,14 +47,41 @@ export default function RecallImpactPage() {
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState(null)
 
+  // Multi-hop Genealogy Graph + Mock Recall Campaign Quarantine state
+  const [direction, setDirection] = useState('both')
+  const [depth, setDepth] = useState(6)
+  const [graphData, setGraphData] = useState(null)
+  const [graphLoading, setGraphLoading] = useState(false)
+  const [campaignSim, setCampaignSim] = useState(null) // { campaign, blastRadius }
+  const [simBusy, setSimBusy] = useState(false)
+  const [quarantineModal, setQuarantineModal] = useState({ open: false, campaign: null, notice: null })
+  const [auditDrawer, setAuditDrawer] = useState({ open: false, title: '', subtitle: '', entries: [] })
+
+  const loadGraphForQuery = async (target, dir = direction, dep = depth) => {
+    const q = (target || '').trim()
+    if (!q) return
+    setGraphLoading(true)
+    try {
+      const gRes = await api.traceGenealogy(q, dir, dep)
+      setGraphData(gRes.data)
+    } catch {
+      setGraphData(null)
+    } finally {
+      setGraphLoading(false)
+    }
+  }
+
   const runTrace = async (target = query) => {
     const q = (target || '').trim()
     if (!q) return
     setSearchParams({ q })
     setLoading(true)
     try {
-      const r = await api.recallImpactTrace(q)
-      setImpact(r.data)
+      const [impactRes] = await Promise.all([
+        api.recallImpactTrace(q),
+        loadGraphForQuery(q, direction, depth),
+      ])
+      setImpact(impactRes.data)
     } catch (e) {
       setFlash({ ok: false, text: e.message })
     } finally {
@@ -37,6 +90,12 @@ export default function RecallImpactPage() {
   }
 
   useEffect(() => { runTrace(initialQ) }, [])
+
+  useEffect(() => {
+    if (query.trim()) {
+      loadGraphForQuery(query.trim(), direction, depth)
+    }
+  }, [direction, depth])
 
   const executeCascade = async (recall) => {
     if (!query.trim()) return
@@ -57,6 +116,58 @@ export default function RecallImpactPage() {
     }
   }
 
+  const handleSimulateCampaign = async (overrideLot = null) => {
+    const target = (overrideLot || query || '').trim()
+    if (!target) return
+    if (overrideLot) setQuery(target)
+    setSimBusy(true)
+    setFlash(null)
+    try {
+      const res = await api.simulateRecallCampaign({
+        lotCode: target,
+        direction,
+        reason: reason.trim() || `Mô phỏng thu hồi & đánh giá phạm vi cho ${target}`,
+      })
+      const payload = res.data
+      setCampaignSim({ campaign: payload.campaign, blastRadius: payload.blastRadius })
+      if (payload.graph) setGraphData(payload.graph)
+      setFlash({
+        ok: true,
+        text: `Đã tạo chiến dịch mô phỏng ${payload.campaign.code}: ${fmtNum(payload.campaign.affectedUnits)} đơn vị tại ${payload.campaign.impactedWarehousesCount} kho & ${payload.campaign.impactedDealersCount} đại lý.`,
+      })
+    } catch (e) {
+      setFlash({ ok: false, text: e?.message || 'Không mô phỏng được chiến dịch từ truy vấn này.' })
+    } finally {
+      setSimBusy(false)
+    }
+  }
+
+  const openCampaignAudit = (campaign) => {
+    if (!campaign) return
+    const entries = Array.isArray(campaign.auditTrail) && campaign.auditTrail.length > 0
+      ? campaign.auditTrail
+      : [{
+          id: `rec-${campaign.id}`,
+          actionLabel: `${campaign.code} · ${campaign.status}`,
+          actor: campaign.quarantinedBy || campaign.createdBy || 'admin',
+          actorRole: 'QA / Điều phối Thu hồi',
+          timestamp: campaign.quarantinedAtUtc || campaign.createdAtUtc,
+          note: campaign.quarantineNote || campaign.reason,
+          before: { status: 'ACTIVE', quarantinedUnits: 0 },
+          after: {
+            status: campaign.status,
+            affectedUnits: campaign.affectedUnits,
+            quarantinedUnits: campaign.quarantinedUnits,
+          },
+        }]
+    setAuditDrawer({
+      open: true,
+      title: `Audit Diff · ${campaign.code}`,
+      subtitle: `Lô gốc ${campaign.rootLotCode}`,
+      entries,
+    })
+  }
+
   const pgItems = usePagination(impact?.impactedSerialSamples || [], 15)
 
   const sevCss = impact?.severityTier === 'CRITICAL' ? 'danger'
@@ -64,29 +175,44 @@ export default function RecallImpactPage() {
     : impact?.severityTier === 'MEDIUM' ? 'info' : 'secondary'
 
   return (
-    <>
-      <div className="toolbar">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="toolbar" style={{ marginBottom: 0 }}>
         <div>
           <h1 style={{ margin: 0 }}>Mô phỏng Thu hồi &amp; Truy vết Phạm vi Ảnh hưởng</h1>
           <div className="muted">1-click truy ngược nguồn gốc lô SX &amp; truy xuôi toàn bộ đại lý / bảo hành / kho bị tác động</div>
         </div>
         <div className="sp" />
-        {impact && (
-          <ExportButtons
-            onError={(text) => setFlash({ ok: false, text })}
-            getPayload={() => ({
-              title: `BaoCao-PhamVi-ThuHoi-${impact.query}`,
-              fileName: `MiniTrace-RecallImpact-${impact.query}.xlsx`,
-              headers: ['PartCode', 'Số lô', 'Serial thực tế', 'Mã hộp', 'Mã thùng', 'Pallet SSCC', 'Kho', 'Đại lý', 'Thu hồi'],
-              rows: (impact.impactedSerialSamples || []).map((s) => [s.partCode, s.partLotNo || '—', s.serialNo_Actual, s.boxNo || '—', s.canNo || '—', s.palletSSCC || '—', s.invCode, s.agentCode || '—', s.flagRecall === '1' ? 'Thu hồi' : 'Bình thường'])
-            })}
-          />
-        )}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {campaignSim?.campaign && (
+            <button type="button" className="btn ghost sm" onClick={() => openCampaignAudit(campaignSim.campaign)}>
+              Xem Audit Diff
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn danger sm"
+            disabled={simBusy || !query.trim()}
+            onClick={() => handleSimulateCampaign()}
+          >
+            {simBusy ? 'Đang mô phỏng...' : 'Tạo Chiến dịch Mock Recall 1-Click'}
+          </button>
+          {impact && (
+            <ExportButtons
+              onError={(text) => setFlash({ ok: false, text })}
+              getPayload={() => ({
+                title: `BaoCao-PhamVi-ThuHoi-${impact.query}`,
+                fileName: `MiniTrace-RecallImpact-${impact.query}.xlsx`,
+                headers: ['PartCode', 'Số lô', 'Serial thực tế', 'Mã hộp', 'Mã thùng', 'Pallet SSCC', 'Kho', 'Đại lý', 'Thu hồi'],
+                rows: (impact.impactedSerialSamples || []).map((s) => [s.partCode, s.partLotNo || '—', s.serialNo_Actual, s.boxNo || '—', s.canNo || '—', s.palletSSCC || '—', s.invCode, s.agentCode || '—', s.flagRecall === '1' ? 'Thu hồi' : 'Bình thường'])
+              })}
+            />
+          )}
+        </div>
       </div>
 
       <Flash msg={flash} onClose={() => setFlash(null)} />
 
-      <div className="card">
+      <div className="card" style={{ marginBottom: 0 }}>
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <Field label="Truy vấn phạm vi (Số lô / Mã SP / Serial / Thùng / Pallet SSCC)">
             <input
@@ -94,11 +220,11 @@ export default function RecallImpactPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && runTrace(query)}
-              placeholder="VD: LOT-VG514-RC, THU-2026-0001, SV-VG111…"
+              placeholder="VD: LOT-VG514-RC, FG-2603-C, THU-2026-0001, SV-VG111…"
               data-testid="input-recall-query"
             />
           </Field>
-          <div style={{ flex: 'none' }}>
+          <div style={{ flex: 'none', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn" disabled={loading} onClick={() => runTrace(query)} data-testid="btn-simulate-recall">
               {loading ? 'Đang phân tích…' : 'Phân tích Phạm vi (Blast Radius)'}
             </button>
@@ -119,9 +245,33 @@ export default function RecallImpactPage() {
         </div>
       </div>
 
+      {/* Interactive Multi-Hop Genealogy Tree for Queried Lot/Serial */}
+      {graphData?.rootNode && (
+        <GenealogyGraph
+          graphData={graphData}
+          loading={graphLoading}
+          direction={direction}
+          onDirectionChange={setDirection}
+          depth={depth}
+          onDepthChange={setDepth}
+          onSelectFocusLot={(code) => { setQuery(code); runTrace(code) }}
+          onTriggerMockRecall={(code) => handleSimulateCampaign(code)}
+        />
+      )}
+
+      {/* Campaign Blast Radius + 1-Click Quarantine Notice */}
+      {campaignSim && (
+        <BlastRadiusSummary
+          campaign={campaignSim.campaign}
+          blastRadius={campaignSim.blastRadius}
+          onOpenQuarantine={(c) => setQuarantineModal({ open: true, campaign: c, notice: null })}
+          onOpenAuditDiff={openCampaignAudit}
+        />
+      )}
+
       {impact && (
         <>
-          <div className="card" style={{ borderLeft: `5px solid ${impact.severityTier === 'CRITICAL' ? 'var(--err)' : impact.severityTier === 'HIGH' ? 'var(--warn)' : 'var(--brand)'}` }}>
+          <div className="card" style={{ marginBottom: 0, borderLeft: `5px solid ${impact.severityTier === 'CRITICAL' ? 'var(--err)' : impact.severityTier === 'HIGH' ? 'var(--warn)' : 'var(--brand)'}` }}>
             <div className="card-header">
               <div>
                 <Badge text={`Mức độ rủi ro: ${impact.severityTier}`} css={sevCss} />{' '}
@@ -174,7 +324,7 @@ export default function RecallImpactPage() {
           </div>
 
           <div className="grid-2">
-            <div className="card">
+            <div className="card" style={{ marginBottom: 0 }}>
               <div className="card-header">
                 <h2 className="card-title">1. Truy ngược Nguồn gốc (Backward Origin)</h2>
                 <span className="pill">{impact.backwardOrigins.length} lô nguồn</span>
@@ -199,7 +349,7 @@ export default function RecallImpactPage() {
               </div>
             </div>
 
-            <div className="card">
+            <div className="card" style={{ marginBottom: 0 }}>
               <div className="card-header">
                 <h2 className="card-title">2. Truy xuôi Đại lý &amp; Pallet (Forward Blast)</h2>
                 <span className="pill">{impact.forwardAgents.length} đại lý · {impact.affectedPalletSsccs.length} Pallet</span>
@@ -234,7 +384,7 @@ export default function RecallImpactPage() {
           </div>
 
           {impact.activatedCustomers.length > 0 && (
-            <div className="card">
+            <div className="card" style={{ marginBottom: 0 }}>
               <div className="card-header">
                 <h2 className="card-title">3. Khách hàng cuối đã kích hoạt Bảo hành PIN ({impact.activatedCustomers.length})</h2>
                 <Badge text="PII Masked" css="info" />
@@ -259,7 +409,7 @@ export default function RecallImpactPage() {
             </div>
           )}
 
-          <div className="card" style={{ padding: 0 }}>
+          <div className="card" style={{ padding: 0, marginBottom: 0 }}>
             <div className="card-header" style={{ padding: '14px 18px', marginBottom: 0 }}>
               <h2 className="card-title">Danh sách Tem Serial trong phạm vi tác động ({pgItems.totalCount})</h2>
             </div>
@@ -291,6 +441,32 @@ export default function RecallImpactPage() {
           </div>
         </>
       )}
-    </>
+
+      <QuarantineActionModal
+        open={quarantineModal.open}
+        campaign={quarantineModal.campaign}
+        initialNotice={quarantineModal.notice}
+        onClose={() => setQuarantineModal({ open: false, campaign: null, notice: null })}
+        onQuarantined={async (payload) => {
+          setQuarantineModal((prev) => ({
+            ...prev,
+            campaign: payload.campaign,
+            notice: payload.recallNotice,
+          }))
+          setCampaignSim((prev) => (prev ? { ...prev, campaign: payload.campaign } : prev))
+          setFlash({ ok: true, text: payload.msg })
+          await runTrace(query)
+        }}
+      />
+
+      <VinaAuditDiffDrawer
+        open={auditDrawer.open}
+        onClose={() => setAuditDrawer((d) => ({ ...d, open: false }))}
+        title={auditDrawer.title}
+        subtitle={auditDrawer.subtitle}
+        entries={auditDrawer.entries}
+        fieldLabels={RECALL_AUDIT_LABELS}
+      />
+    </div>
   )
 }

@@ -27,6 +27,7 @@ public static class Seeder
         await SeedInventoryInBrandAsync(db);
         await SeedWave7EnterpriseDataAsync(db);
         await TraceClosingSeeder.SeedAsync(db);
+        await LotGenealogySeeder.SeedAsync(db);
         await ScrubLegacyBrandStringsAsync(db);
     }
 
