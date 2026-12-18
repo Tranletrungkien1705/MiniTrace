@@ -40,6 +40,8 @@ builder.Services.AddScoped<IContactInquiryService, ContactInquiryService>();
 builder.Services.AddScoped<IAccountAuthService, AccountAuthService>();
 builder.Services.AddScoped<IBrandPinService, BrandPinService>();
 builder.Services.AddScoped<ITraceExportService, TraceExportService>();
+builder.Services.AddScoped<IAuditTrailService, AuditTrailService>();
+builder.Services.AddScoped<IApprovalWorkflowEngine, ApprovalWorkflowEngine>();
 builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
 builder.Services.AddScoped<ILotGenealogyService, LotGenealogyService>();
 builder.Services.AddSingleton(new LotGenealogyStore(usePostgres ? DbUtil.ToNpgsql(conn) : conn));

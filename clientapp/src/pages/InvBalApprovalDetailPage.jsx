@@ -3,6 +3,22 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
 import { Badge, ExportButtons, Field, Flash } from '../components/Ui'
 import { Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
+import {
+  ApprovalChainBuilder,
+  ApprovalMatrixPage,
+  ApprovalProgressStepper,
+  ApprovalStepTimeline,
+  DelegateApproverModal
+} from '../components/ApprovalMatrixComponents'
+import { VinaAuditDiffDrawer } from '../vinacore-ui/index.js'
+
+export {
+  ApprovalMatrixPage,
+  ApprovalChainBuilder,
+  ApprovalStepTimeline,
+  ApprovalProgressStepper,
+  DelegateApproverModal
+}
 
 const PERIOD_BADGE = {
   LOCKED: 'dark',
@@ -72,6 +88,12 @@ export default function InvBalApprovalDetailPage() {
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState(null)
 
+  // Multi-step Matrix Instance & Field Diff Drawer
+  const [matrixInstance, setMatrixInstance] = useState(null)
+  const [delegateOpen, setDelegateOpen] = useState(false)
+  const [auditDrawerOpen, setAuditDrawerOpen] = useState(false)
+  const [auditEntries, setAuditEntries] = useState([])
+
   const loadWorkspace = useCallback(async () => {
     setLoading(true)
     try {
@@ -137,6 +159,11 @@ export default function InvBalApprovalDetailPage() {
       setAllLines(fetchedLines)
       setHeader(lineData?.summary || pList.find(p => p.periodCode === targetPeriod) || null)
       setLogs(logData || [])
+
+      // Tải hồ sơ Ma trận N-cấp gắn với kỳ đối soát này (nếu có)
+      const inboxRes = await api.approvalInbox({ scope: 'all', docType: 'INV_BAL_PERIOD', page: 1, pageSize: 50 }).catch(() => ({ data: { items: [] } }))
+      const matchedInst = (inboxRes.data?.items || []).find(it => it.docRefId === targetPeriod) || null
+      setMatrixInstance(matchedInst)
 
       if (focusLineId) {
         const match = fetchedLines.find(l => l.id === focusLineId)
@@ -280,6 +307,73 @@ export default function InvBalApprovalDetailPage() {
     }
   }
 
+  const openAuditDiffDrawer = async () => {
+    if (!periodCode) return
+    try {
+      const { data } = await api.auditTrail({ entityKey: periodCode, page: 1, pageSize: 20 })
+      const entries = (data?.items || []).map(h => {
+        let b = {}
+        let a = {}
+        try { b = JSON.parse(h.beforeJson || '{}') } catch { b = {} }
+        try { a = JSON.parse(h.afterJson || '{}') } catch { a = {} }
+        return {
+          id: h.id,
+          actionLabel: h.action,
+          actor: h.actor,
+          actorRole: h.actorRole,
+          timestamp: h.createdAtUtc,
+          note: h.reason || h.summary,
+          before: b,
+          after: a
+        }
+      })
+      setAuditEntries(entries)
+      setAuditDrawerOpen(true)
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    }
+  }
+
+  const handleMatrixSubmit = async () => {
+    if (!periodCode) return
+    setBusy(true)
+    try {
+      const { data } = await api.submitForApproval({
+        docType: 'INV_BAL_PERIOD',
+        docRefId: periodCode,
+        docTitle: `Chốt tồn kho định kỳ ${periodCode}`,
+        invCode: header?.invCode || 'ALL',
+        amountOrVariance: Math.abs(header?.varianceQty ?? totals.varianceQty ?? 0),
+        submittedBy: actor || 'maker01',
+        note: periodNote || 'Trình duyệt từ Phiếu Đối soát Chi tiết'
+      })
+      setFlash({ ok: true, text: data?.message || 'Đã trình duyệt Ma trận N-cấp.' })
+      await loadWorkspace()
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleMatrixDecision = async (decision) => {
+    if (!matrixInstance) return
+    setBusy(true)
+    try {
+      const { data } = await api.decideApproval(matrixInstance.id, {
+        decision,
+        actor: actor || matrixInstance.currentApprover || 'checker01',
+        comment: periodNote || `${decision} từ Phiếu Đối soát Chi tiết`
+      })
+      setFlash({ ok: true, text: data?.message || `Đã ${decision} hồ sơ ma trận.` })
+      await loadWorkspace()
+    } catch (e) {
+      setFlash({ ok: false, text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const exportPayload = useCallback(() => ({
     title: `Phiếu Đối soát & Phê duyệt Tồn kho Kỳ ${periodCode || decodedId}`,
     subtitle: `Trạng thái: ${header?.status || '—'} · Sổ kho: ${fmtNum(header?.systemTotalQty)} · Quét Serial: ${fmtNum(header?.scannedTotalQty)} · Chênh lệch: ${fmtNum(header?.varianceQty)}`,
@@ -366,9 +460,44 @@ export default function InvBalApprovalDetailPage() {
         </div>
       ) : (
         <>
-          {/* Maker-Checker Stepper */}
+          {/* Maker-Checker Stepper & Multi-step Matrix Progress */}
           <div className="card" style={{ padding: '12px 18px', marginBottom: 14 }}>
             <WorkflowStepper steps={PERIOD_STEPS} currentIdx={stepIndexForStatus(header?.status)} />
+            {matrixInstance ? (
+              <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Badge text={`Ma trận: ${matrixInstance.ruleCode}`} css="info" />
+                    <span className="mono"><b>{matrixInstance.instanceCode}</b></span>
+                    <Badge text={matrixInstance.status} css={PERIOD_BADGE[matrixInstance.status] || 'primary'} />
+                    <span className="muted" style={{ fontSize: 12 }}>Người duyệt hiện tại: <b className="mono">{matrixInstance.currentApprover}</b></span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {matrixInstance.status !== 'APPROVED' && matrixInstance.status !== 'REJECTED' && (
+                      <>
+                        <button type="button" className="btn success xs" disabled={busy} onClick={() => handleMatrixDecision('Approve')}>✓ Duyệt bước</button>
+                        <button type="button" className="btn warning xs" disabled={busy} onClick={() => handleMatrixDecision('Return')}>↩ Trả lại</button>
+                        <button type="button" className="btn ghost xs" disabled={busy} onClick={() => setDelegateOpen(true)}>Ủy quyền</button>
+                      </>
+                    )}
+                    <button type="button" className="btn ghost xs" onClick={openAuditDiffDrawer}>Soi Field Diff Audit</button>
+                  </div>
+                </div>
+                <ApprovalProgressStepper steps={matrixInstance.steps} currentStep={matrixInstance.currentStep} compact={true} />
+              </div>
+            ) : (
+              <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <span className="muted" style={{ fontSize: 12 }}>Kỳ {periodCode} chưa khởi tạo luồng Ma trận Phê duyệt N-cấp.</span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn ghost xs" disabled={busy || isLocked} onClick={handleMatrixSubmit}>
+                    + Trình duyệt Ma trận N-cấp
+                  </button>
+                  <button type="button" className="btn ghost xs" onClick={openAuditDiffDrawer}>
+                    Soi Field Diff Audit
+                  </button>
+                </div>
+              </div>
+            )}
             {header?.status === 'REJECTED' && (
               <div className="flash err" style={{ marginTop: 8, marginBottom: 0 }}>
                 <span><b>Kỳ đã bị Checker từ chối:</b> {header.note || 'Cần kiểm kê và chạy đối soát lại trước khi phê duyệt.'}</span>
@@ -663,13 +792,26 @@ export default function InvBalApprovalDetailPage() {
                   )}
                 </div>
               </div>
+
+              {matrixInstance && (
+                <div className="card" style={{ gridColumn: '1 / -1' }}>
+                  <h3 style={{ marginBottom: 10 }}>Lịch sử Chuỗi Ma trận Phê duyệt · <span className="mono">{matrixInstance.instanceCode}</span></h3>
+                  <ApprovalStepTimeline logs={matrixInstance.decisionLogs || []} steps={matrixInstance.steps || []} />
+                </div>
+              )}
             </div>
           )}
 
           {tab === 'audit' && (
             <div className="grid-2">
               <div className="card">
-                <h3 style={{ marginBottom: 12 }}>Dòng thời gian Kiểm toán ({logs.length})</h3>
+                <div className="card-header" style={{ paddingBottom: 8, marginBottom: 12 }}>
+                  <h3 style={{ margin: 0 }}>Dòng thời gian Kiểm toán ({logs.length})</h3>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="btn ghost xs" onClick={openAuditDiffDrawer}>Soi Field Diff Drawer</button>
+                    <button type="button" className="btn ghost xs" onClick={() => navigate('/audit-trail')}>Mở Audit Inspector →</button>
+                  </div>
+                </div>
                 <div className="timeline">
                   {logs.map(lg => (
                     <div key={lg.id} className="timeline-item">
@@ -715,6 +857,30 @@ export default function InvBalApprovalDetailPage() {
           )}
         </>
       )}
+
+      <DelegateApproverModal
+        open={delegateOpen}
+        instance={matrixInstance}
+        currentActor={actor || matrixInstance?.currentApprover || 'checker01'}
+        onClose={() => setDelegateOpen(false)}
+        onSubmitted={async (data) => {
+          setFlash({ ok: true, text: data?.message || 'Đã ủy quyền phê duyệt.' })
+          await loadWorkspace()
+        }}
+      />
+
+      <VinaAuditDiffDrawer
+        open={auditDrawerOpen}
+        onClose={() => setAuditDrawerOpen(false)}
+        title={`Kiểm toán Trường dữ liệu · Kỳ ${periodCode}`}
+        subtitle="Theo dõi thay đổi Before/After từ Unified Entity Audit Trail"
+        entries={auditEntries.length > 0 ? auditEntries : null}
+        before={auditEntries[0]?.before || null}
+        after={auditEntries[0]?.after || { periodCode, status: header?.status || 'RECONCILED', varianceQty: header?.varianceQty ?? 0 }}
+        actor={auditEntries[0]?.actor || header?.approvedBy || 'system'}
+        actionLabel={auditEntries[0]?.actionLabel || header?.status || 'SNAPSHOT'}
+        timestamp={auditEntries[0]?.timestamp || header?.lastRunAtUtc}
+      />
     </div>
   )
 }

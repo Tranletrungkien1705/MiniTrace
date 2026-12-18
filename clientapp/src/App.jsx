@@ -21,6 +21,7 @@ import SupplierPortalPage from './pages/SupplierPortalPage'
 import SupplierPortalDetailPage from './pages/SupplierPortalDetailPage'
 import InvBalApprovalPage from './pages/InvBalApprovalPage'
 import InvBalApprovalDetailPage from './pages/InvBalApprovalDetailPage'
+import AuditInspectorPage from './pages/AuditInspectorPage'
 import EnterpriseOpsPage from './pages/EnterpriseOpsPage'
 import EnterpriseOpsDetailPage from './pages/EnterpriseOpsDetailPage'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
@@ -59,6 +60,7 @@ const NAV_MODULES = [
       { to: '/secrets-boxes', label: 'Kho mã & Mã hộp', icon: 'lock', section: 'Giai đoạn 1 · Nguồn hàng & Tạo lô' },
 
       { to: '/inv-bal-approval', label: 'B3. Kiểm tra chất lượng & Chốt tồn', icon: 'shield', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
+      { to: '/approval-matrix', label: 'Ma trận Phê duyệt & Hộp thư N-cấp', icon: 'shield', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
       { to: '/pallets', label: 'B4. Đóng gói Pallet', icon: 'package', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
       { to: '/serial-scan?mode=part-box-can', label: 'B4. Quét ghép Serial · Hộp · Thùng', icon: 'search', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
       { to: '/inv-in', label: 'Nhập kho Thành phẩm FG', icon: 'inbox', section: 'Giai đoạn 2 · Kiểm tra & Đóng gói' },
@@ -135,6 +137,7 @@ const NAV_MODULES = [
     icon: 'settings',
     items: [
       { to: '/sys-group', label: 'Nhóm quyền', icon: 'settings' },
+      { to: '/audit-trail', label: 'Nhật ký Kiểm toán & Field Diff', icon: 'shield' },
       { to: '/enterprise-ops?tab=sync', label: 'Đồng bộ dữ liệu', icon: 'layers' },
       { to: '/enterprise-ops?tab=osinos', label: 'Gói & Bản quyền', icon: 'key' },
       { to: '/khuyen-mai', label: 'Khuyến mãi quét tem', icon: 'tag' },
@@ -235,6 +238,12 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
     }
     if (location.pathname.startsWith('/inv-bal-approval/')) {
       return { mod: NAV_MODULES[0], item: { label: 'Chi tiết Phiếu Đối soát & Chốt tồn kho' } }
+    }
+    if (location.pathname.startsWith('/audit-trail')) {
+      return { mod: NAV_MODULES[4], item: { label: 'Nhật ký Kiểm toán & Field Diff' } }
+    }
+    if (location.pathname.startsWith('/approval-matrix')) {
+      return { mod: NAV_MODULES[0], item: { label: 'Ma trận Phê duyệt & Hộp thư N-cấp' } }
     }
     if (location.pathname.startsWith('/enterprise-ops/')) {
       return { mod: NAV_MODULES[3], item: { label: 'Chi tiết Hồ sơ Trung tâm InBrand' } }
@@ -656,6 +665,8 @@ export default function App() {
           <Route path="supplier-portal/recalls/:id" element={<SupplierPortalDetailPage kind="recall" />} />
           <Route path="inv-bal-approval" element={<InvBalApprovalPage />} />
           <Route path="inv-bal-approval/:id" element={<InvBalApprovalDetailPage />} />
+          <Route path="approval-matrix" element={<InvBalApprovalPage initialTab="matrix" />} />
+          <Route path="audit-trail" element={<AuditInspectorPage />} />
           <Route path="enterprise-ops" element={<EnterpriseOpsRouter />} />
           <Route path="enterprise-ops/:type/:id" element={<EnterpriseOpsDetailPage />} />
           <Route path="enterprise-ops/:id" element={<EnterpriseOpsDetailPage />} />

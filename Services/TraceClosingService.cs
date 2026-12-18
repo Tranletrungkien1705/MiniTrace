@@ -203,7 +203,7 @@ public interface ITraceClosingService
     Task<TableExportRequest> BuildApprovalExportRequestAsync(string? periodCode);
 }
 
-public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) : ITraceClosingService
+public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc, IAuditTrailService? auditSvc = null) : ITraceClosingService
 {
     private static (int page, int pageSize) ClampPaging(int page, int pageSize)
         => (page < 1 ? 1 : page, pageSize is < 1 or > 200 ? 15 : pageSize);
@@ -1590,11 +1590,26 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         if (period?.Status == "LOCKED")
             return (false, $"Kỳ {line.PeriodCode} đã khóa cứng, không thể điều chỉnh dòng.", null);
 
+        var before = new { line.InvCode, line.PartCode, line.Resolved, line.AdjustmentNote };
         line.Resolved = req.Resolved;
         if (!string.IsNullOrWhiteSpace(req.AdjustmentNote))
             line.AdjustmentNote = req.AdjustmentNote.Trim();
 
         await db.SaveChangesAsync();
+        if (auditSvc != null)
+        {
+            await auditSvc.RecordAuditAsync(new AuditRecordReq(
+                "InvBalanceApprovalLine",
+                $"{line.PeriodCode}|{line.InvCode}|{line.PartCode}",
+                $"Dòng đối soát {line.PartCode} · {line.InvCode}",
+                "UPDATE",
+                "maker",
+                "Maker",
+                $"Cập nhật giải trình dòng {line.InvCode}/{line.PartCode} (kỳ {line.PeriodCode})",
+                line.AdjustmentNote,
+                before,
+                new { line.InvCode, line.PartCode, line.Resolved, line.AdjustmentNote }));
+        }
         return (true, $"Đã cập nhật giải trình dòng {line.InvCode}/{line.PartCode}.", line);
     }
 
@@ -1607,6 +1622,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         if (period == null) return (false, $"Chưa có dữ liệu đối soát cho kỳ {periodCode}. Vui lòng chạy Đối soát trước.", null);
         if (period.Status == "LOCKED") return (false, $"Kỳ {periodCode} đã KHÓA CỨNG (LOCKED).", period);
 
+        var before = new { period.PeriodCode, period.Status, period.ApprovedBy, period.Note };
         var now = DateTime.UtcNow;
         period.Status = "APPROVED";
         period.ApprovedBy = actor;
@@ -1656,6 +1672,20 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         });
 
         await db.SaveChangesAsync();
+        if (auditSvc != null)
+        {
+            await auditSvc.RecordAuditAsync(new AuditRecordReq(
+                "InvBalanceApprovalPeriod",
+                period.PeriodCode,
+                $"Kỳ đối soát tồn kho {period.PeriodCode}",
+                "APPROVE",
+                actor,
+                "Checker",
+                $"Phê duyệt chốt kỳ {periodCode} bởi {actor} ({lines.Count} SKU)",
+                period.Note,
+                before,
+                new { period.PeriodCode, period.Status, period.ApprovedBy, period.Note }));
+        }
         return (true, $"Đã phê duyệt chốt kỳ {periodCode} và đồng bộ {lines.Count} dòng InvBalanceMonthDtl.", period);
     }
 
@@ -1668,6 +1698,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         if (period.Status != "APPROVED" && period.Status != "LOCKED")
             return (false, "Chỉ có thể khóa kỳ sau khi đã Phê duyệt (APPROVED).", period);
 
+        var before = new { period.PeriodCode, period.Status, period.LockedBy };
         var now = DateTime.UtcNow;
         period.Status = "LOCKED";
         period.LockedBy = actor;
@@ -1683,6 +1714,20 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
             CreatedAtUtc = now
         });
         await db.SaveChangesAsync();
+        if (auditSvc != null)
+        {
+            await auditSvc.RecordAuditAsync(new AuditRecordReq(
+                "InvBalanceApprovalPeriod",
+                period.PeriodCode,
+                $"Kỳ đối soát tồn kho {period.PeriodCode}",
+                "LOCK",
+                actor,
+                "CFO",
+                $"Khóa sổ cứng kỳ {periodCode} bởi {actor}",
+                "Khóa sổ cuối kỳ",
+                before,
+                new { period.PeriodCode, period.Status, period.LockedBy }));
+        }
         return (true, $"Đã khóa cứng kỳ tồn kho {periodCode}.", period);
     }
 
@@ -1695,6 +1740,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
         if (period.Status == "LOCKED")
             return (false, $"Kỳ {periodCode} đã KHÓA CỨNG (LOCKED), không cho phép mở lại.", period);
 
+        var before = new { period.PeriodCode, period.Status, period.Note };
         period.Status = "RECONCILED";
         db.InvBalanceApprovalLogs.Add(new InvBalanceApprovalLog
         {
@@ -1706,6 +1752,20 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc) 
             CreatedAtUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
+        if (auditSvc != null)
+        {
+            await auditSvc.RecordAuditAsync(new AuditRecordReq(
+                "InvBalanceApprovalPeriod",
+                period.PeriodCode,
+                $"Kỳ đối soát tồn kho {period.PeriodCode}",
+                "REOPEN",
+                actor,
+                "Checker",
+                $"Mở lại kỳ {periodCode} để đối soát bổ sung",
+                req.Note,
+                before,
+                new { period.PeriodCode, period.Status, period.Note }));
+        }
         return (true, $"Đã mở lại kỳ {periodCode} về trạng thái RECONCILED.", period);
     }
 

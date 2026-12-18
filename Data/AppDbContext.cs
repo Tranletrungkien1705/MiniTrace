@@ -149,6 +149,7 @@ public partial class AppDbContext : DbContext
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
         TraceClosingModelBuilder.Configure(b, _orgId);
+        ApprovalMatrixAndAuditModelBuilder.Configure(b, _orgId);
     }
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }

@@ -311,7 +311,27 @@ export const api = {
   lockPeriod: (b) => req(`${v1}/inv-bal-approval/lock`, { method: 'POST', body: b }),
   reopenPeriod: (b) => req(`${v1}/inv-bal-approval/reopen`, { method: 'POST', body: b }),
   exportApprovalExcel: (periodCode) => downloadFile(`${v1}/inv-bal-approval/export.xlsx${qs({ periodCode })}`, {}, 'MiniTrace-ApprInvBal.xlsx'),
-  exportApprovalPdf: (periodCode) => downloadFile(`${v1}/inv-bal-approval/export.pdf${qs({ periodCode })}`, {}, 'MiniTrace-ApprInvBal.pdf')
+  exportApprovalPdf: (periodCode) => downloadFile(`${v1}/inv-bal-approval/export.pdf${qs({ periodCode })}`, {}, 'MiniTrace-ApprInvBal.pdf'),
+
+  // Configurable N-Step Approval Matrix & Unified Inbox
+  approvalMatrixRules: (params) => req(`${v1}/approval-matrix/rules${qs(params)}`),
+  createApprovalMatrixRule: (b) => req(`${v1}/approval-matrix/rules`, { method: 'POST', body: b }),
+  updateApprovalMatrixRule: (id, b) => req(`${v1}/approval-matrix/rules/${id}`, { method: 'PUT', body: b }),
+  deleteApprovalMatrixRule: (id) => req(`${v1}/approval-matrix/rules/${id}`, { method: 'DELETE' }),
+  exportApprovalMatrixExcel: () => downloadFile(`${v1}/approval-matrix/export.xlsx`, {}, 'MiniTrace-ApprovalMatrix.xlsx'),
+  exportApprovalMatrixPdf: () => downloadFile(`${v1}/approval-matrix/export.pdf`, {}, 'MiniTrace-ApprovalMatrix.pdf'),
+  approvalInbox: (params) => req(`${v1}/approvals/inbox${qs(params)}`),
+  approvalInstance: (id) => req(`${v1}/approvals/${id}`),
+  submitForApproval: (b) => req(`${v1}/approvals/submit`, { method: 'POST', body: b }),
+  decideApproval: (id, b) => req(`${v1}/approvals/${id}/decide`, { method: 'POST', body: b }),
+  escalateOverdueApprovals: (b) => req(`${v1}/approvals/escalate-overdue`, { method: 'POST', body: b || {} }),
+
+  // Unified Entity Audit Trail & Field-Level Diff
+  auditTrail: (params) => req(`${v1}/audit-trail${qs(params)}`),
+  auditTrailDiff: (entryId) => req(`${v1}/audit-trail/${entryId}/diff`),
+  auditTrailRestorePreview: (entryId, b) => req(`${v1}/audit-trail/${entryId}/restore-preview`, { method: 'POST', body: b || {} }),
+  exportAuditTrailExcel: (params) => downloadFile(`${v1}/audit-trail/export.xlsx${qs(params)}`, {}, 'MiniTrace-AuditTrail.xlsx'),
+  exportAuditTrailPdf: (params) => downloadFile(`${v1}/audit-trail/export.pdf${qs(params)}`, {}, 'MiniTrace-AuditTrail.pdf')
 }
 
 export const fmtDate = (s) => {
