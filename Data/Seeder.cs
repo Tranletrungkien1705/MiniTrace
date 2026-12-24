@@ -19,7 +19,7 @@ public static class Seeder
 
         if (!await db.Orgs.AnyAsync(o => o.Id == TenantContext.DefaultOrgId))
         {
-            db.Orgs.Add(new Org { Id = TenantContext.DefaultOrgId, Name = Environment.GetEnvironmentVariable("MINITRACE_DEFAULT_ORG_NAME") ?? "Viglacera × InBrand Trace", ApiKey = TenantContext.DefaultApiKey });
+            db.Orgs.Add(new Org { Id = TenantContext.DefaultOrgId, Name = Environment.GetEnvironmentVariable("MINITRACE_DEFAULT_ORG_NAME") ?? "Viglacera × InBrand Trace", ApiKey = TenantContext.SeedKey(TenantContext.DefaultApiKey) });
             await db.SaveChangesAsync();
         }
         await SeedTraceProductsAndUnitsAsync(db);
@@ -49,7 +49,6 @@ public static class Seeder
                 ("Inv_InventoryBalanceSerial", "SerialNo"),
                 ("Inv_InventoryBalanceSerial", "SerialNo_Actual"),
                 ("Inv_InventoryBalanceSerial", "BoxNo"),
-                ("Inv_InventoryBalanceSerial", "Remark"),
                 ("Mst_NNT", "NNTFullName"),
                 ("Mst_NNT", "ContactEmail"),
                 ("Mst_Agent", "AgentName"),

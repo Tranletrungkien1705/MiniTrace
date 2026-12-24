@@ -175,7 +175,7 @@ export const api = {
 
   orgs: () => req(`${v1}/orgs`),
   registerOrg: (name) => req('/api/orgs/register', { method: 'POST', body: { name } }),
-  switchOrg: (apiKey) => req(`${v1}/orgs/switch`, { method: 'POST', body: { apiKey } }),
+  switchOrg: (orgId) => req(`${v1}/orgs/switch`, { method: 'POST', body: { orgId } }),
 
   // Media Library
   mediaDirectories: (dlCode) => req(`${v1}/media/directories${qs({ dlCode })}`),

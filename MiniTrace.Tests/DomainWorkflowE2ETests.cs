@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +26,7 @@ namespace MiniTrace.Tests;
 
 public sealed class DomainWorkflowE2ETests
 {
-    private sealed class NoOpCache : ICache
+    internal sealed class NoOpCache : ICache
     {
         public bool Enabled => false;
         public Task<T?> GetAsync<T>(string key) => Task.FromResult<T?>(default);
@@ -112,6 +113,7 @@ public sealed class DomainWorkflowE2ETests
 
         app.UseAuthentication();
         app.UseAuthorization();
+        app.Use(UserAdminGuard.Run);
         app.MapLotGenealogyEndpoints();
         app.MapControllers();
         await app.StartAsync();
@@ -135,6 +137,50 @@ public sealed class DomainWorkflowE2ETests
         await efConn.DisposeAsync();
         SqliteConnection.ClearAllPools();
         if (File.Exists(lgDbPath)) File.Delete(lgDbPath);
+    }
+
+    [Fact]
+    public async Task VaiThuong_KhongGhiDuocTaiKhoanVaNhomQuyen_CoSoDuLieuGiuNguyen()
+    {
+        var (app, authClient, guestClient, efConn, lgStore, lgDbPath) = await StartServerAsync();
+        try
+        {
+            async Task<string> SnapshotAsync()
+            {
+                using var scope = app.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                return JsonSerializer.Serialize(new
+                {
+                    users = await db.SysUsers.IgnoreQueryFilters().AsNoTracking().OrderBy(x => x.Id).ToListAsync(),
+                    groups = await db.SysGroups.IgnoreQueryFilters().AsNoTracking().OrderBy(x => x.Id).ToListAsync(),
+                    members = await db.SysUserInGroups.IgnoreQueryFilters().AsNoTracking().OrderBy(x => x.Id).ToListAsync(),
+                    access = await db.SysAccesses.IgnoreQueryFilters().AsNoTracking().OrderBy(x => x.Id).ToListAsync(),
+                    modules = await db.SysModules.IgnoreQueryFilters().AsNoTracking().OrderBy(x => x.Id).ToListAsync()
+                });
+            }
+
+            // Lấy từ bảng đường dẫn thật: thêm đường ghi mới mà quên khóa thì bài kiểm tra này hỏng.
+            var writes = ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+                .SelectMany(e => (e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods ?? []).Select(m => (Method: m, Path: "/" + e.RoutePattern.RawText!.TrimStart('/'))))
+                .Where(x => x.Method != "GET" && x.Path.Contains("/sys-", StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+            Assert.True(writes.Count >= 5, "Phải thấy ít nhất 5 đường ghi nhóm quyền.");
+
+            var before = await SnapshotAsync();
+            foreach (var roles in new[] { "Kho,KCS", "User", "," })
+                foreach (var (method, path) in writes)
+                {
+                    using var req = new HttpRequestMessage(new HttpMethod(method), path.Replace("{code}", "KCS_SX")) { Content = JsonContent.Create(new { code = "HACK", name = "HACK", userCodes = new[] { "kcs02" }, moduleCodes = Array.Empty<string>() }) };
+                    req.Headers.Add("X-Test-User", "thu-kho");
+                    req.Headers.Add("X-Test-Roles", roles);
+                    var res = await guestClient.SendAsync(req);
+                    Assert.True(res.StatusCode == HttpStatusCode.Forbidden, $"{method} {path} vai '{roles}' trả {(int)res.StatusCode}");
+                }
+            Assert.Equal(before, await SnapshotAsync());
+
+            Assert.True((await authClient.DeleteAsync("/api/v1/sys-groups/DL_VIEW")).IsSuccessStatusCode); // quản trị viên vẫn làm được
+            Assert.NotEqual(before, await SnapshotAsync());
+        }
+        finally { await CleanupAsync(app, authClient, guestClient, efConn, lgStore, lgDbPath); }
     }
 
     [Fact]

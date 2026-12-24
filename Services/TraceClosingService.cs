@@ -1182,6 +1182,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc, 
         var item = await db.MstSuppliers.FirstOrDefaultAsync(s => s.SupCode == supCode.Trim().ToUpperInvariant());
         if (item == null) return (false, $"Không tìm thấy NCC {supCode}.", null);
 
+        if (item.OnboardingStatus == (suspend ? "SUSPENDED" : "APPROVED")) return (true, $"NCC {item.SupCode} đã ở trạng thái này từ trước.", item); // bấm hai lần không ghi đè người duyệt
         item.OnboardingStatus = suspend ? "SUSPENDED" : "APPROVED";
         item.FlagActive = suspend ? "0" : "1";
         item.ApprovedBy = actor;
@@ -1215,6 +1216,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc, 
     {
         if (string.IsNullOrWhiteSpace(req.SupCode) || string.IsNullOrWhiteSpace(req.PartCode) || string.IsNullOrWhiteSpace(req.LotNo))
             return (false, "Cần chọn Nhà cung cấp, Mã sản phẩm và Số lô.", null);
+        if (req.Quantity <= 0) return (false, "Số lượng phải lớn hơn 0.", null);
 
         var supCode = req.SupCode.Trim().ToUpperInvariant();
         var sup = await db.MstSuppliers.AsNoTracking().FirstOrDefaultAsync(s => s.SupCode == supCode);
@@ -1235,7 +1237,7 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc, 
             LotNo = req.LotNo.Trim(),
             ProductionDate = string.IsNullOrWhiteSpace(req.ProductionDate) ? DateTime.Now.ToString("yyyy-MM-dd") : req.ProductionDate.Trim(),
             ExpiryDate = req.ExpiryDate?.Trim(),
-            Quantity = req.Quantity > 0 ? req.Quantity : 1,
+            Quantity = req.Quantity,
             UnitCode = string.IsNullOrWhiteSpace(req.UnitCode) ? "CAI" : req.UnitCode.Trim(),
             CoaFileName = req.CoaFileName?.Trim(),
             CoaRefNo = req.CoaRefNo?.Trim(),
@@ -1621,6 +1623,8 @@ public class TraceClosingService(AppDbContext db, IBrandPinService brandPinSvc, 
         var period = await db.InvBalanceApprovalPeriods.FirstOrDefaultAsync(p => p.PeriodCode == periodCode);
         if (period == null) return (false, $"Chưa có dữ liệu đối soát cho kỳ {periodCode}. Vui lòng chạy Đối soát trước.", null);
         if (period.Status == "LOCKED") return (false, $"Kỳ {periodCode} đã KHÓA CỨNG (LOCKED).", period);
+
+        if (period.Status == "APPROVED") return (true, $"Kỳ {periodCode} đã được {period.ApprovedBy} duyệt từ trước.", period); // bấm hai lần không ghi đè người duyệt
 
         var before = new { period.PeriodCode, period.Status, period.ApprovedBy, period.Note };
         var now = DateTime.UtcNow;

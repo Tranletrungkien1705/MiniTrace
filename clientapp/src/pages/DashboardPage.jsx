@@ -1,69 +1,69 @@
 /**
- * DashboardPage.jsx — Bảng điều khiển Điều hành Truy xuất nguồn gốc & Kho Serial InBrand.
+ * DashboardPage.jsx: trục thời gian tám chặng. Cuộn tới chặng nào thì cảnh sợi xích bên cạnh đi tới trạm đó.
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum, STAGES } from '../api'
 import { Badge, DetailDrawer, Field, Flash } from '../components/Ui'
-import { EnterpriseBarChart, EnterpriseDonutChart, Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
+import { WorkflowStepper } from '../components/EnterprisePrimitives'
 import { VinaWorkflowMap, useVinaPageExport } from '../vinacore-ui/index.js'
+import { VinaScene } from '../scene/VinaScene.jsx'
+import { chainAt } from '../scene/chainAt.js'
+import { Part, useSources } from './useSources.jsx'
+import '@fontsource-variable/lexend/wght.css'
+import './dashboard.css'
 
-const STAGE_SHORT = [
-  'Sản xuất',
-  'Kiểm định',
-  'Đóng gói',
-  'Nhập kho',
-  'Vận chuyển',
-  'Đại lý',
-  'Bày bán',
-  'Đã bán'
-]
+const STAGE_SHORT = ['Sản xuất', 'Kiểm định', 'Đóng gói', 'Nhập kho', 'Vận chuyển', 'Đại lý', 'Bày bán', 'Đã bán']
+const body = (p) => p.then((r) => r.data)
+const SOURCES = {
+  dash: () => body(api.dashboard()),
+  about: () => body(api.systemAbout()),
+  units: () => body(api.units('')),
+  serials: () => body(api.serialBalances({})),
+  sup: () => body(api.supplierSummary()),
+  pallets: () => body(api.pallets('')),
+}
 
 export default function DashboardPage() {
   const nav = useNavigate()
-  const [dash, setDash] = useState(null)
-  const [about, setAbout] = useState(null)
-  const [recentUnits, setRecentUnits] = useState([])
-  const [serialRows, setSerialRows] = useState([])
-  const [supSummary, setSupSummary] = useState(null)
-  const [pallets, setPallets] = useState([])
+  const { data, part } = useSources(SOURCES)
   const [quickCode, setQuickCode] = useState('')
+  const [err, setErr] = useState('')
   const [selectedUnitId, setSelectedUnitId] = useState(null)
   const [unitDetail, setUnitDetail] = useState(null)
   const [evForm, setEvForm] = useState({ type: 1, actor: 'Kho trung tâm', location: 'Hưng Yên', note: '' })
   const [recallReason, setRecallReason] = useState('')
   const [drawerFlash, setDrawerFlash] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
+  const axis = useRef(null)
+  const [at, setAt] = useState(-1)
 
-  const load = async () => {
-    try {
-      const [dRes, aRes, uRes, sRes, supRes, palRes] = await Promise.allSettled([
-        api.dashboard(),
-        api.systemAbout(),
-        api.units(''),
-        api.serialBalances({}),
-        api.supplierSummary(),
-        api.pallets('')
-      ])
-      if (dRes.status === 'fulfilled') setDash(dRes.value.data)
-      if (aRes.status === 'fulfilled') setAbout(aRes.value.data)
-      if (uRes.status === 'fulfilled') setRecentUnits((uRes.value.data || []).slice(0, 8))
-      if (sRes.status === 'fulfilled') setSerialRows(sRes.value.data || [])
-      if (supRes.status === 'fulfilled') setSupSummary(supRes.value.data || null)
-      if (palRes.status === 'fulfilled') setPallets(palRes.value.data || [])
-      if (dRes.status === 'rejected') setErr(dRes.reason?.message || 'Lỗi tải dữ liệu tổng quan')
-      else setErr('')
-    } catch (e) {
-      setErr(e.message)
-    }
-  }
-
-  useEffect(() => { load() }, [])
+  const dash = data.dash
+  const units = Array.isArray(data.units) ? data.units : []
+  const serialRows = Array.isArray(data.serials) ? data.serials : []
+  const pallets = Array.isArray(data.pallets) ? data.pallets : []
+  const supSummary = data.sup
+  const recentUnits = units
+  const counts = data.about?.counts || {}
+  const load = async () => ['dash', 'units', 'sup'].forEach((k) => part(k).retry())
 
   useVinaPageExport({
     onExcel: () => api.exportTraceExcel().catch(e => setErr(e.message)),
     onPdf: () => api.exportTracePdf().catch(e => setErr(e.message))
+  }, [])
+
+  useEffect(() => { // cột mốc nằm giữa màn hình là chặng đang đọc
+    const read = () => {
+      const mid = window.innerHeight * 0.52
+      const list = [...(axis.current?.children || [])]
+      const i = list.length && list[0].getBoundingClientRect().top < mid ? list.filter((el) => el.getBoundingClientRect().top < mid).length - 1 : -1
+      const done = list.length && list[list.length - 1].getBoundingClientRect().bottom < window.innerHeight * 0.3
+      chainAt.at = done ? -1 : i
+      setAt(chainAt.at)
+    }
+    read()
+    document.addEventListener('scroll', read, { passive: true, capture: true })
+    return () => { document.removeEventListener('scroll', read, { capture: true }); chainAt.at = -1 }
   }, [])
 
   const openUnitDrawer = async (id) => {
@@ -121,33 +121,24 @@ export default function DashboardPage() {
     nav(`/trace?code=${encodeURIComponent(quickCode.trim())}`)
   }
 
-  const stageBars = useMemo(() => {
-    const palette = ['#065f46', '#047857', '#059669', '#0d9488', '#0284c7', '#2563eb', '#d97706', '#10b981']
-    return (dash?.byStage || []).map((s, idx) => ({
-      label: STAGE_SHORT[s.stage] || s.stageText,
-      value: s.count,
-      color: palette[idx % palette.length]
-    }))
-  }, [dash])
+  const stages = useMemo(() => dash && STAGE_SHORT.map((name, i) => ({ name, count: dash.byStage?.find((s) => s.stage === i)?.count ?? 0, text: dash.byStage?.find((s) => s.stage === i)?.stageText })), [dash])
+  const recalled = units.filter((u) => u.flagRecall === '1')
+  const sold = serialRows.filter((s) => s.flagSales === '1').length
+  const packed = serialRows.filter((s) => s.flagSales !== '1' && (s.flagCan === '1' || s.flagBox === '1')).length
+  const loose = serialRows.length - sold - packed
 
-  const serialDonut = useMemo(() => {
-    const sold = serialRows.filter((s) => s.flagSales === '1').length
-    const inCanOrBox = serialRows.filter((s) => s.flagSales !== '1' && (s.flagCan === '1' || s.flagBox === '1')).length
-    const mappedOnly = serialRows.filter((s) => s.flagSales !== '1' && s.flagCan !== '1' && s.flagBox !== '1').length
-    return [
-      { label: 'Đã đóng hộp/thùng (Sẵn xuất)', value: inCanOrBox, color: '#065f46' },
-      { label: 'Đã xuất bán đại lý', value: sold, color: '#10b981' },
-      { label: 'Serial mới gắn SP', value: mappedOnly, color: '#0284c7' }
-    ]
-  }, [serialRows])
-
-  const counts = about?.counts || {}
+  const todos = [
+    [recalled.length, 'lô đang bị thu hồi', '/recalls', 'red'],
+    [Number(supSummary?.pendingSuppliers || 0), 'nhà cung cấp chờ duyệt', '/supplier-portal'],
+    [Number(supSummary?.pendingLots || 0), 'lô nguyên liệu chờ kiểm', '/supplier-portal'],
+    [Number(supSummary?.openRecalls || 0), 'yêu cầu trả hàng đang mở', '/supplier-portal'],
+  ].filter(([n]) => n > 0)
 
   const workflowSteps = useMemo(() => {
     const recalledCount = recentUnits.filter(u => u.flagRecall === '1').length + Number(supSummary?.openRecalls || 0)
     const pendingSups = Number(supSummary?.pendingSuppliers || 0)
     const pendingLots = Number(supSummary?.pendingLots || 0)
-    const packedCount = pallets.length || serialRows.filter(s => s.flagCan === '1' || s.flagBox === '1').length
+    const packedCount = pallets.length || packed
 
     return [
       {
@@ -155,7 +146,7 @@ export default function DashboardPage() {
         stepNo: 1,
         phase: 'input',
         title: 'Khai báo NCC & Vùng nguyên liệu',
-        subtitle: 'Onboarding nhà cung cấp, chứng nhận ISO/CoA/CoO & quản lý vùng nguyên liệu.',
+        subtitle: 'Hồ sơ nhà cung cấp, chứng nhận và vùng nguyên liệu.',
         role: 'QL NCC',
         count: supSummary?.totalSuppliers ?? 0,
         countLabel: pendingSups > 0 ? `(${pendingSups} chờ duyệt)` : 'NCC',
@@ -182,7 +173,7 @@ export default function DashboardPage() {
         id: 'mt-b3',
         stepNo: 3,
         phase: 'process',
-        title: 'Kiểm định QA/QC & Chốt Lô đạt',
+        title: 'Kiểm định và chốt lô đạt',
         subtitle: 'Kiểm tra chất lượng CoA/KCS lô hàng & phê duyệt chốt cân đối tồn kho.',
         role: 'QA/QC',
         count: pendingLots || (counts.inDocs ?? 0),
@@ -191,7 +182,7 @@ export default function DashboardPage() {
         route: '/inv-bal-approval',
         passLabel: 'Bước 4 · Đóng gói GS1',
         passRoute: '/pallets',
-        failLabel: 'Khóa Lô NG / Thu hồi (/recalls)',
+        failLabel: 'Khóa lô lỗi, thu hồi',
         failRoute: '/recalls',
       },
       {
@@ -210,7 +201,7 @@ export default function DashboardPage() {
         id: 'mt-b5',
         stepNo: 5,
         phase: 'approve',
-        title: 'Xuất hàng Đại lý & Chặn Lô NG/Recall',
+        title: 'Xuất hàng đại lý, chặn lô lỗi',
         subtitle: 'Xuất thành phẩm tới đại lý, khóa lô không đạt NG & mô phỏng thu hồi khẩn cấp.',
         role: 'Điều phối',
         count: recalledCount || (counts.outDocs ?? 0),
@@ -219,14 +210,14 @@ export default function DashboardPage() {
         route: recalledCount > 0 ? '/recalls' : '/inv-out',
         passLabel: 'Bước 6 · Xác thực NTD',
         passRoute: '/pin-verify',
-        failLabel: 'Thu hồi khẩn cấp (/recalls)',
+        failLabel: 'Thu hồi khẩn cấp',
         failRoute: '/recalls',
       },
       {
         id: 'mt-b6',
         stepNo: 6,
         phase: 'finance',
-        title: 'Quét Xác thực Người tiêu dùng & Bảo hành',
+        title: 'Người mua quét xác thực, bảo hành',
         subtitle: 'Kiểm tra tem VerifiedID, xác thực PIN phủ cào & kích hoạt bảo hành khách hàng.',
         role: 'CSKH',
         count: dash?.completed ?? 0,
@@ -235,14 +226,14 @@ export default function DashboardPage() {
         route: '/pin-verify',
         passLabel: 'Bước 7 · Truy xuất & BI',
         passRoute: '/reports?tab=bi',
-        failLabel: 'Cảnh báo giả / Sai PIN (/enterprise-ops)',
+        failLabel: 'Cảnh báo giả hoặc sai PIN',
         failRoute: '/enterprise-ops',
       },
       {
         id: 'mt-b7',
         stepNo: 7,
         phase: 'done',
-        title: 'Truy xuất Nguồn gốc 8 chặng & BI',
+        title: 'Tra cứu công khai và báo cáo',
         subtitle: 'Cổng tra cứu chuỗi 8 chặng GS1 công khai & báo cáo phân tích BI chuỗi cung ứng.',
         role: 'Quản lý',
         count: dash?.events ?? 0,
@@ -251,195 +242,71 @@ export default function DashboardPage() {
         route: '/reports?tab=bi',
       },
     ]
-  }, [supSummary, dash, counts, pallets, serialRows, recentUnits])
+  }, [supSummary, dash, counts, pallets, packed, recentUnits])
 
   return (
-    <>
-      <VinaWorkflowMap
-        title="Bản đồ Chuỗi Truy xuất Nguồn gốc — 7 Bước Chuẩn"
-        subtitle="Lọc theo vai trò (QL NCC, Sản xuất, QA/QC, Kho vận, Điều phối, CSKH, Quản lý) hoặc bấm trực tiếp để mở màn hình nghiệp vụ."
-        steps={workflowSteps}
-        activeStepId="mt-b4"
-        onSelectStep={(step) => step?.route && nav(step.route)}
-      />
+    <div className="tl" data-dash="dong-thoi-gian">
+      {err && <Flash msg={{ ok: false, text: err }} onClose={() => setErr('')} />}
+      <div className="tl-top">
+        <div className="tl-road">
+          <section className="tl-head">
+            <Part of={part('dash')} height={260}>
+              <h1><b>{fmtNum(dash?.events)}</b>lượt truy xuất đã ghi</h1>
+              <p>cho {fmtNum(dash?.units)} lô hàng của {fmtNum(dash?.products)} sản phẩm</p>
+            </Part>
+            <form onSubmit={goTrace}>
+              <input value={quickCode} onChange={(e) => setQuickCode(e.target.value)} placeholder="Mã truy xuất, serial hoặc mã thùng" aria-label="Mã cần tra cứu" />
+              <button type="submit">Tra cứu</button>
+            </form>
+            <nav aria-label="Việc cần làm">
+              <Part of={part('sup').data ? part('units') : part('sup')} height={110}>
+                {todos.length === 0 ? <p>Không có cảnh báo nào.</p> : todos.map(([n, label, to, tone]) => <button type="button" key={label} className={tone} onClick={() => nav(to)}><b>{fmtNum(n)}</b> {label}</button>)}
+              </Part>
+            </nav>
+          </section>
 
-      <div className="toolbar">
-        <div>
-          <h1 style={{ margin: 0 }}>Tổng quan Điều hành Truy xuất Nguồn gốc</h1>
-          <div className="muted">Giám sát chuỗi truy xuất 8 chặng và tồn kho tem xác thực</div>
-        </div>
-        <div className="sp" />
-        <button type="button" className="btn ghost sm" onClick={load}>↻ Làm mới dữ liệu</button>
-      </div>
-
-      {err && <Flash msg={{ ok: false, text: err }} />}
-      {!dash && !err && <p className="muted">Đang tải dữ liệu tổng quan…</p>}
-      {(dash || err) && (
-        <>
-
-      <div className="card" style={{ background: 'linear-gradient(135deg, #064e3b, #065f46 58%, #047857)', color: '#fff', border: 'none', boxShadow: '0 8px 24px -8px rgba(6, 95, 70, 0.35)' }}>
-        <div className="row" style={{ alignItems: 'center', gap: 16 }}>
-          <div style={{ flex: '1 1 280px', minWidth: 0 }}>
-            <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#a7f3d0', fontWeight: 700 }}>
-              Tra cứu công khai nguồn gốc &amp; Tem PIN
-            </div>
-            <div style={{ fontSize: 18.5, fontWeight: 800, marginTop: 4, letterSpacing: '-0.01em' }}>
-              Kiểm tra nhanh hành trình lô hàng, tem Serial hoặc mã thùng
-            </div>
-          </div>
-          <form onSubmit={goTrace} style={{ flex: '1 1 280px', minWidth: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input
-              value={quickCode}
-              onChange={(e) => setQuickCode(e.target.value)}
-              placeholder="Nhập mã truy xuất (VD: 89VGC2026001, VGC20260001)…"
-              style={{ flex: '1 1 200px', minWidth: 0, borderColor: 'rgba(167,243,208,0.4)', background: '#ffffff', color: '#0f172a' }}
-            />
-            <button type="submit" className="btn warning" style={{ flex: 'none' }}>
-              <Icon name="qr" size={15} /> Tra cứu ngay
-            </button>
-          </form>
-        </div>
-      </div>
-
-      <div className="kpi-grid">
-        <div className="kpi">
-          <div className="kpi-top">
-            <span className="kpi-label">Sản phẩm truy xuất</span>
-            <span className="kpi-icon"><Icon name="package" /></span>
-          </div>
-          <div className="kpi-val">{fmtNum(dash?.products)}</div>
-          <div className="kpi-sub">
-            <span>Danh mục hàng hóa: <b>{fmtNum(counts.parts)}</b></span>
-            <span className="delta-up">Đã định danh</span>
-          </div>
+          <Part of={part('dash')} height={900}>
+            <ol className="tl-axis" ref={axis}>
+              {(stages || []).map((s, i) => {
+                const here = units.filter((u) => u.lastStage === s.text || u.lastStage === s.name).slice(0, 3)
+                return (
+                  <li key={s.name} className={at === i ? 'now' : ''}>
+                    <h2>{s.name}</h2>
+                    <p>{s.count > 0 ? <><b>{fmtNum(s.count)}</b> lô đang dừng ở đây</> : 'Chưa có lô nào dừng ở đây'}</p>
+                    {here.map((u) => (
+                      <button type="button" key={u.id} onClick={() => openUnitDrawer(u.id)}>
+                        <strong>{u.product}</strong><span>{u.code}{u.lotNo ? `, lô ${u.lotNo}` : ''}</span>{u.flagRecall === '1' && <em>thu hồi</em>}
+                      </button>
+                    ))}
+                  </li>
+                )
+              })}
+            </ol>
+          </Part>
         </div>
 
-        <div className="kpi">
-          <div className="kpi-top">
-            <span className="kpi-label">Lô / Đơn vị truy xuất</span>
-            <span className="kpi-icon"><Icon name="layers" /></span>
-          </div>
-          <div className="kpi-val" style={{ color: 'var(--brand)' }}>{fmtNum(dash?.units)}</div>
-          <div className="kpi-sub">
-            <span>Sự kiện chuỗi: <b>{fmtNum(dash?.events)}</b></span>
-            <span className="delta-up">8 chặng</span>
-          </div>
-        </div>
-
-        <div className="kpi">
-          <div className="kpi-top">
-            <span className="kpi-label">Serial tồn &amp; xuất kho</span>
-            <span className="kpi-icon"><Icon name="qr" /></span>
-          </div>
-          <div className="kpi-val">{fmtNum(counts.serialBalances)}</div>
-          <div className="kpi-sub">
-            <span>Kho: <b>{fmtNum(counts.inventories)}</b> · ĐL: <b>{fmtNum(counts.agents)}</b></span>
-            <span className="delta-up">Đủ chuẩn</span>
-          </div>
-        </div>
-
-        <div className="kpi">
-          <div className="kpi-top">
-            <span className="kpi-label">Chứng từ Nhập / Xuất TP</span>
-            <span className="kpi-icon"><Icon name="warehouse" /></span>
-          </div>
-          <div className="kpi-val">{fmtNum((counts.inDocs || 0) + (counts.outDocs || 0))}</div>
-          <div className="kpi-sub">
-            <span>Nhập: <b>{fmtNum(counts.inDocs)}</b> · Xuất: <b>{fmtNum(counts.outDocs)}</b></span>
-            <span className="delta-up">Đã bán: {fmtNum(dash?.completed)}</span>
-          </div>
+        <div className="tl-view">
+          <VinaScene className="tl-scene" load={() => import('../scene/chain.js')} data={stages} label="Tám chặng của chuỗi truy xuất" onPick={() => nav('/units')}
+            items={(stages || []).map((s) => ({ label: s.name, note: `${fmtNum(s.count)} lô` }))} />
         </div>
       </div>
 
-      <div className="charts-grid">
-        <div className="card" style={{ marginBottom: 0 }}>
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Phễu Chuỗi Truy xuất 8 Giai đoạn</h2>
-              <div className="muted">Phân bố số lượng lô/đơn vị theo trạng thái cuối trên chuỗi cung ứng</div>
-            </div>
-            <button type="button" className="btn ghost xs" onClick={() => nav('/units')}>Chi tiết Lô/Đơn vị</button>
-          </div>
-          <EnterpriseBarChart data={stageBars} height={225} />
-        </div>
+      <section className="tl-seal">
+        <h2>Tem serial trong kho</h2>
+        <Part of={part('serials')} height={120}>
+          {serialRows.length === 0 ? <p>Chưa có serial nào.</p> : (
+            <>
+              <div className="tl-bar" role="img" aria-label={`${sold} đã bán, ${packed} đã đóng gói, ${loose} mới gắn sản phẩm`}>
+                {[[sold, 'a'], [packed, 'b'], [loose, 'c']].map(([n, c]) => n > 0 && <i key={c} className={c} style={{ flexGrow: n }} />)}
+              </div>
+              <ul><li className="a"><b>{fmtNum(sold)}</b> đã xuất bán</li><li className="b"><b>{fmtNum(packed)}</b> đã đóng hộp, sẵn xuất</li><li className="c"><b>{fmtNum(loose)}</b> mới gắn sản phẩm</li></ul>
+              <button type="button" className="tl-link" onClick={() => nav('/serial-balance')}>Mở tồn serial</button>
+            </>
+          )}
+        </Part>
+      </section>
 
-        <div className="card" style={{ marginBottom: 0 }}>
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Phân bổ Tồn kho Serial &amp; Đóng gói</h2>
-              <div className="muted">Tỷ trọng trạng thái tem xác thực InBrand</div>
-            </div>
-            <button type="button" className="btn ghost xs" onClick={() => nav('/serial-balance')}>Tồn Serial</button>
-          </div>
-          <EnterpriseDonutChart slices={serialDonut} centerLabel="Tem Serial" />
-        </div>
-      </div>
-
-      <div className="card" style={{ marginTop: 18 }}>
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Lô / Đơn vị truy xuất gần nhất</h2>
-            <div className="muted">Nhấn vào từng dòng để mở ngăn chi tiết, ghi tiếp sự kiện hoặc xem cổng công khai</div>
-          </div>
-          <button type="button" className="btn ghost xs" onClick={() => nav('/units')}>Xem tất cả ({fmtNum(dash?.units)})</button>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Mã truy xuất</th>
-                <th>Sản phẩm</th>
-                <th>Số lô</th>
-                <th>Chặng cuối</th>
-                <th>Cảnh báo</th>
-                <th className="right">Số sự kiện</th>
-                <th>Ngày tạo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentUnits.map((u) => (
-                <tr key={u.id} className="clickable" onClick={() => openUnitDrawer(u.id)} onDoubleClick={() => openUnitDrawer(u.id)} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
-                  <td className="mono"><b>{u.code}</b></td>
-                  <td>{u.product}</td>
-                  <td className="mono">{u.lotNo || '—'}</td>
-                  <td>
-                    <Badge text={u.lastStage || 'Chưa có'} css={u.lastStage === 'Đã bán' ? 'success' : 'primary'} />
-                  </td>
-                  <td>
-                    {u.flagRecall === '1'
-                      ? <Badge text="Thu hồi" css="danger" />
-                      : <Badge text="Bình thường" css="secondary" />}
-                  </td>
-                  <td className="right tnum">{u.events}</td>
-                  <td className="muted" style={{ fontSize: 12 }}>{fmtDateTime(u.createdAt)}</td>
-                </tr>
-              ))}
-              {recentUnits.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="muted center" style={{ padding: 16 }}>Chưa có đơn vị truy xuất.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">Lối tắt Nghiệp vụ Nhanh</h2>
-          <span className="muted">Truy cập trực tiếp các tác vụ vận hành thường dùng</span>
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-          <button type="button" className="btn ghost" onClick={() => nav('/units')}>+ Sinh lô &amp; Sự kiện GS1</button>
-          <button type="button" className="btn ghost" onClick={() => nav('/serial-scan')}>Quét ghép Serial - Hộp - Thùng</button>
-          <button type="button" className="btn ghost" onClick={() => nav('/inv-in')}>Lập phiếu nhập kho TP</button>
-          <button type="button" className="btn ghost" onClick={() => nav('/pallets')}>Đóng gói Pallet SSCC-18</button>
-          <button type="button" className="btn ghost" onClick={() => nav('/recalls')}>Mô phỏng Thu hồi &amp; Phạm vi</button>
-          <button type="button" className="btn ghost" onClick={() => nav('/reports?tab=bi')}>Báo cáo BI Chuỗi GS1</button>
-          <button type="button" className="btn ghost" onClick={() => nav('/pin-verify')}>Kiểm tra PIN &amp; Bảo hành</button>
-          <button type="button" className="btn ghost" onClick={() => nav('/media-library')}>Thư viện Ảnh &amp; Tài liệu</button>
-        </div>
-      </div>
+      <VinaWorkflowMap title="Việc của từng bộ phận" subtitle="" steps={dash ? workflowSteps : workflowSteps.map((s) => ({ ...s, count: '…' }))} activeStepId="mt-b4" onSelectStep={(step) => step?.route && nav(step.route)} />
 
       {selectedUnitId && (
         <DetailDrawer
@@ -531,8 +398,6 @@ export default function DashboardPage() {
           )}
         </DetailDrawer>
       )}
-        </>
-      )}
-    </>
+    </div>
   )
 }

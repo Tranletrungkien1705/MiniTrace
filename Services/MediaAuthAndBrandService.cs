@@ -312,39 +312,14 @@ public class ContactInquiryService(AppDbContext db) : IContactInquiryService
 /// </summary>
 public class AccountAuthService(AppDbContext db) : IAccountAuthService
 {
-    private const string KienGlobalAdminHash = "$vc-pbkdf2$100000$dmt3FRiboRNLqInIf3DoQA==$9iK5MFY5fVp5ijxPSMGfmzbCkmu4T6NnndvYyV2fAsY=";
-
-    private static readonly VinaCore.Core.Security.VinaGlobalAdminRoster GlobalAdmins = new([
-        new VinaCore.Core.Security.VinaGlobalAdminSeed("kientlt59@mmail.com", "Kien Global Admin", "Admin", KienGlobalAdminHash),
-        new VinaCore.Core.Security.VinaGlobalAdminSeed("kientlt59@gmail.com", "Kien Admin (Gmail)", "Admin", KienGlobalAdminHash),
-        new VinaCore.Core.Security.VinaGlobalAdminSeed("tltkien1705@gmail.com", "Kien TLT Global Admin", "Admin", "$vc-pbkdf2$100000$7f+lIswwrlQSOJ29Z4qb1Q==$F2PooihFUYRrc3FhqMsR3CMWtNHMjmro5KoXe/G3vh4="),
-        new VinaCore.Core.Security.VinaGlobalAdminSeed("vun75584@gmail.com", "Vu Global Admin", "Admin", "$vc-pbkdf2$100000$aBaMAZw+zARi86K1UDM4Yg==$qLqtZLSSePYqA6TWGAGtUgmIKKTlfmaZwwY4VpR9W2w=")
-    ]);
-
     /// <inheritdoc />
     public async Task<(bool Ok, string Message, SysUser? User)> AuthenticateAsync(string? userName, string? password)
     {
         if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(password))
             return (false, "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!", null);
 
-        var globalAdmin = GlobalAdmins.Authenticate(userName.Trim(), password.Trim());
-        if (globalAdmin is not null)
-        {
-            var adminUser = new SysUser
-            {
-                Code = globalAdmin.Email,
-                FullName = globalAdmin.FullName,
-                Email = globalAdmin.Email,
-                UserType = "ADMIN",
-                SysAdmin = true,
-                Enable = true,
-                Lockout = false
-            };
-            return (true, "Đăng nhập hệ thống thành công!", adminUser);
-        }
-
         var codeUpper = userName.Trim().ToUpperInvariant();
-        var user = await db.SysUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Code.ToUpper() == codeUpper);
+        var user = await db.SysUsers.FirstOrDefaultAsync(u => u.Code.ToUpper() == codeUpper);
         if (user == null)
             return (false, "Tên đăng nhập hoặc mật khẩu không hợp lệ!", null);
         if (!user.Enable)
@@ -358,6 +333,15 @@ public class AccountAuthService(AppDbContext db) : IAccountAuthService
             : string.Equals(storedPass, password.Trim(), StringComparison.Ordinal);
         if (!passwordOk)
             return (false, "Tên đăng nhập hoặc mật khẩu không hợp lệ!", null);
+        if (TenantContext.IsBlockedSampleKey(password))
+            return (false, TenantContext.SamplePasswordLocked, null);
+
+        // Bản ghi cũ còn lưu mật khẩu chữ rõ: đăng nhập đúng thì đổi sang băm có muối.
+        if (!storedPass.StartsWith(VinaCore.Core.Security.VinaPasswordHash.SchemePrefix, StringComparison.Ordinal))
+        {
+            user.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword(password.Trim());
+            await db.SaveChangesAsync();
+        }
 
         return (true, "Đăng nhập hệ thống thành công!", user);
     }
@@ -395,6 +379,8 @@ public class AccountAuthService(AppDbContext db) : IAccountAuthService
             return (false, "Nhập lại mật khẩu mới trống!");
         if (!string.Equals(newPassword.Trim(), confirmPassword.Trim(), StringComparison.Ordinal))
             return (false, "Nhập lại mật khẩu mới không đúng, vui lòng nhập lại!");
+        if (TenantContext.IsBlockedSampleKey(newPassword))
+            return (false, TenantContext.SamplePasswordRejected);
 
         var codeUpper = userCode.Trim().ToUpperInvariant();
         var user = await db.SysUsers.FirstOrDefaultAsync(u => u.Code.ToUpper() == codeUpper);

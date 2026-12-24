@@ -15,6 +15,7 @@ export default defineConfig({
         manualChunks(id) {
           const p = id.replace(/\\/g, '/');
           if (p.includes('/node_modules/')) {
+            if (p.includes('/three/')) return 'vendor-three';
             if (
               p.includes('/node_modules/react/') ||
               p.includes('/node_modules/react-dom/') ||

@@ -45,7 +45,7 @@ public class TraceClosingTests
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            var claims = new[] { new Claim("sub", "tester"), new Claim("name", "tester"), new Claim("role", "Admin") };
+            var claims = new[] { new Claim("sub", "tester"), new Claim("name", "tester"), new Claim("role", Request.Headers.TryGetValue("X-Test-Role", out var role) ? role.ToString() : "Admin") };
             var identity = new ClaimsIdentity(claims, "TestScheme", "name", "role");
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), "TestScheme")));
         }
@@ -61,6 +61,7 @@ public class TraceClosingTests
         builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(conn));
         builder.Services.AddScoped<ITenantContext>(_ => new TenantContext { OrgId = TenantContext.DefaultOrgId });
         builder.Services.AddSingleton<IHttpClientFactory, StubHttpFactory>();
+        builder.Services.AddSingleton<ICache, DomainWorkflowE2ETests.NoOpCache>();
         builder.Services.AddScoped<ITraceService, TraceService>();
         builder.Services.AddScoped<IInventoryReportAndSerialService, InventoryReportAndSerialService>();
         builder.Services.AddScoped<IMasterCatalogService, MasterCatalogService>();
@@ -93,6 +94,48 @@ public class TraceClosingTests
         await app.StartAsync();
         var addr = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         return (app, new HttpClient { BaseAddress = new Uri(addr) }, conn);
+    }
+
+    [Fact]
+    public async Task ToChuc_KhoaLuonDuocChe_VaChiQuanTriDuocChuyen()
+    {
+        var (app, client, conn) = await StartServerAsync();
+        try
+        {
+            string raw;
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                db.Orgs.Add(new MiniTrace.Models.Org { Id = Guid.NewGuid(), Name = "Tổ chức khác", ApiKey = "khoa-bi-mat-to-chuc-khac" });
+                await db.SaveChangesAsync();
+                raw = "khoa-bi-mat-to-chuc-khac";
+            }
+            Assert.DoesNotContain(raw, await client.GetStringAsync("/api/v1/orgs")); // quản trị cũng chỉ thấy khóa đã che
+
+            client.DefaultRequestHeaders.Add("X-Test-Role", "Viewer");
+            var items = JsonDocument.Parse(await client.GetStringAsync("/api/v1/orgs")).RootElement.GetProperty("items");
+            Assert.True(items.GetArrayLength() <= 1); // người thường chỉ thấy tổ chức của mình
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/v1/orgs/switch", new { apiKey = raw })).StatusCode);
+        }
+        finally { await app.StopAsync(); await app.DisposeAsync(); conn.Dispose(); }
+    }
+
+    [Fact]
+    public async Task LoNhaCungCap_SoLuongKhongDuong_BiTuChoi()
+    {
+        var (app, client, conn) = await StartServerAsync();
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var svc = scope.ServiceProvider.GetRequiredService<ITraceClosingService>();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var before = await db.SupplierLotSubmissions.CountAsync();
+            var sup = await db.MstSuppliers.Select(s => s.SupCode).FirstAsync();
+            var req = JsonSerializer.Deserialize<SupplierLotSaveReq>(JsonSerializer.Serialize(new { SupCode = sup, PartCode = "SP-X", LotNo = "L-0", Quantity = 0 }))!;
+            Assert.False((await svc.SubmitSupplierLotAsync(req)).Ok);
+            Assert.Equal(before, await db.SupplierLotSubmissions.CountAsync());
+        }
+        finally { await app.StopAsync(); await app.DisposeAsync(); conn.Dispose(); }
     }
 
     [Fact]

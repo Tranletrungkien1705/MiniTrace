@@ -5,6 +5,7 @@ import App from './App.jsx'
 import { VinaI18nProvider } from './vinacore-ui/index.js'
 import './styles.css'
 import './vinacore-ui/styles/vinacore-responsive.css'
+import './brand.css'
 
 if (window.location.hash && window.location.hash.startsWith('#/')) {
   const target = window.location.hash.slice(1)

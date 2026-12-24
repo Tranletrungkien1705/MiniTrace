@@ -112,7 +112,7 @@ export default function SupplierPortalPage() {
   const handleSaveLot = async (e) => {
     e.preventDefault()
     try {
-      const { data } = await api.submitSupplierLot({ ...lotModal, quantity: Number(lotModal.quantity) || 1 })
+      const { data } = await api.submitSupplierLot({ ...lotModal, quantity: Number(lotModal.quantity) })
       setLotModal(null)
       await refreshAll({ ok: true, text: data.message })
     } catch (err) { setFlash({ ok: false, text: err.message }) }

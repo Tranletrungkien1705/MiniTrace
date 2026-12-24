@@ -1,0 +1,25 @@
+/* Màu riêng của MiniTrace: lục đá trong sương sớm. */
+html:root:root {
+  --vc-brand: #036961;
+  --vc-brand-dk: #02504a;
+  --vc-brand-soft: #f3fbfa;
+  --vc-tint: #f3fbfa;
+  --vc-canvas: #f9fbfb;
+  --vc-line: #e2eceb;
+  --vc-line-strong: #cbdcdb;
+  --brand: #036961;
+  --brand-hover: #02504a;
+  --brand-soft: #f3fbfa;
+  --brand-border: #bfe3e1;
+  --vsky-brand: #036961;
+  --vsky-brand-hover: #02504a;
+  --vefx-brand: #036961;
+}
+html body .vsky-topbar, html body .vsky-shell { --vsky-brand: #036961; --vsky-brand-hover: #02504a; }
+html body .vc-copilot-fab { background: #036961 !important; }
+/* Điện thoại: nhường chỗ cho nút mở menu, nếu không thanh trên đẩy nó ra khỏi màn hình */
+@media (max-width: 560px) {
+  html body .vsky-topbar-left { flex: 0 0 auto; overflow: visible; }
+  html body .vsky-topbar :is(.vefx-trigger-btn, .vrbac-btn, .vsky-brand-name, .vsky-brand-sub) { display: none !important; }
+}
+html body .vc-wf-chain-node.done .vc-wf-chain-no { background: #e5f5f4; }

@@ -25,6 +25,9 @@ public class ApiV1Controller(
     ICache cache,
     ITenantContext tenant) : ControllerBase
 {
+    /// <summary>Người thực hiện lấy từ phiên đăng nhập; tên tự khai chỉ dùng cho lời gọi máy với máy không có phiên.</summary>
+    private string Who(string? declared) => User?.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : declared ?? "api";
+
     [HttpGet("dashboard")]
     public async Task<IActionResult> Dashboard()
     {
@@ -179,7 +182,7 @@ public class ApiV1Controller(
     public async Task<IActionResult> ToggleUnitRecall(int id, [FromBody] RecallReq r)
     {
         var recall = r.FlagRecall == "1" || string.Equals(r.FlagRecall, "true", StringComparison.OrdinalIgnoreCase);
-        var (ok, msg, u) = await svc.SetUnitRecallAsync(id, recall, r.RecallReason, r.Actor ?? "admin");
+        var (ok, msg, u) = await svc.SetUnitRecallAsync(id, recall, r.RecallReason, Who(r.Actor));
         if (!ok || u == null) return NotFound(new { ok, error = msg });
         await cache.RemoveByPrefixAsync($"trace:dash:{tenant.OrgId}");
         return Ok(new { ok, msg, unit = ToUnitDto(u) });
@@ -189,7 +192,7 @@ public class ApiV1Controller(
     public async Task<IActionResult> ToggleSerialRecall(int id, [FromBody] RecallReq r)
     {
         var recall = r.FlagRecall == "1" || string.Equals(r.FlagRecall, "true", StringComparison.OrdinalIgnoreCase);
-        var (ok, msg, s) = await svc.SetSerialRecallAsync(id, recall, r.RecallReason, r.Actor ?? "admin");
+        var (ok, msg, s) = await svc.SetSerialRecallAsync(id, recall, r.RecallReason, Who(r.Actor));
         if (!ok || s == null) return NotFound(new { ok, error = msg });
         return Ok(new { ok, msg, serial = ToSerialDto(s) });
     }
@@ -594,7 +597,7 @@ public class ApiV1Controller(
     [HttpPost("serial-balance/map-part-box-can")]
     public async Task<IActionResult> SavePartBoxCan([FromBody] SavePartBoxCanReq r)
     {
-        var (ok, msg, docNo, saved) = await invSvc.SaveSerialNoPartBoxCanAsync(r.Rows ?? [], r.UserBox ?? "", r.Actor ?? "api");
+        var (ok, msg, docNo, saved) = await invSvc.SaveSerialNoPartBoxCanAsync(r.Rows ?? [], r.UserBox ?? "", Who(r.Actor));
         if (!ok) return BadRequest(new { ok, error = msg });
         return Ok(new { ok, msg, inDocNo = docNo, count = saved.Count, items = saved.Select(ToSerialDto) });
     }
@@ -621,7 +624,7 @@ public class ApiV1Controller(
             LstInvInventoryBoxCurrents = r.BoxCurrents ?? [],
             LstInvInventoryBoxReplaces = r.BoxReplaces ?? []
         };
-        var (ok, msg, logs) = await invSvc.SaveCanBoxReplaceAsync(vm, r.Actor ?? "api");
+        var (ok, msg, logs) = await invSvc.SaveCanBoxReplaceAsync(vm, Who(r.Actor));
         if (!ok) return BadRequest(new { ok, error = msg });
         return Ok(new
         {
@@ -833,7 +836,7 @@ public class ApiV1Controller(
     [HttpPost("serial-balance/map-box-can")]
     public async Task<IActionResult> SaveBoxCan([FromBody] SaveBoxNoCanNoReq r)
     {
-        var (ok, msg, errCode, updated) = await invSvc.SaveBoxNoCanNoAsync(r.Rows ?? [], r.UserCan ?? "", r.UserKCS ?? "", r.Actor ?? "api");
+        var (ok, msg, errCode, updated) = await invSvc.SaveBoxNoCanNoAsync(r.Rows ?? [], r.UserCan ?? "", r.UserKCS ?? "", Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, count = updated.Count, items = updated.Select(ToSerialDto) });
     }
@@ -850,7 +853,7 @@ public class ApiV1Controller(
     [HttpPost("serial-balance/out-inv")]
     public async Task<IActionResult> SaveOutInv([FromBody] SaveOutInvReq r)
     {
-        var (ok, msg, errCode, docNo, updated) = await invSvc.SaveOutInvAsync(r.Details ?? [], r.Actor ?? "api");
+        var (ok, msg, errCode, docNo, updated) = await invSvc.SaveOutInvAsync(r.Details ?? [], Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, outDocNo = docNo, count = updated.Count, items = updated.Select(ToSerialDto) });
     }
@@ -867,7 +870,7 @@ public class ApiV1Controller(
     [HttpPost("serial-balance/out-inv-sv")]
     public async Task<IActionResult> SaveOutInvSV([FromBody] SaveOutInvReq r)
     {
-        var (ok, msg, errCode, docNo, updated) = await invSvc.SaveOutInvAsync(r.Details ?? [], r.Actor ?? "api");
+        var (ok, msg, errCode, docNo, updated) = await invSvc.SaveOutInvAsync(r.Details ?? [], Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, outDocNo = docNo, count = updated.Count, items = updated.Select(ToSerialDto) });
     }
@@ -884,7 +887,7 @@ public class ApiV1Controller(
     [HttpPost("serial-balance/out-inv-dc")]
     public async Task<IActionResult> SaveOutInvDC([FromBody] SaveOutInvReq r)
     {
-        var (ok, msg, errCode, outDocNo, inDocNo, updated) = await invSvc.SaveOutInvMoveAsync(r.Details ?? [], r.Actor ?? "api");
+        var (ok, msg, errCode, outDocNo, inDocNo, updated) = await invSvc.SaveOutInvMoveAsync(r.Details ?? [], Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, outDocNo, inDocNo, count = updated.Count, items = updated.Select(ToSerialDto) });
     }
@@ -960,7 +963,7 @@ public class ApiV1Controller(
     [HttpPost("inv/out-fg/{docNo}/approve")]
     public async Task<IActionResult> ApproveInvOutFG(string docNo, [FromQuery] string? actor)
     {
-        var (ok, msg, errCode, doc) = await invSvc.ApproveInvOutFGAsync(docNo, actor ?? "api");
+        var (ok, msg, errCode, doc) = await invSvc.ApproveInvOutFGAsync(docNo, Who(actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new
         {
@@ -995,7 +998,7 @@ public class ApiV1Controller(
     [HttpDelete("inv/in-fg/{docNo}")]
     public async Task<IActionResult> DeleteInvInFG(string docNo, [FromQuery] string? actor)
     {
-        var (ok, msg, errCode) = await invSvc.DeleteInvInFGAsync(docNo, actor ?? "api");
+        var (ok, msg, errCode) = await invSvc.DeleteInvInFGAsync(docNo, Who(actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, docNo });
     }
@@ -1019,7 +1022,7 @@ public class ApiV1Controller(
     [HttpPut("inv/in-fg/{docNo}")]
     public async Task<IActionResult> PartialUpdateInvInFG(string docNo, [FromBody] PartialUpdateInvInFGReq r)
     {
-        var (ok, msg, errCode, doc) = await invSvc.PartialUpdateInvInFGAsync(docNo, r.Remark, r.InvCode, r.Details, r.Actor ?? "api");
+        var (ok, msg, errCode, doc) = await invSvc.PartialUpdateInvInFGAsync(docNo, r.Remark, r.InvCode, r.Details, Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         var vm = await invSvc.GetInvInFGAsync(doc!.IF_InvInFGNo);
         var h = vm!.Header;
@@ -1037,7 +1040,7 @@ public class ApiV1Controller(
     [HttpPost("inv/in-fg/{docNo}/approve")]
     public async Task<IActionResult> ApproveInvInFG(string docNo, [FromQuery] string? actor)
     {
-        var (ok, msg, errCode, doc) = await invSvc.ApproveInvInFGAsync(docNo, actor ?? "api");
+        var (ok, msg, errCode, doc) = await invSvc.ApproveInvInFGAsync(docNo, Who(actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, docNo = doc!.IF_InvInFGNo, status = doc.IF_InvInFGStatus });
     }
@@ -1054,7 +1057,7 @@ public class ApiV1Controller(
     [HttpPost("serial-balance/map-serial-box-part")]
     public async Task<IActionResult> SaveSerialBoxPart([FromBody] SaveSerialBoxPartReq r)
     {
-        var (ok, msg, errCode, docNo, saved) = await invSvc.SaveSerialBoxPartAsync(r.Rows ?? [], r.UserBox ?? "", r.Actor ?? "api");
+        var (ok, msg, errCode, docNo, saved) = await invSvc.SaveSerialBoxPartAsync(r.Rows ?? [], r.UserBox ?? "", Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, inDocNo = docNo, count = saved.Count, items = saved.Select(ToSerialDto) });
     }
@@ -1071,7 +1074,7 @@ public class ApiV1Controller(
     [HttpPost("serial-balance/map-serial-can-part")]
     public async Task<IActionResult> SaveSerialCanPart([FromBody] SaveSerialCanPartReq r)
     {
-        var (ok, msg, errCode, docNo, saved) = await invSvc.SaveSerialCanPartAsync(r.Rows ?? [], r.UserCan ?? "", r.UserKCS ?? "", r.Actor ?? "api");
+        var (ok, msg, errCode, docNo, saved) = await invSvc.SaveSerialCanPartAsync(r.Rows ?? [], r.UserCan ?? "", r.UserKCS ?? "", Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, inDocNo = docNo, count = saved.Count, items = saved.Select(ToSerialDto) });
     }
@@ -1092,7 +1095,7 @@ public class ApiV1Controller(
     [HttpPost("serial-balance/map-serial-can")]
     public async Task<IActionResult> SaveSerialCan([FromBody] SaveSerialCanNoReq r)
     {
-        var (ok, msg, errCode, updated) = await invSvc.SaveSerialNoCanNoAsync(r.Rows ?? [], r.UserCan ?? "", r.UserKCS ?? "", r.Actor ?? "api");
+        var (ok, msg, errCode, updated) = await invSvc.SaveSerialNoCanNoAsync(r.Rows ?? [], r.UserCan ?? "", r.UserKCS ?? "", Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, count = updated.Count, items = updated.Select(ToSerialDto) });
     }
@@ -1109,7 +1112,7 @@ public class ApiV1Controller(
     [HttpPost("serial-balance/map-serial-part")]
     public async Task<IActionResult> SaveSerialPart([FromBody] SaveSerialPartCodeReq r)
     {
-        var (ok, msg, errCode, saved) = await invSvc.SaveSerialNoPartCodeAsync(r.Rows ?? [], r.Actor ?? "api");
+        var (ok, msg, errCode, saved) = await invSvc.SaveSerialNoPartCodeAsync(r.Rows ?? [], Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, count = saved.Count, items = saved.Select(ToSerialDto) });
     }
@@ -1120,7 +1123,7 @@ public class ApiV1Controller(
     {
         var (ok, msg, errCode, doc) = await invSvc.SaveInvOutFGAsync(
             r.IF_InvOutFGNo, r.InvCode, r.PMType, r.FormOutType ?? InvConst.FormOutType.KhongMaVach,
-            r.Remark, r.Details ?? [], isUpdate: false, actor: r.Actor ?? "api");
+            r.Remark, r.Details ?? [], isUpdate: false, actor: Who(r.Actor));
         if (!ok || doc == null)
         {
             if (errCode == "InvF_InventoryOutFG_CheckDB_InvOutFGNoExist") return Conflict(new { ok, errorCode = errCode, error = msg });
@@ -1142,7 +1145,7 @@ public class ApiV1Controller(
     [HttpPut("inv/out-fg/{docNo}")]
     public async Task<IActionResult> PartialUpdateInvOutFG(string docNo, [FromBody] PartialUpdateInvOutFGReq r)
     {
-        var (ok, msg, errCode, doc) = await invSvc.PartialUpdateInvOutFGAsync(docNo, r.Remark, r.InvCode, r.Details, r.Actor ?? "api");
+        var (ok, msg, errCode, doc) = await invSvc.PartialUpdateInvOutFGAsync(docNo, r.Remark, r.InvCode, r.Details, Who(r.Actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         var vm = await invSvc.GetInvOutFGForApproveAsync(doc!.IF_InvOutFGNo);
         var h = vm!.Header;
@@ -1160,7 +1163,7 @@ public class ApiV1Controller(
     [HttpDelete("inv/out-fg/{docNo}")]
     public async Task<IActionResult> DeleteInvOutFG(string docNo, [FromQuery] string? actor)
     {
-        var (ok, msg, errCode) = await invSvc.DeleteInvOutFGAsync(docNo, actor ?? "api");
+        var (ok, msg, errCode) = await invSvc.DeleteInvOutFGAsync(docNo, Who(actor));
         if (!ok) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, docNo });
     }
@@ -1200,7 +1203,7 @@ public class ApiV1Controller(
     [HttpPost("mst-parts")]
     public async Task<IActionResult> CreateMstPart([FromBody] MstPartSaveReq r)
     {
-        var (ok, msg, errCode, entity) = await catSvc.CreatePartAsync(r, r.Actor ?? "api");
+        var (ok, msg, errCode, entity) = await catSvc.CreatePartAsync(r, Who(r.Actor));
         if (!ok || entity == null)
         {
             if (errCode == "MstPart_Add_PartCodeExist") return Conflict(new { ok, errorCode = errCode, error = msg });
@@ -1212,7 +1215,7 @@ public class ApiV1Controller(
     [HttpPut("mst-parts/{partCode}")]
     public async Task<IActionResult> UpdateMstPart(string partCode, [FromBody] MstPartSaveReq r)
     {
-        var (ok, msg, errCode, entity) = await catSvc.PartialUpdatePartAsync(partCode, r, r.Actor ?? "api");
+        var (ok, msg, errCode, entity) = await catSvc.PartialUpdatePartAsync(partCode, r, Who(r.Actor));
         if (!ok || entity == null)
         {
             if (errCode == "MstPart_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
@@ -1224,7 +1227,7 @@ public class ApiV1Controller(
     [HttpDelete("mst-parts/{partCode}")]
     public async Task<IActionResult> DeleteMstPart(string partCode, [FromQuery] string? actor)
     {
-        var (ok, msg, errCode) = await catSvc.DeletePartAsync(partCode, actor ?? "api");
+        var (ok, msg, errCode) = await catSvc.DeletePartAsync(partCode, Who(actor));
         if (!ok)
         {
             if (errCode == "MstPart_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
@@ -1264,7 +1267,7 @@ public class ApiV1Controller(
     [HttpPost("mst-dealers")]
     public async Task<IActionResult> CreateMstDealer([FromBody] MstDealerSaveReq r)
     {
-        var (ok, msg, errCode, entity) = await catSvc.CreateDealerAsync(r, r.Actor ?? "api");
+        var (ok, msg, errCode, entity) = await catSvc.CreateDealerAsync(r, Who(r.Actor));
         if (!ok || entity == null)
         {
             if (errCode == "MstDealer_Add_DLCodeExist") return Conflict(new { ok, errorCode = errCode, error = msg });
@@ -1276,7 +1279,7 @@ public class ApiV1Controller(
     [HttpPut("mst-dealers/{dlCode}")]
     public async Task<IActionResult> UpdateMstDealer(string dlCode, [FromBody] MstDealerSaveReq r)
     {
-        var (ok, msg, errCode, entity) = await catSvc.PartialUpdateDealerAsync(dlCode, r, r.Actor ?? "api");
+        var (ok, msg, errCode, entity) = await catSvc.PartialUpdateDealerAsync(dlCode, r, Who(r.Actor));
         if (!ok || entity == null)
         {
             if (errCode == "MstDealer_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
@@ -1288,7 +1291,7 @@ public class ApiV1Controller(
     [HttpDelete("mst-dealers/{dlCode}")]
     public async Task<IActionResult> DeleteMstDealer(string dlCode, [FromQuery] string? actor)
     {
-        var (ok, msg, errCode) = await catSvc.DeleteDealerAsync(dlCode, actor ?? "api");
+        var (ok, msg, errCode) = await catSvc.DeleteDealerAsync(dlCode, Who(actor));
         if (!ok)
         {
             if (errCode == "MstDealer_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
@@ -1357,7 +1360,7 @@ public class ApiV1Controller(
     [HttpPost("sys-groups")]
     public async Task<IActionResult> CreateSysGroup([FromBody] SysGroupSaveReq r)
     {
-        var (ok, msg, errCode, entity) = await sysSvc.CreateGroupAsync(r, r.Actor ?? "api");
+        var (ok, msg, errCode, entity) = await sysSvc.CreateGroupAsync(r, Who(r.Actor));
         if (!ok || entity == null)
         {
             if (errCode == "SysGroup_Add_CodeExist") return Conflict(new { ok, errorCode = errCode, error = msg });
@@ -1369,7 +1372,7 @@ public class ApiV1Controller(
     [HttpPut("sys-groups/{code}")]
     public async Task<IActionResult> UpdateSysGroup(string code, [FromBody] SysGroupSaveReq r)
     {
-        var (ok, msg, errCode, entity) = await sysSvc.PartialUpdateGroupAsync(code, r, r.Actor ?? "api");
+        var (ok, msg, errCode, entity) = await sysSvc.PartialUpdateGroupAsync(code, r, Who(r.Actor));
         if (!ok || entity == null)
         {
             if (errCode == "SysGroup_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
@@ -1403,7 +1406,7 @@ public class ApiV1Controller(
     public async Task<IActionResult> SaveSysGroupUsers(string code, [FromBody] SysGroupUsersReq r)
     {
         var userCodes = r.UserCodes ?? r.LstSysUserInGroup?.Select(x => x.UserCode).ToList() ?? [];
-        var (ok, msg, errCode, saved) = await sysSvc.SaveUsersInGroupAsync(code, userCodes, r.Actor ?? "api");
+        var (ok, msg, errCode, saved) = await sysSvc.SaveUsersInGroupAsync(code, userCodes, Who(r.Actor));
         if (!ok)
         {
             if (errCode == "SysGroup_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
@@ -1437,7 +1440,7 @@ public class ApiV1Controller(
     public async Task<IActionResult> SaveSysGroupModules(string code, [FromBody] SysGroupModulesReq r)
     {
         var moduleCodes = r.ModuleCodes ?? r.LstSysAccess?.Select(x => x.ModuleCode).ToList() ?? [];
-        var (ok, msg, errCode, saved) = await sysSvc.SaveModulesInGroupAsync(code, moduleCodes, r.Actor ?? "api");
+        var (ok, msg, errCode, saved) = await sysSvc.SaveModulesInGroupAsync(code, moduleCodes, Who(r.Actor));
         if (!ok)
         {
             if (errCode == "SysGroup_NotFound") return NotFound(new { ok, errorCode = errCode, error = msg });
@@ -1591,7 +1594,7 @@ public class ApiV1Controller(
     [HttpPost("mst/districts")]
     public async Task<IActionResult> SaveDistrict([FromBody] MstDistrictSaveReq r)
     {
-        var (ok, msg, errCode, entity) = await sysSvc.SaveDistrictAsync(r, r.Actor ?? "api");
+        var (ok, msg, errCode, entity) = await sysSvc.SaveDistrictAsync(r, Who(r.Actor));
         if (!ok || entity == null) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, item = new { entity.Id, entity.ProvinceCode, entity.DistrictCode, entity.DistrictName, entity.FlagActive, entity.Remark, entity.LogLUDTime, entity.LogLUBy, entity.CreateBy, entity.UpdateBy } });
     }
@@ -1611,7 +1614,7 @@ public class ApiV1Controller(
     [HttpPost("notify-for-search")]
     public async Task<IActionResult> SaveNotifyForSearch([FromBody] MstNotifyForSearchSaveReq r)
     {
-        var (ok, msg, errCode, entity) = await sysSvc.SaveNotificationAsync(r, r.Actor ?? "api");
+        var (ok, msg, errCode, entity) = await sysSvc.SaveNotificationAsync(r, Who(r.Actor));
         if (!ok || entity == null) return BadRequest(new { ok, errorCode = errCode, error = msg });
         return Ok(new { ok, msg, item = ToNotifyDto(entity) });
     }
@@ -1747,32 +1750,35 @@ public class ApiV1Controller(
     [HttpGet("orgs")]
     public async Task<IActionResult> ListOrgs()
     {
-        var orgs = await db.Orgs.IgnoreQueryFilters().AsNoTracking().OrderBy(o => o.CreatedAt).ToListAsync();
-        Request.Cookies.TryGetValue(TenantContext.CookieName, out var curKey);
-        curKey ??= TenantContext.DefaultApiKey;
+        // Khóa kết nối của tổ chức là bí mật: chỉ quản trị thấy danh sách, khóa luôn được che.
+        var all = User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
+        var orgs = await db.Orgs.IgnoreQueryFilters().AsNoTracking().Where(o => all || o.Id == tenant.OrgId).OrderBy(o => o.CreatedAt).ToListAsync();
         return Ok(new
         {
-            currentApiKey = curKey,
             currentOrgId = tenant.OrgId,
-            items = orgs.Select(o => new { o.Id, o.Name, o.ApiKey, o.CreatedAt, isCurrent = string.Equals(o.ApiKey, curKey, StringComparison.Ordinal) })
+            canSwitch = all,
+            items = orgs.Select(o => new { o.Id, o.Name, apiKey = MaskKey(o.ApiKey), o.CreatedAt, isCurrent = o.Id == tenant.OrgId })
         });
     }
 
+    private static string MaskKey(string? k) => string.IsNullOrWhiteSpace(k) ? "" : k.Length <= 6 ? "****" : $"{k[..6]}****";
+
     [HttpPost("orgs/switch")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<IActionResult> SwitchOrg([FromBody] SwitchOrgReq r)
     {
-        if (string.IsNullOrWhiteSpace(r.ApiKey))
+        if (r.OrgId == null && string.IsNullOrWhiteSpace(r.ApiKey))
         {
             Response.Cookies.Delete(TenantContext.CookieName);
             Response.Cookies.Delete("org_name");
-            return Ok(new { ok = true, apiKey = TenantContext.DefaultApiKey, msg = "Đã đặt lại về tổ chức mặc định." });
+            return Ok(new { ok = true, apiKey = MaskKey(TenantContext.DefaultApiKey), msg = "Đã đặt lại về tổ chức mặc định." });
         }
-        var org = await db.Orgs.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(o => o.ApiKey == r.ApiKey.Trim());
+        var org = await db.Orgs.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(o => r.OrgId != null ? o.Id == r.OrgId : o.ApiKey == r.ApiKey!.Trim());
         if (org == null) return NotFound(new { error = "Không tìm thấy tổ chức." });
         var opts = new CookieOptions { IsEssential = true, Expires = DateTimeOffset.UtcNow.AddDays(30) };
         Response.Cookies.Append(TenantContext.CookieName, org.ApiKey, opts);
         Response.Cookies.Append("org_name", org.Name, opts);
-        return Ok(new { ok = true, orgId = org.Id, name = org.Name, apiKey = org.ApiKey, msg = $"Đã chuyển sang \"{org.Name}\"." });
+        return Ok(new { ok = true, orgId = org.Id, name = org.Name, apiKey = MaskKey(org.ApiKey), msg = $"Đã chuyển sang \"{org.Name}\"." });
     }
 
     private static object ToSysGroupDto(SysGroup g) => new
@@ -1804,7 +1810,7 @@ public class BatchUnitsReq { public int ProductId { get; set; } public string? L
 public class EventReq { public int Type { get; set; } public string? Location { get; set; } public string? Actor { get; set; } public string? Note { get; set; } }
 public class BatchEventsReq { public List<EventReq>? Events { get; set; } }
 public class BatchSecretReq { public string? Prefix { get; set; } public string? SecretPrefix { get; set; } public int StartNo { get; set; } = 100; public int Count { get; set; } = 10; public string? Remark { get; set; } public string? Actor { get; set; } }
-public class SwitchOrgReq { public string? ApiKey { get; set; } }
+public class SwitchOrgReq { public Guid? OrgId { get; set; } public string? ApiKey { get; set; } }
 
 public class CreateInvInFGReq
 {

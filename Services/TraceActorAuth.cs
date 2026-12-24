@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -20,14 +21,28 @@ public static class TraceActorAuth
     public const string SchemeName = "TraceActorCookie";
     public const string CookieName = "vc_trace_actor";
 
-    private static readonly Lazy<byte[]> SecretKey = new(() =>
+    public const string SecretName = "VINACORE_ACTOR_SECRET";
+    public const string MissingKeyMessage = "Máy chủ chưa cấu hình khóa ký phiên. Quản trị viên cần đặt biến môi trường " + SecretName + ".";
+
+    /// <summary>Khóa ký phiên; null khi máy chủ chưa cấu hình. Mã nguồn công khai nên khóa viết sẵn chỉ dùng khi phát triển.</summary>
+    public static byte[]? ResolveKey(Func<string, string?> env)
     {
-        var raw = Environment.GetEnvironmentVariable("VINACORE_ACTOR_SECRET")
-            ?? Environment.GetEnvironmentVariable("CONNECTION_STRING")
-            ?? Environment.GetEnvironmentVariable("DATABASE_URL")
-            ?? "minitrace-vinacore-session-key-2026";
-        return SHA256.HashData(Encoding.UTF8.GetBytes($"MiniTrace|{raw}"));
-    });
+        var raw = env(SecretName);
+        // Chuỗi kết nối chỉ thay được khóa khi có mật khẩu trong đó; đường dẫn tệp SQLite thì ai cũng đoán ra.
+        if (string.IsNullOrWhiteSpace(raw))
+            raw = new[] { env("CONNECTION_STRING"), env("DATABASE_URL") }.FirstOrDefault(s => s is not null && Regex.IsMatch(s, @"(password|pwd)\s*=\s*[^;\s]+|://[^:/@]+:[^@]+@", RegexOptions.IgnoreCase));
+        if (string.IsNullOrWhiteSpace(raw) && string.Equals(env("ASPNETCORE_ENVIRONMENT") ?? env("DOTNET_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase))
+            raw = "minitrace-development-only";
+        return string.IsNullOrWhiteSpace(raw) ? null : SHA256.HashData(Encoding.UTF8.GetBytes($"MiniTrace|{raw}"));
+    }
+
+    private static byte[]? Key(HttpContext? http)
+    {
+        var key = ResolveKey(Environment.GetEnvironmentVariable);
+        if (key is null)
+            http?.RequestServices?.GetService<ILoggerFactory>()?.CreateLogger(nameof(TraceActorAuth)).LogError("Từ chối phiên đăng nhập nội bộ: thiếu biến môi trường {Variable}.", SecretName);
+        return key;
+    }
 
     private sealed record SignedSessionPayload(
         string UserId,
@@ -87,8 +102,12 @@ public static class TraceActorAuth
         return roles.ToArray();
     }
 
-    public static void IssueCookie(HttpResponse response, string userId, string? email, string? fullName, IEnumerable<string> roles, bool rememberMe = true)
+    /// <summary>Trả về false, không cấp cookie, khi máy chủ chưa có khóa ký phiên.</summary>
+    public static bool IssueCookie(HttpResponse response, string userId, string? email, string? fullName, IEnumerable<string> roles, bool rememberMe = true)
     {
+        var key = Key(response.HttpContext);
+        if (key is null) return false;
+
         var payload = new SignedSessionPayload(
             UserId: userId,
             Email: email,
@@ -98,7 +117,7 @@ public static class TraceActorAuth
 
         var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(payload);
         var b64 = Base64UrlEncode(jsonBytes);
-        var sig = ComputeSignature(b64);
+        var sig = ComputeSignature(key, b64);
 
         response.Cookies.Append(CookieName, $"{b64}.{sig}", new CookieOptions
         {
@@ -108,6 +127,7 @@ public static class TraceActorAuth
             Path = "/",
             Expires = rememberMe ? DateTimeOffset.UtcNow.AddDays(14) : DateTimeOffset.UtcNow.AddHours(8)
         });
+        return true;
     }
 
     public static void ClearCookie(HttpResponse response)
@@ -122,7 +142,7 @@ public static class TraceActorAuth
             return VinaCopilotEndpoints.DefaultResolveActor(http, null);
         }
 
-        if (http.Request.Cookies.TryGetValue(CookieName, out var rawToken) && TryVerifyToken(rawToken, out var parsed) && parsed is not null)
+        if (http.Request.Cookies.TryGetValue(CookieName, out var rawToken) && TryVerifyToken(http, rawToken, out var parsed) && parsed is not null)
         {
             return new CopilotActorContext(
                 UserId: parsed.UserId,
@@ -143,7 +163,7 @@ public static class TraceActorAuth
     public static bool TryAuthenticatePrincipal(HttpRequest request, out ClaimsPrincipal? principal)
     {
         principal = null;
-        if (!request.Cookies.TryGetValue(CookieName, out var rawToken) || !TryVerifyToken(rawToken, out var parsed) || parsed is null)
+        if (!request.Cookies.TryGetValue(CookieName, out var rawToken) || !TryVerifyToken(request.HttpContext, rawToken, out var parsed) || parsed is null)
             return false;
 
         var claims = new List<Claim>
@@ -173,7 +193,7 @@ public static class TraceActorAuth
         return true;
     }
 
-    private static bool TryVerifyToken(string? rawToken, out SignedSessionPayload? payload)
+    private static bool TryVerifyToken(HttpContext http, string? rawToken, out SignedSessionPayload? payload)
     {
         payload = null;
         if (string.IsNullOrWhiteSpace(rawToken)) return false;
@@ -181,7 +201,9 @@ public static class TraceActorAuth
         var parts = rawToken.Split('.', 2);
         if (parts.Length != 2) return false;
 
-        var expectedSig = ComputeSignature(parts[0]);
+        var key = Key(http);
+        if (key is null) return false;
+        var expectedSig = ComputeSignature(key, parts[0]);
         if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(parts[1]), Encoding.ASCII.GetBytes(expectedSig)))
         {
             return false;
@@ -202,9 +224,9 @@ public static class TraceActorAuth
         }
     }
 
-    private static string ComputeSignature(string data)
+    private static string ComputeSignature(byte[] key, string data)
     {
-        using var hmac = new HMACSHA256(SecretKey.Value);
+        using var hmac = new HMACSHA256(key);
         return Base64UrlEncode(hmac.ComputeHash(Encoding.UTF8.GetBytes(data)));
     }
 

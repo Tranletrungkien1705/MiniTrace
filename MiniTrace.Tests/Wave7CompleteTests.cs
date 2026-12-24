@@ -122,7 +122,7 @@ public class Wave7CompleteTests
 
             // Provision test-only hashed password on isolated in-memory test DB (Seeder leaves prod passwords blank/random)
             var seededAdmin = await db.SysUsers.FirstAsync(u => u.Code == "admin");
-            seededAdmin.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword("Admin@123");
+            seededAdmin.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword("Quan-tri-Trace-9");
             await db.SaveChangesAsync();
 
             var (okBad, _, _) = await svc.AuthenticateAsync("admin", "WrongPass");
@@ -131,7 +131,7 @@ public class Wave7CompleteTests
             var (okInactive, _, _) = await svc.AuthenticateAsync("dlhn01", "User@123");
             Assert.False(okInactive);
 
-            var (okAdmin, _, user) = await svc.AuthenticateAsync("admin", "Admin@123");
+            var (okAdmin, _, user) = await svc.AuthenticateAsync("admin", "Quan-tri-Trace-9");
             Assert.True(okAdmin);
             Assert.Equal("HUNGYEN", user!.DLCode);
 
@@ -183,22 +183,33 @@ public class Wave7CompleteTests
     }
 
     [Fact]
-    public void AccountAuthService_GlobalAdminRoster_ContainsAllFourActiveAdminsWithValidPbkdf2Hashes()
+    public async Task KhongConDangNhapBangMaBamVietSan_ChiTheoCoSoDuLieu()
     {
-        var field = typeof(AccountAuthService).GetField(
-            "GlobalAdmins",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-        Assert.NotNull(field);
-        var roster = Assert.IsType<VinaCore.Core.Security.VinaGlobalAdminRoster>(field!.GetValue(null));
+        const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance;
+        Assert.DoesNotContain(typeof(AccountAuthService).GetFields(all), f => f.FieldType == typeof(VinaCore.Core.Security.VinaGlobalAdminRoster));
 
-        var expectedAdmins = new[] { "kientlt59@mmail.com", "kientlt59@gmail.com", "tltkien1705@gmail.com", "vun75584@gmail.com" };
-        foreach (var email in expectedAdmins)
+        var (db, conn) = await NewSeededDbAsync();
+        using (conn)
         {
-            var entry = roster.Entries.FirstOrDefault(e => string.Equals(e.Email, email, StringComparison.OrdinalIgnoreCase));
-            Assert.NotNull(entry);
-            Assert.True(entry!.IsActive);
-            Assert.Equal("Admin", entry.Role);
-            Assert.True(VinaCore.Core.Security.VinaPasswordHash.IsValidHashFormat(entry.PasswordHash));
+            var admin = await db.SysUsers.FirstAsync(u => u.Code == "admin");
+            admin.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword("Mat-khau-da-doi-9");
+            admin.Lockout = true;
+            admin.SysAdmin = false;
+            var kcs = await db.SysUsers.FirstAsync(u => u.Code == "kcs01");
+            kcs.Password = "chu-ro-ban-cu-9";
+            await db.SaveChangesAsync();
+            var hash = admin.Password;
+
+            await Seeder.SeedAsync(db); // khởi động lại
+            db.ChangeTracker.Clear();
+            var after = await db.SysUsers.FirstAsync(u => u.Code == "admin");
+            Assert.Equal((hash, true, false), (after.Password, after.Lockout, after.SysAdmin));
+
+            var svc = new AccountAuthService(db);
+            Assert.False((await svc.AuthenticateAsync("admin", "Mat-khau-da-doi-9")).Ok);
+            Assert.True((await svc.AuthenticateAsync("kcs01", "chu-ro-ban-cu-9")).Ok);
+            Assert.StartsWith(VinaCore.Core.Security.VinaPasswordHash.SchemePrefix, (await db.SysUsers.AsNoTracking().FirstAsync(u => u.Code == "kcs01")).Password);
+            Assert.True((await svc.AuthenticateAsync("kcs01", "chu-ro-ban-cu-9")).Ok);
         }
     }
 }

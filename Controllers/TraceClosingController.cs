@@ -16,7 +16,7 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     private const string XlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private const string PdfMime = "application/pdf";
 
-    private string Actor() => Request.Headers["X-Actor"].FirstOrDefault() ?? "admin";
+    private string Actor() => User?.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : Request.Headers["X-Actor"].FirstOrDefault() ?? "admin";
 
     // ── 1. InvInventoryVerifiedID ───────────────────────────────────────────
 
@@ -384,14 +384,14 @@ public class TraceClosingController(ITraceClosingService svc, ITraceExportServic
     [HttpPost("/api/v1/appr-inv-bal/{id:int}/approve")]
     public async Task<IActionResult> ApproveApprInvBalItem(int id, [FromQuery] string? scope, [FromBody] ApprInvBalDecisionReq? req)
     {
-        var (ok, msg, data) = await svc.ApproveApprovalItemByIdAsync(id, scope, req?.Actor ?? Actor(), req?.Note);
+        var (ok, msg, data) = await svc.ApproveApprovalItemByIdAsync(id, scope, Actor(), req?.Note);
         return ok ? Ok(new { ok, message = msg, data }) : BadRequest(new { error = msg, data });
     }
 
     [HttpPost("/api/v1/appr-inv-bal/{id:int}/reject")]
     public async Task<IActionResult> RejectApprInvBalItem(int id, [FromQuery] string? scope, [FromBody] ApprInvBalDecisionReq? req)
     {
-        var (ok, msg, data) = await svc.RejectApprovalItemByIdAsync(id, scope, req?.Actor ?? Actor(), req?.Reason ?? req?.Note);
+        var (ok, msg, data) = await svc.RejectApprovalItemByIdAsync(id, scope, Actor(), req?.Reason ?? req?.Note);
         return ok ? Ok(new { ok, message = msg, data }) : BadRequest(new { error = msg, data });
     }
 

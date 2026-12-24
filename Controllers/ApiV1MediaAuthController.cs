@@ -24,6 +24,9 @@ public class ApiV1MediaAuthController(
     IAccountAuthService authSvc,
     IBrandPinService pinSvc) : ControllerBase
 {
+    /// <summary>Người thực hiện lấy từ phiên đăng nhập; tên tự khai chỉ dùng cho lời gọi máy với máy không có phiên.</summary>
+    private string Who(string? declared) => User?.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : declared ?? "api";
+
     private const string UserCookieName = "mt_user";
     private const string DlCookieName = "mt_dlcode";
 
@@ -46,7 +49,7 @@ public class ApiV1MediaAuthController(
     [HttpPost("media/directories")]
     public async Task<IActionResult> CreateMediaDirectory([FromBody] MediaFolderSaveReq req)
     {
-        var (ok, msg, folder) = await mediaSvc.CreateFolderAsync(req, req.Actor ?? "api");
+        var (ok, msg, folder) = await mediaSvc.CreateFolderAsync(req, Who(req.Actor));
         if (!ok || folder == null) return BadRequest(new { ok, error = msg });
         return Ok(new { ok, msg, item = new { folder.Id, folder.FolderCode, folder.FolderName, folder.ParentFolderCode, folder.DLCode, folder.IsRoot, folder.FlagActive, folder.CreateDTime } });
     }
@@ -55,7 +58,7 @@ public class ApiV1MediaAuthController(
     [HttpPut("media/directories/{id:int}")]
     public async Task<IActionResult> RenameMediaDirectory(int id, [FromBody] MediaFolderSaveReq req)
     {
-        var (ok, msg, folder) = await mediaSvc.RenameFolderAsync(id, req.FolderName, req.Actor ?? "api");
+        var (ok, msg, folder) = await mediaSvc.RenameFolderAsync(id, req.FolderName, Who(req.Actor));
         if (!ok || folder == null) return BadRequest(new { ok, error = msg });
         return Ok(new { ok, msg, item = new { folder.Id, folder.FolderCode, folder.FolderName, folder.ParentFolderCode, folder.DLCode, folder.IsRoot } });
     }
@@ -83,7 +86,7 @@ public class ApiV1MediaAuthController(
     [HttpPost("media/files")]
     public async Task<IActionResult> SaveMediaFile([FromBody] MediaFileSaveReq req)
     {
-        var (ok, msg, file) = await mediaSvc.SaveFileAsync(req, req.Actor ?? "api");
+        var (ok, msg, file) = await mediaSvc.SaveFileAsync(req, Who(req.Actor));
         if (!ok || file == null) return BadRequest(new { ok, error = msg });
         return Ok(new { ok, msg, item = new { file.Id, file.FolderCode, file.FileName, file.Title, file.MimeType, file.SizeBytes, file.Url, file.FlagActive, file.CreateDTime, file.CreateBy } });
     }
@@ -204,16 +207,16 @@ public class ApiV1MediaAuthController(
         if (!ok || user == null) return Unauthorized(new { ok = false, error = msg });
 
         var opts = new CookieOptions { HttpOnly = true, IsEssential = true, SameSite = SameSiteMode.Lax, Path = "/", Expires = req.RememberMe ? DateTimeOffset.UtcNow.AddDays(14) : DateTimeOffset.UtcNow.AddHours(8) };
-        Response.Cookies.Delete(UserCookieName);
-        Response.Cookies.Append(DlCookieName, user.DLCode ?? "", opts);
-
         string[] roles = ["QA/QC"];
         var db = HttpContext?.RequestServices?.GetService<AppDbContext>();
         if (db is not null)
         {
             roles = await TraceActorAuth.ResolveRolesForUserAsync(db, user);
         }
-        TraceActorAuth.IssueCookie(Response, user.Code, user.Email, user.FullName, roles, req.RememberMe);
+        if (!TraceActorAuth.IssueCookie(Response, user.Code, user.Email, user.FullName, roles, req.RememberMe))
+            return Unauthorized(new { ok = false, error = TraceActorAuth.MissingKeyMessage });
+        Response.Cookies.Delete(UserCookieName);
+        Response.Cookies.Append(DlCookieName, user.DLCode ?? "", opts);
 
         return Ok(new
         {

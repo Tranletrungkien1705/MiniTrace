@@ -700,7 +700,7 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
     try {
       const [gRes, uRes, nRes, oRes] = await Promise.all([
         api.sysGroups(),
-        api.sysUsers(),
+        api.sysUsers().catch(() => ({ data: [] })), // chỉ quản trị xem danh sách tài khoản
         api.notifyForSearch(true),
         api.orgs()
       ])
@@ -783,8 +783,8 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
     try {
       const r = await api.registerOrg(newOrgName)
       setNewOrgName('')
-      await api.switchOrg(r.data.apiKey)
-      setFlash({ ok: true, text: `Đã tạo & chuyển sang tổ chức mới (ApiKey: ${r.data.apiKey}).` })
+      await api.switchOrg(r.data.orgId)
+      setFlash({ ok: true, text: `Đã tạo & chuyển sang tổ chức mới Mã kết nối, chỉ hiện một lần: ${r.data.apiKey}` })
       loadAll()
     } catch (e) {
       setFlash({ ok: false, text: e.message })
@@ -1050,9 +1050,9 @@ export function SystemAdminPage({ initialTab = 'groups' }) {
                         <button
                           type="button"
                           className="btn xs ghost"
-                          disabled={o.isCurrent}
+                          disabled={o.isCurrent || !orgsData.canSwitch}
                           onClick={async () => {
-                            const r = await api.switchOrg(o.apiKey)
+                            const r = await api.switchOrg(o.id)
                             setFlash({ ok: true, text: r.data.msg })
                             loadAll()
                           }}

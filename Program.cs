@@ -1,3 +1,4 @@
+﻿using VinaCore.Core.SavedViews;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
@@ -47,7 +48,7 @@ builder.Services.AddScoped<ITraceClosingService, TraceClosingService>();
 builder.Services.AddScoped<ILotGenealogyService, LotGenealogyService>();
 builder.Services.AddSingleton(new LotGenealogyStore(usePostgres ? DbUtil.ToNpgsql(conn) : conn));
 builder.Services.AddMiniTraceVinaPlatform(conn);
-builder.Services.AddHttpClient();   // Ä‘á»“ng bá»™ danh má»¥c tá»« MiniPIM & MiniSSO OIDC
+builder.Services.AddHttpClient();   // đồng bộ danh mục từ MiniPIM & MiniSSO OIDC
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
 if (string.IsNullOrWhiteSpace(ssoAuthority))
 {
@@ -57,7 +58,7 @@ if (string.IsNullOrWhiteSpace(ssoAuthority))
 }
 var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
 if (string.IsNullOrEmpty(ssoClientSecret))
-    Log.Warning("SSO_CLIENT_SECRET chÆ°a Ä‘Æ°á»£c cáº¥u hĂ¬nh; Ä‘Äƒng nháº­p máº­t kháº©u legacy sáº½ khĂ´ng hoáº¡t Ä‘á»™ng.");
+    Log.Warning("SSO_CLIENT_SECRET chưa được cấu hình; đăng nhập mật khẩu legacy sẽ không hoạt động.");
 const string authPolicyScheme = "MiniTraceAuth";
 builder.Services.AddAuthentication(o =>
 {
@@ -117,7 +118,7 @@ static HttpContext? ResolveHttpContext(object? resource) => resource switch
 
 builder.Services.AddAuthorization(o =>
 {
-    // Máº·c Ä‘á»‹nh: báº¯t buá»™c Ä‘Äƒng nháº­p, trá»« cĂ¡c Ä‘Æ°á»ng dáº«n cĂ´ng khai (health, auth, tra cá»©u QR).
+    // Mặc định: bắt buộc đăng nhập, trừ các đường dẫn công khai (health, auth, tra cứu QR).
     var defaultPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAssertion(c =>
         {
@@ -138,8 +139,8 @@ builder.Services.AddCors(o => o.AddPolicy("MiniTraceCors", p => p
     .SetIsOriginAllowed(origin =>
     {
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
-        return u.Host == "localhost" || u.Host == "127.0.0.1"
-            || u.Host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase);
+        return u.Host is "minitrace-pfb4.onrender.com" or "vinacore-minitrace.vercel.app"
+            || (u.Host is "localhost" or "127.0.0.1" && !builder.Environment.IsProduction());
     })
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddControllers(o =>
@@ -162,8 +163,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 
 var app = builder.Build();
 
-static async Task InitializeDatabaseAsync(IServiceProvider services, Microsoft.Extensions.Logging.ILogger logger)
+static async Task InitializeDatabaseAsync(IServiceProvider services, Microsoft.Extensions.Logging.ILogger logger, string conn)
 {
+    await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(conn, "minitrace");
     using var scope = services.CreateScope();
     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     await services.GetRequiredService<MiniTrace.Endpoints.LotGenealogyStore>().EnsureInitializedAsync();
@@ -180,12 +182,12 @@ if (usePostgres && !app.Environment.IsEnvironment("Testing"))
             {
                 try
                 {
-                    await InitializeDatabaseAsync(app.Services, app.Logger);
+                    await InitializeDatabaseAsync(app.Services, app.Logger, conn);
                     return;
                 }
                 catch (Exception ex)
                 {
-                    app.Logger.LogError(ex, "Lá»—i khi seed dá»¯ liá»‡u PostgreSQL trĂªn ná»n (láº§n {Attempt}/2).", attempt);
+                    app.Logger.LogError(ex, "Lỗi khi seed dữ liệu PostgreSQL trên nền (lần {Attempt}/2).", attempt);
                     if (attempt < 2)
                     {
                         await Task.Delay(TimeSpan.FromSeconds(3));
@@ -197,7 +199,7 @@ if (usePostgres && !app.Environment.IsEnvironment("Testing"))
 }
 else
 {
-    await InitializeDatabaseAsync(app.Services, app.Logger);
+    await InitializeDatabaseAsync(app.Services, app.Logger, conn);
 }
 
 app.UseForwardedHeaders();
@@ -209,7 +211,7 @@ app.UseStaticFiles();
 app.UseVinaSsoSilentRefresh();
 app.UseAuthentication();
 
-// Nháº­n diá»‡n tenant qua X-Api-Key (header) hoáº·c cookie; cháº¡y TRÆ¯á»C UseAuthorization Ä‘á»ƒ policy ApiKey Ä‘á»c Ä‘Æ°á»£c.
+// Nhận diện tenant qua X-Api-Key (header) hoặc cookie; chạy TRƯỚC UseAuthorization để policy ApiKey đọc được.
 app.Use(async (ctx, next) =>
 {
     if (!ctx.Request.Path.StartsWithSegments("/healthz"))
@@ -217,6 +219,7 @@ app.Use(async (ctx, next) =>
         var headerKey = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
         var key = headerKey;
         if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
+        if (TenantContext.IsBlockedSampleKey(key, app.Environment.EnvironmentName)) key = null;
         if (!string.IsNullOrWhiteSpace(key))
         {
             using var lookup = app.Services.CreateScope();
@@ -232,6 +235,24 @@ app.Use(async (ctx, next) =>
     await next();
 });
 app.UseAuthorization();
+app.Use(MiniTrace.Services.AccessRules.Run);
+
+// Quản lý tài khoản và đặt lại mật khẩu của người khác: chỉ quản trị viên.
+app.Use(MiniTrace.Services.UserAdminGuard.Run);
+
+// Lưu đụng nhau hoặc vướng khóa trong cơ sở dữ liệu: báo 409 dễ hiểu thay cho lỗi 500.
+app.Use(async (ctx, next) =>
+{
+    try { await next(); }
+    catch (Microsoft.EntityFrameworkCore.DbUpdateException ex) when (!ctx.Response.HasStarted)
+    {
+        app.Logger.LogWarning(ex, "Không lưu được dữ liệu: {Path}", ctx.Request.Path);
+        ctx.Response.StatusCode = StatusCodes.Status409Conflict;
+        await ctx.Response.WriteAsJsonAsync(new { error = ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException
+            ? "Dữ liệu vừa được người khác thay đổi. Hãy tải lại rồi thử lại."
+            : "Không lưu được: dữ liệu bị trùng mã, thiếu bản ghi liên quan hoặc đang được chứng từ khác sử dụng." });
+    }
+});
 
 app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
 {
@@ -261,7 +282,7 @@ app.Use(async (ctx, next) =>
 app.MapGet("/healthz", () => "ok").AllowAnonymous();
 app.MapGet("/health", () => "ok").AllowAnonymous();
 
-// API truy xuáº¥t cĂ´ng khai theo mĂ£ (ngÆ°á»i tiĂªu dĂ¹ng/á»©ng dá»¥ng)
+// API truy xuất công khai theo mã (người tiêu dùng/ứng dụng)
 app.MapGet("/api/trace", async (string code, ITraceService svc) =>
 {
     var u = await svc.PublicUnifiedLookupAsync(code);
@@ -286,11 +307,11 @@ app.MapGet("/api/trace", async (string code, ITraceService svc) =>
     });
 }).AllowAnonymous();
 
-// API tĂ­ch há»£p: MiniWMS ghi sá»• phiáº¿u kho â†’ ghi sá»± kiá»‡n truy xuáº¥t cho lĂ´ hĂ ng (mĂ£ lĂ´ = sá»‘ phiáº¿u).
+// API tích hợp: MiniWMS ghi sổ phiếu kho → ghi sự kiện truy xuất cho lô hàng (mã lô = số phiếu).
 app.MapPost("/api/ext/wh-event", async (WhEventDto dto, ITraceService svc, AppDbContext db, HttpContext ctx) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Product) || string.IsNullOrWhiteSpace(dto.LotNo))
-        return Results.BadRequest(new { error = "Cáº§n Product vĂ  LotNo." });
+        return Results.BadRequest(new { error = "Cần Product và LotNo." });
     var name = dto.Product.Trim();
     var prod = await db.Products.FirstOrDefaultAsync(p => p.Name == name);
     if (prod == null)
@@ -308,16 +329,16 @@ app.MapPost("/api/ext/wh-event", async (WhEventDto dto, ITraceService svc, AppDb
 
 app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 {
-    if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cáº§n Name." });
+    if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cần Name." });
     var org = new Org { Name = dto.Name.Trim(), ApiKey = "trc_" + Guid.NewGuid().ToString("N") };
     db.Orgs.Add(org); await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
-}).RequireAuthorization();
+}).RequireAuthorization(p => p.RequireRole("Admin", "SuperAdmin"));
 
-// Import sáº£n pháº©m truy xuáº¥t tá»« Mst_Part (dedupe theo Code)
+// Import sản phẩm truy xuất từ Mst_Part (dedupe theo Code)
 app.MapPost("/api/import/products", async (List<ImportTraceProdDto> rows, AppDbContext db, ITenantContext tc) =>
 {
-    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "KhĂ´ng cĂ³ dá»¯ liá»‡u." });
+    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu." });
     int added = 0, skipped = 0;
     var orgId = tc.OrgId;
     var existCodes = db.Products.Where(p => p.OrgId == orgId).Select(p => p.Code).ToHashSet();
@@ -332,10 +353,10 @@ app.MapPost("/api/import/products", async (List<ImportTraceProdDto> rows, AppDbC
     return Results.Ok(new { added, skipped, total = added + skipped });
 }).RequireAuthorization("AuthOrApiKey");
 
-// Import lĂ´ hĂ ng truy xuáº¥t (dedupe theo LotNo+ProductCode), tá»± thĂªm sá»± kiá»‡n Produced
+// Import lô hàng truy xuất (dedupe theo LotNo+ProductCode), tự thêm sự kiện Produced
 app.MapPost("/api/import/units", async (List<ImportTraceUnitDto> rows, AppDbContext db, ITraceService svc, ITenantContext tc) =>
 {
-    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "KhĂ´ng cĂ³ dá»¯ liá»‡u." });
+    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu." });
     int added = 0, skipped = 0;
     var orgId = tc.OrgId;
     foreach (var row in rows)
@@ -358,6 +379,7 @@ app.MapPost("/api/import/units", async (List<ImportTraceUnitDto> rows, AppDbCont
 
 app.UseVinaCorePlatform();
 app.MapLotGenealogyEndpoints();
+app.MapVinaSavedViews();
 app.MapControllers();
 app.MapFallbackToFile("index.html").AllowAnonymous();
 app.Run();

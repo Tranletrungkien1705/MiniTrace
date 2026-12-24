@@ -29,18 +29,13 @@ function buildProductThumbSvg(p) {
 }
 
 function resolveProductImage(p, mediaFiles = [], customPhotos = {}) {
-  if (customPhotos[p.id]) return customPhotos[p.id]
   if (p.imageUrl && String(p.imageUrl).trim()) return p.imageUrl
   if (p.imagePath && String(p.imagePath).trim()) return p.imagePath
   const codeL = String(p.code || '').toLowerCase()
-  const nameL = String(p.name || '').toLowerCase()
-  const hit = mediaFiles.find((m) => {
-    const hay = `${m.fileName || ''} ${m.title || ''}`.toLowerCase()
-    if (codeL && codeL.length >= 4 && hay.includes(codeL)) return true
-    const words = nameL.split(/\s+/).filter((w) => w.length >= 3)
-    return words.some((w) => hay.includes(w))
-  })
+  // Chỉ khớp theo mã: khớp theo từ trong tên sẽ gắn nhầm ảnh của sản phẩm khác
+  const hit = codeL.length >= 4 && (mediaFiles.find((m) => String(m.fileName || '').toLowerCase().startsWith(`${codeL}-`)) || mediaFiles.find((m) => `${m.fileName || ''} ${m.title || ''}`.toLowerCase().includes(codeL)))
   if (hit?.url) return hit.url
+  if (customPhotos[p.id]) return customPhotos[p.id] // ảnh bản cũ chỉ lưu trong trình duyệt này
   return buildProductThumbSvg(p)
 }
 
@@ -668,7 +663,7 @@ export function TraceProductsPage() {
   const nav = useNavigate()
   const [rows, setRows] = useState([])
   const [mediaFiles, setMediaFiles] = useState([])
-  const [customPhotos, setCustomPhotos] = useState(() => {
+  const [customPhotos] = useState(() => {
     try { return JSON.parse(window.localStorage.getItem('mt_product_photos_v1') || '{}') } catch { return {} }
   })
   const [viewMode, setViewMode] = useState('table') // 'table' | 'grid'
@@ -692,18 +687,6 @@ export function TraceProductsPage() {
     } catch (e) {
       setFlash({ ok: false, text: e.message })
     }
-  }
-
-  const saveCustomPhoto = (prodId, dataUrl) => {
-    setCustomPhotos((prev) => {
-      const next = { ...prev, [prodId]: dataUrl }
-      try {
-        window.localStorage.setItem('mt_product_photos_v1', JSON.stringify(next))
-      } catch (err) {
-        console.warn('Không thể lưu cache ảnh sản phẩm vào localStorage:', err)
-      }
-      return next
-    })
   }
 
   useEffect(() => { load() }, [])
@@ -840,9 +823,9 @@ export function TraceProductsPage() {
         <ProductDetailDrawer
           product={detailProd}
           imageSrc={resolveProductImage(detailProd, mediaFiles, customPhotos)}
-          onChangePhoto={(dataUrl) => {
-            saveCustomPhoto(detailProd.id, dataUrl)
-            setFlash({ ok: true, text: `Đã cập nhật ảnh sản phẩm "${detailProd.name}".` })
+          onChangePhoto={() => {
+            load()
+            setFlash({ ok: true, text: `Đã lưu ảnh sản phẩm "${detailProd.name}".` })
           }}
           onClose={() => setDetailProd(null)}
           onSaved={(msg) => { setDetailProd(null); setFlash({ ok: true, text: msg }); load() }}
@@ -898,7 +881,7 @@ function ProductDetailDrawer({ product, imageSrc, onChangePhoto, onClose, onSave
     reader.onload = async () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : ''
       if (!dataUrl) return
-      onChangePhoto?.(dataUrl)
+      setErr('')
       try {
         await api.saveMediaFile({
           folderCode: 'ROOT',
@@ -907,10 +890,10 @@ function ProductDetailDrawer({ product, imageSrc, onChangePhoto, onClose, onSave
           mimeType: file.type || 'image/png',
           sizeBytes: file.size,
           dataBase64: dataUrl,
-          actor: 'admin',
         })
+        onChangePhoto?.()
       } catch (err) {
-        setErr(err?.message ? `Ảnh đã xem trước cục bộ nhưng chưa lưu lên máy chủ: ${err.message}` : 'Không thể đồng bộ ảnh lên thư viện Media.')
+        setErr(`Chưa lưu được ảnh: ${err?.message || 'máy chủ không phản hồi'}. Hãy chọn lại ảnh.`)
       }
     }
     reader.readAsDataURL(file)

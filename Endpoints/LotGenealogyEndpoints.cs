@@ -693,7 +693,7 @@ public static class LotGenealogyEndpoints
         http.User.Identity?.Name
         ?? http.User.FindFirstValue("email")
         ?? http.User.FindFirstValue("sub")
-        ?? "qa.admin@vinatrace.vn";
+        ?? "không xác định";
 
     public static WebApplication MapLotGenealogyEndpoints(this WebApplication app)
     {

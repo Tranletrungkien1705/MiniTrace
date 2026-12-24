@@ -77,6 +77,39 @@ public sealed class TraceCopilotAndConsentTests
         if (File.Exists(dbPath)) File.Delete(dbPath);
     }
 
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void CauHinhKhoaPhien() => Environment.SetEnvironmentVariable(TraceActorAuth.SecretName, "khoa-chi-dung-trong-test");
+
+    [Theory]
+    [InlineData("Production", null, null, false)]
+    [InlineData(null, null, null, false)]
+    [InlineData("Production", null, "Data Source=/data/app.db", false)]
+    [InlineData("Production", "khoa-rieng", null, true)]
+    [InlineData("Production", null, "Host=db;Username=u;Password=x1", true)]
+    [InlineData("Production", null, "postgres://u:x1@db/app", true)]
+    [InlineData("Development", null, null, true)]
+    public void KhoaPhien_NgoaiMayPhatTrien_KhongDungKhoaVietSan(string? moiTruong, string? khoa, string? ketNoi, bool co) =>
+        Assert.Equal(co, TraceActorAuth.ResolveKey(ten => ten switch { "ASPNETCORE_ENVIRONMENT" => moiTruong, TraceActorAuth.SecretName => khoa, "DATABASE_URL" => ketNoi, _ => null }) is not null);
+
+    [Fact]
+    public void ThieuKhoaPhien_KhongCapCookie()
+    {
+        // Các biến này có thể có sẵn trên máy chạy test nên tạm bỏ hết.
+        string[] ten = [TraceActorAuth.SecretName, "CONNECTION_STRING", "DATABASE_URL", "ASPNETCORE_ENVIRONMENT", "DOTNET_ENVIRONMENT"];
+        var cu = ten.Select(Environment.GetEnvironmentVariable).ToArray();
+        try
+        {
+            foreach (var t in ten) Environment.SetEnvironmentVariable(t, null);
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            Assert.False(TraceActorAuth.IssueCookie(http.Response, "u1", null, "U1", ["Admin"]));
+            Assert.False(http.Response.Headers.ContainsKey("Set-Cookie"));
+        }
+        finally
+        {
+            for (var i = 0; i < ten.Length; i++) Environment.SetEnvironmentVariable(ten[i], cu[i]);
+        }
+    }
+
     [Fact]
     public async Task ConsentEndpoints_Policy_And_Accept400And200_Work()
     {
@@ -142,14 +175,14 @@ public sealed class TraceCopilotAndConsentTests
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var qa = await db.SysUsers.FirstAsync(u => u.Code == "kcs02");
-                qa.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword("Kcs@123");
+                qa.Password = VinaCore.Core.Security.VinaPasswordHash.HashPassword("Thu-kcs-2026");
                 await db.SaveChangesAsync();
             }
 
             var addr = guestClient.BaseAddress!;
             var qaHandler = new HttpClientHandler { UseCookies = true, CookieContainer = new CookieContainer() };
             using var qaClient = new HttpClient(qaHandler) { BaseAddress = addr };
-            var loginRes = await qaClient.PostAsJsonAsync("/api/v1/auth/login", new { userName = "kcs02", password = "Kcs@123", rememberMe = true });
+            var loginRes = await qaClient.PostAsJsonAsync("/api/v1/auth/login", new { userName = "kcs02", password = "Thu-kcs-2026", rememberMe = true });
             Assert.Equal(HttpStatusCode.OK, loginRes.StatusCode);
 
             var qaMeta = JsonDocument.Parse(await (await qaClient.GetAsync("/api/v1/copilot/meta")).Content.ReadAsStringAsync()).RootElement;
