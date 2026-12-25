@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
-import { Badge, Field, Flash, Modal, Pagination } from '../components/Ui'
+import { Badge, nhanTrangThai, Field, Flash, Modal, Pagination } from '../components/Ui'
 import { Icon } from '../components/EnterprisePrimitives'
 import {
   ApprovalChainBuilder,
@@ -340,7 +340,7 @@ export default function InvBalApprovalPage({ initialTab = 'lines' }) {
               <div className="f-item" style={{ maxWidth: 220 }}>
                 <label>Chọn nhanh kỳ đã có</label>
                 <select value={periodCode} onChange={(e) => { setPeriodCode(e.target.value); setPage(1) }}>
-                  {periods.map(p => <option key={p.id} value={p.periodCode}>{p.periodCode} ({p.status})</option>)}
+                  {periods.map(p => <option key={p.id} value={p.periodCode}>{p.periodCode} ({nhanTrangThai(p.status)})</option>)}
                 </select>
               </div>
             )}

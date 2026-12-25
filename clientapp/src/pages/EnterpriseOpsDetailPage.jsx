@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
-import { Badge, ExportButtons, Field, Flash } from '../components/Ui'
+import { Badge, nhanTrangThai, ExportButtons, Field, Flash } from '../components/Ui'
 import { Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
 
 const TYPE_META = {
@@ -816,7 +816,7 @@ export default function EnterpriseOpsDetailPage() {
                   <div className="kpi"><div className="kpi-label">Mã hàng đợi QueueNo</div><div className="kpi-val mono" style={{ fontSize: 17 }}>{q.queueNo}</div></div>
                   <div className="kpi"><div className="kpi-label">Loại &amp; RefKey</div><div className="kpi-val mono" style={{ fontSize: 17 }}>{q.queueType}</div><div className="kpi-sub"><span>RefKey: <b className="mono">{q.refKey}</b></span></div></div>
                   <div className="kpi"><div className="kpi-label">Số lần Retry</div><div className="kpi-val tnum">{fmtNum(q.retryCount)}</div></div>
-                  <div className="kpi"><div className="kpi-label">Trạng thái xử lý</div><div className="kpi-val" style={{ fontSize: 18 }}>{q.status}</div><div className="kpi-sub"><span>{fmtDateTime(q.processedAtUtc || q.createdAtUtc)}</span></div></div>
+                  <div className="kpi"><div className="kpi-label">Trạng thái xử lý</div><div className="kpi-val" style={{ fontSize: 18 }}>{nhanTrangThai(q.status)}</div><div className="kpi-sub"><span>{fmtDateTime(q.processedAtUtc || q.createdAtUtc)}</span></div></div>
                 </div>
 
                 <div className="grid-2" style={{ marginBottom: 14 }}>

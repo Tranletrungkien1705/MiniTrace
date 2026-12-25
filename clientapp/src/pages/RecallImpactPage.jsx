@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtNum } from '../api'
-import { Badge, ExportButtons, Field, Flash, Pagination, usePagination, ROW } from '../components/Ui'
+import { Badge, nhanTrangThai, ExportButtons, Field, Flash, Pagination, usePagination, ROW } from '../components/Ui'
 import {
   BlastRadiusSummary,
   GenealogyGraph,
@@ -148,7 +148,7 @@ export default function RecallImpactPage() {
       ? campaign.auditTrail
       : [{
           id: `rec-${campaign.id}`,
-          actionLabel: `${campaign.code} · ${campaign.status}`,
+          actionLabel: `${campaign.code} · ${nhanTrangThai(campaign.status)}`,
           actor: campaign.quarantinedBy || campaign.createdBy || 'admin',
           actorRole: 'QA / Điều phối Thu hồi',
           timestamp: campaign.quarantinedAtUtc || campaign.createdAtUtc,

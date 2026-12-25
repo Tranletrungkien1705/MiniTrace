@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmtDateTime, fmtNum } from '../api'
 import { Icon } from '../components/EnterprisePrimitives'
-import { Badge } from '../components/Ui'
+import { Badge, nhanTrangThai } from '../components/Ui'
 import {
   BlastRadiusSummary,
   GenealogyGraph,
@@ -170,7 +170,7 @@ export default function LotGenealogyPage() {
       ? campaign.auditTrail
       : [{
           id: `camp-${campaign?.id}`,
-          actionLabel: `${campaign?.code} · ${campaign?.status}`,
+          actionLabel: `${campaign?.code} · ${nhanTrangThai(campaign?.status)}`,
           actor: campaign?.quarantinedBy || campaign?.createdBy || 'qa.admin',
           actorRole: 'QA / Điều phối Thu hồi',
           timestamp: campaign?.quarantinedAtUtc || campaign?.createdAtUtc,

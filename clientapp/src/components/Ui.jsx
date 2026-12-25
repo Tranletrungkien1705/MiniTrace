@@ -16,8 +16,46 @@ export function ExportButtons({ getPayload, onError }) {
   return null
 }
 
+const NHAN_TRANG_THAI = {
+  ACTIVE: 'Đang hoạt động',
+  ACTIVATED: 'Đã kích hoạt',
+  APPROVE: 'Đã duyệt',
+  APPROVED: 'Đã duyệt',
+  ARRIVED: 'Đã đến nơi',
+  CONTAINED: 'Đã khoanh vùng',
+  CURRENT: 'Hiện tại',
+  DISPATCHED: 'Đã xuất đi',
+  DONE: 'Hoàn thành',
+  ESCALATED: 'Đã chuyển cấp trên',
+  FAILED: 'Thất bại',
+  IN_PROGRESS: 'Đang xử lý',
+  IN_TRANSIT: 'Đang vận chuyển',
+  LOCKED: 'Đã khóa',
+  MATCH: 'Khớp',
+  MOCK_RECALL_VERIFIED: 'Đã diễn tập thu hồi',
+  NEW: 'Mới',
+  OPEN: 'Đang mở',
+  PAID: 'Đã thanh toán',
+  PENDING: 'Chờ xử lý',
+  PROCESSING: 'Đang xử lý',
+  QUARANTINED: 'Đang cách ly',
+  RECALLED: 'Đã thu hồi',
+  RECEIVED: 'Đã nhận',
+  RECONCILED: 'Đã đối soát',
+  REJECTED: 'Từ chối',
+  RESOLVED: 'Đã giải quyết',
+  RETURNED: 'Đã trả lại',
+  SEALED: 'Đã niêm phong',
+  SHORTAGE: 'Thiếu hàng',
+  SUBMITTED: 'Đã gửi',
+  SUCCESS: 'Thành công',
+  VERIFIED: 'Đã xác minh',
+}
+
+export const nhanTrangThai = (ma) => (Object.hasOwn(NHAN_TRANG_THAI, ma ?? '') ? NHAN_TRANG_THAI[ma] : ma)
+
 export function Badge({ text, css }) {
-  return <span className={`badge ${css || 'secondary'}`}>{text}</span>
+  return <span className={`badge ${css || 'secondary'}`}>{nhanTrangThai(text)}</span>
 }
 
 export function Flash({ msg, onClose }) {

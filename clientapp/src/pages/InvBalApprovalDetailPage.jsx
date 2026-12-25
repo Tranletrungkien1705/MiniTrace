@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtNum } from '../api'
-import { Badge, ExportButtons, Field, Flash } from '../components/Ui'
+import { Badge, nhanTrangThai, ExportButtons, Field, Flash } from '../components/Ui'
 import { Icon, WorkflowStepper } from '../components/EnterprisePrimitives'
 import {
   ApprovalChainBuilder,
@@ -430,7 +430,7 @@ export default function InvBalApprovalDetailPage() {
                 aria-label="Chuyển kỳ chốt tồn"
               >
                 {periods.map(p => (
-                  <option key={p.id} value={p.periodCode}>{p.periodCode} ({p.status})</option>
+                  <option key={p.id} value={p.periodCode}>{p.periodCode} ({nhanTrangThai(p.status)})</option>
                 ))}
               </select>
             )}
