@@ -30,25 +30,25 @@ public partial class AppDbContext
 
 public static class TraceClosingModelBuilder
 {
-    public static void Configure(ModelBuilder b, Guid orgId)
+    public static void Configure(ModelBuilder b, AppDbContext db)
     {
-        b.Entity<InvInventoryVerifiedId>(e => { e.HasIndex(x => new { x.OrgId, x.IDNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<EltsSyncLog>(e => { e.HasIndex(x => new { x.OrgId, x.SyncBatchNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<QueSyncItem>(e => { e.HasIndex(x => new { x.OrgId, x.QueueNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<MapIdInBox>(e => { e.HasIndex(x => new { x.OrgId, x.BoxNo, x.IDNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<MapIdInBoxHist>(e => { e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<MstNnt>(e => { e.HasIndex(x => new { x.OrgId, x.MST }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<OsInosPackage>(e => { e.HasIndex(x => new { x.OrgId, x.PackageCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<OsInosOrgLicense>(e => { e.HasIndex(x => new { x.OrgId, x.LicenseKey }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<OsInosLicOrder>(e => { e.HasIndex(x => new { x.OrgId, x.OrderNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
+        b.Entity<InvInventoryVerifiedId>(e => { e.HasIndex(x => new { x.OrgId, x.IDNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<EltsSyncLog>(e => { e.HasIndex(x => new { x.OrgId, x.SyncBatchNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<QueSyncItem>(e => { e.HasIndex(x => new { x.OrgId, x.QueueNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<MapIdInBox>(e => { e.HasIndex(x => new { x.OrgId, x.BoxNo, x.IDNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<MapIdInBoxHist>(e => { e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<MstNnt>(e => { e.HasIndex(x => new { x.OrgId, x.MST }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<OsInosPackage>(e => { e.HasIndex(x => new { x.OrgId, x.PackageCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<OsInosOrgLicense>(e => { e.HasIndex(x => new { x.OrgId, x.LicenseKey }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<OsInosLicOrder>(e => { e.HasIndex(x => new { x.OrgId, x.OrderNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
 
-        b.Entity<MstSupplier>(e => { e.HasIndex(x => new { x.OrgId, x.SupCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<SupplierLotSubmission>(e => { e.HasIndex(x => new { x.OrgId, x.SubmissionNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<SupplierAsnShipment>(e => { e.HasIndex(x => new { x.OrgId, x.AsnNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<SupplierRecallResponse>(e => { e.HasIndex(x => new { x.OrgId, x.ResponseNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
+        b.Entity<MstSupplier>(e => { e.HasIndex(x => new { x.OrgId, x.SupCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<SupplierLotSubmission>(e => { e.HasIndex(x => new { x.OrgId, x.SubmissionNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<SupplierAsnShipment>(e => { e.HasIndex(x => new { x.OrgId, x.AsnNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<SupplierRecallResponse>(e => { e.HasIndex(x => new { x.OrgId, x.ResponseNo }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
 
-        b.Entity<InvBalanceApprovalPeriod>(e => { e.HasIndex(x => new { x.OrgId, x.PeriodCode, x.InvCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<InvBalanceApprovalLine>(e => { e.HasIndex(x => new { x.OrgId, x.PeriodCode, x.InvCode, x.PartCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == orgId); });
-        b.Entity<InvBalanceApprovalLog>(e => { e.HasQueryFilter(x => x.OrgId == orgId); });
+        b.Entity<InvBalanceApprovalPeriod>(e => { e.HasIndex(x => new { x.OrgId, x.PeriodCode, x.InvCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<InvBalanceApprovalLine>(e => { e.HasIndex(x => new { x.OrgId, x.PeriodCode, x.InvCode, x.PartCode }).IsUnique(); e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
+        b.Entity<InvBalanceApprovalLog>(e => { e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId); });
     }
 }

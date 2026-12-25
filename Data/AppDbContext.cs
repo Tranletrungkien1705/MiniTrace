@@ -6,6 +6,8 @@ namespace MiniTrace.Data;
 public partial class AppDbContext : DbContext
 {
     private readonly Guid _orgId;
+    /// <summary>Tổ chức của yêu cầu hiện tại. Bộ lọc ở tệp khác phải đọc qua đây; truyền thẳng Guid thì EF giữ mãi giá trị của lần dựng model đầu tiên.</summary>
+    internal Guid CurrentOrgId => _orgId;
     public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenant) : base(options) => _orgId = tenant.OrgId;
 
     public DbSet<Org> Orgs => Set<Org>();
@@ -148,8 +150,8 @@ public partial class AppDbContext : DbContext
             e.HasIndex(x => new { x.OrgId, x.RootLotCode });
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
-        TraceClosingModelBuilder.Configure(b, _orgId);
-        ApprovalMatrixAndAuditModelBuilder.Configure(b, _orgId);
+        TraceClosingModelBuilder.Configure(b, this);
+        ApprovalMatrixAndAuditModelBuilder.Configure(b, this);
 
         // Hai người cùng duyệt hay ghi sổ một chứng từ thì chỉ một lượt thắng: UPDATE kèm giá trị cũ, lệch thì DbUpdateConcurrencyException (API trả 409).
         foreach (var p in b.Model.GetEntityTypes().SelectMany(e => e.GetProperties()).Where(p => !p.IsPrimaryKey() && (p.Name.EndsWith("Status"))))

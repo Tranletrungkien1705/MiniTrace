@@ -16,31 +16,31 @@ public partial class AppDbContext
 
 public static class ApprovalMatrixAndAuditModelBuilder
 {
-    public static void Configure(ModelBuilder b, Guid orgId)
+    public static void Configure(ModelBuilder b, AppDbContext db)
     {
         b.Entity<ApprovalMatrixRule>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.RuleCode }).IsUnique();
             e.HasIndex(x => new { x.OrgId, x.DocType, x.IsActive });
-            e.HasQueryFilter(x => x.OrgId == orgId);
+            e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId);
         });
         b.Entity<ApprovalInstance>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.InstanceCode }).IsUnique();
             e.HasIndex(x => new { x.OrgId, x.Status, x.DueAtUtc });
             e.HasIndex(x => new { x.OrgId, x.DocType, x.DocRefId });
-            e.HasQueryFilter(x => x.OrgId == orgId);
+            e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId);
         });
         b.Entity<ApprovalDecisionLog>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.InstanceId, x.CreatedAtUtc });
-            e.HasQueryFilter(x => x.OrgId == orgId);
+            e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId);
         });
         b.Entity<EntityAuditLog>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.EntityType, x.EntityKey });
             e.HasIndex(x => new { x.OrgId, x.CreatedAtUtc });
-            e.HasQueryFilter(x => x.OrgId == orgId);
+            e.HasQueryFilter(x => x.OrgId == db.CurrentOrgId);
         });
     }
 }
