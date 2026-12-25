@@ -697,7 +697,7 @@ public static class LotGenealogyEndpoints
 
     public static WebApplication MapLotGenealogyEndpoints(this WebApplication app)
     {
-        var g = app.MapGroup("/api/v1/lot-genealogy")
+        var g = app.MapGroup("/api/v1/lot-genealogy").AddEndpointFilter(MiniTrace.Services.SessionTenant.HomeOnly)
             .WithTags("Lot Genealogy & Mock Recall")
             .RequireAuthorization();
 
@@ -820,7 +820,7 @@ public static class LotGenealogyEndpoints
         // =====================================================================
         // End-to-End Multi-Hop Lot Genealogy BFS & Mock Recall Quarantine API
         // =====================================================================
-        var traceGen = app.MapGroup("/api/v1/trace/genealogy")
+        var traceGen = app.MapGroup("/api/v1/trace/genealogy").AddEndpointFilter(MiniTrace.Services.SessionTenant.HomeOnly)
             .WithTags("Lot Genealogy Graph")
             .RequireAuthorization();
 
@@ -848,7 +848,7 @@ public static class LotGenealogyEndpoints
             return Results.Ok(graph);
         });
 
-        var recalls = app.MapGroup("/api/v1/recalls")
+        var recalls = app.MapGroup("/api/v1/recalls").AddEndpointFilter(MiniTrace.Services.SessionTenant.HomeOnly)
             .WithTags("Mock Recall & Quarantine")
             .RequireAuthorization();
 

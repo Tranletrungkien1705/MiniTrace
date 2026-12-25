@@ -236,6 +236,7 @@ app.Use(async (ctx, next) =>
 });
 app.UseAuthorization();
 app.Use(MiniTrace.Services.AccessRules.Run);
+app.Use(MiniTrace.Services.SessionTenant.InvokeAsync);
 
 // Quản lý tài khoản và đặt lại mật khẩu của người khác: chỉ quản trị viên.
 app.Use(MiniTrace.Services.UserAdminGuard.Run);
