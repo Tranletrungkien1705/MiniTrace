@@ -4,18 +4,24 @@ import { api, downloadCsv, fmtNum } from '../api'
 import { Badge, DetailDrawer, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination, ROW, openRowDetail } from '../components/Ui'
 import { EnterpriseBarChart } from '../components/EnterprisePrimitives'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
+import BalanceWorkspacePanel from './BalanceWorkspacePanel.jsx'
+import { useBalanceWorkspace } from './useBalanceWorkspace.js'
+import { balanceTab, balanceFilters, balanceRowKey, selectedBalance } from './balanceWorkspaceModel.mjs'
 
 export default function ReportsPage() {
   const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlTab = searchParams.get('tab') || 'bal'
-  const [tab, setTab] = useState(urlTab) // 'bi' | 'bal' | 'month' | 'in' | 'out' | 'tx'
+  const tab = balanceTab(urlTab) // existing URL-owned report tab
+  const balActive = tab === 'bal'
   const [q, setQ] = useState('')
   const [parts, setParts] = useState([])
   const [invs, setInvs] = useState([])
   const [agents, setAgents] = useState([])
   const [picker, setPicker] = useState(null) // 'part' | 'inv' | 'agent'
   const [drawerRow, setDrawerRow] = useState(null)
+  const [balSelection, setBalSelection] = useState(null)
+  const legacyLookupsStarted = useRef(false)
   const [flash, setFlash] = useState(null)
 
   // Filters
@@ -29,7 +35,10 @@ export default function ReportsPage() {
   const [tmonth, setTmonth] = useState(curMonth)
 
   // Data
-  const [balData, setBalData] = useState({ count: 0, totalQtyPlanTotal: 0, items: [] })
+  const balance = useBalanceWorkspace(balActive, balanceFilters(partCode, invCode))
+  const balData = balance.report
+  const changePart = value => { if (balActive) { balance.invalidate(); setBalSelection(null) } setPartCode(value) }
+  const changeInv = value => { if (balActive) { balance.invalidate(); setBalSelection(null) } setInvCode(value) }
   const [monthData, setMonthData] = useState({ count: 0, totalTonDau: 0, totalSLNhap: 0, totalSLXuat: 0, totalTonCuoi: 0, items: [] })
   const [inData, setInData] = useState({ count: 0, totalQtyIn: 0, items: [] })
   const [outData, setOutData] = useState({ count: 0, totalQtyOut: 0, items: [] })
@@ -54,8 +63,8 @@ export default function ReportsPage() {
         const r = await api.traceabilityBi()
         setBiData(r.data)
       } else if (activeTab === 'bal') {
-        const r = await api.rptInvBalanceSerial({ partCode, invCode })
-        setBalData(r.data)
+        setBalSelection(null)
+        await balance.load()
       } else if (activeTab === 'month') {
         const r = await api.rptInvBalanceMonth({ fmonth, tmonth })
         setMonthData(r.data)
@@ -76,17 +85,21 @@ export default function ReportsPage() {
   }
 
   useEffect(() => {
-    loadLookups()
-  }, [])
+    if (!balActive && !legacyLookupsStarted.current) {
+      legacyLookupsStarted.current = true
+      loadLookups()
+    }
+    if (balActive) { setDrawerRow(null); setPicker(null); setShowUpsertMonth(false) }
+  }, [balActive])
+  useEffect(() => { if (balActive && !balance.pickers.ready) setPicker(null) }, [balActive, balance.pickers.ready])
 
   useEffect(() => {
-    const nextTab = ['bi', 'bal', 'month', 'in', 'out', 'tx'].includes(urlTab) ? urlTab : 'bal'
-    setTab(nextTab)
-    runReport(nextTab)
+    const nextTab = balanceTab(urlTab)
+    if (nextTab !== 'bal') runReport(nextTab)
   }, [urlTab])
 
   const switchTab = (t) => {
-    setTab(t)
+    if (balActive || t === 'bal') { setPicker(null); setBalSelection(null) }
     setSearchParams({ tab: t })
   }
 
@@ -140,6 +153,7 @@ export default function ReportsPage() {
   }
 
   const exportCurrent = () => {
+    if (balActive && !balance.canUseReport()) { setFlash({ ok:false, text:'Hãy tải lại báo cáo hiện tại trước khi xuất.' }); return }
     const p = buildCurrentExportPayload()
     downloadCsv(`${p.fileName}.csv`, p.headers, p.rows)
   }
@@ -157,6 +171,8 @@ export default function ReportsPage() {
   const txFiltered = useMemo(() => filterByQ(txRows), [txRows, q])
 
   const pgBal = usePagination(balRows, 15)
+  const balSelected = selectedBalance(balance.snapshot, balSelection, balance.owner, pgBal.pagedRows)
+  useEffect(() => { if (balActive) { pgBal.setPage(1); setBalSelection(null) } }, [balance.snapshot.generation, balance.owner])
   const pgMonth = usePagination(monthRows, 15)
   const pgIn = usePagination(inRows, 15)
   const pgOut = usePagination(outRows, 15)
@@ -164,27 +180,30 @@ export default function ReportsPage() {
   const pgBiParts = usePagination(filterByQ(biData?.topParts || []), 15)
 
   const reportExportRef = useRef(null)
-  reportExportRef.current = { tab, payload: buildCurrentExportPayload() }
+  reportExportRef.current = { tab, payload: buildCurrentExportPayload(), canUseBalance: balance.canUseReport }
 
   useVinaPageExport({
     onExcel: () => {
       const cur = reportExportRef.current
+      if (cur.tab === 'bal' && !cur.canUseBalance()) { setFlash({ ok:false, text:'Hãy tải lại báo cáo hiện tại trước khi xuất.' }); return }
       return (cur.tab === 'bi' ? api.exportTraceabilityBiExcel() : api.exportTableExcel(cur.payload))
         .catch(e => setFlash({ ok: false, text: e.message }))
     },
     onPdf: () => {
       const cur = reportExportRef.current
+      if (cur.tab === 'bal' && !cur.canUseBalance()) { setFlash({ ok:false, text:'Hãy tải lại báo cáo hiện tại trước khi xuất.' }); return }
       return (cur.tab === 'bi' ? api.exportTraceabilityBiPdf() : api.exportTablePdf(cur.payload))
         .catch(e => setFlash({ ok: false, text: e.message }))
     }
   }, [])
 
+  const Root = balActive ? 'div' : React.Fragment
   return (
-    <>
+    <Root {...(balActive ? { className:'trace-balance-route', 'data-trace-balance-workspace':'v1' } : {})}>
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Báo cáo Tồn kho · Nhập–Xuất–Tồn · Phân tích Chuỗi cung ứng</h1>
         <div className="sp" />
-        <button type="button" className="btn ghost sm" onClick={exportCurrent}>⭳ Xuất CSV</button>
+        <button type="button" className="btn ghost sm" disabled={balActive && !balance.ready} onClick={exportCurrent}>⭳ Xuất CSV</button>
         <button type="button" className="btn sm" onClick={() => runReport(tab)}>Xem báo cáo</button>
       </div>
 
@@ -202,14 +221,19 @@ export default function ReportsPage() {
       <div className="card">
         <div className="grid-4">
           <Field label="Tìm nhanh">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Mã SP, tên SP, kho, đại lý…" />
+            <input aria-label={balActive?'Tìm nhanh tồn kho':undefined} value={q} onChange={(e) => { setQ(e.target.value); if (balActive) { pgBal.setPage(1); setBalSelection(null) } }} placeholder="Mã SP, tên SP, kho, đại lý…" />
           </Field>
-          {(tab === 'bal' || tab === 'in' || tab === 'out' || tab === 'tx') && (
+          {balActive && <>
+            <div className="tbw-filter-field"><label htmlFor="tbw-part">Mã sản phẩm</label><div className="tbw-filter-input"><input id="tbw-part" value={partCode} onChange={e=>changePart(e.target.value)} placeholder="Tất cả SP"/><button type="button" className="btn ghost sm" disabled={!balance.pickers.ready} onClick={()=>setPicker('part')}>Chọn SP</button></div></div>
+            <div className="tbw-filter-field"><label htmlFor="tbw-inv">Mã kho</label><div className="tbw-filter-input"><input id="tbw-inv" value={invCode} onChange={e=>changeInv(e.target.value)} placeholder="Tất cả kho"/><button type="button" className="btn ghost sm" disabled={!balance.pickers.ready} onClick={()=>setPicker('inv')}>Chọn kho</button></div></div>
+            {balance.pickers.status !== 'ready' && <div className="tbw-lookup-status" role="status">{balance.pickers.status==='loading'?'Đang đọc danh mục tối thiểu…':'Danh mục chọn chưa sẵn sàng; không dùng dữ liệu cũ.'}{balance.pickers.status!=='loading'&&<button type="button" className="btn ghost sm" onClick={balance.loadPickers}>Tải lại danh mục</button>}</div>}
+          </>}
+          {(tab === 'in' || tab === 'out' || tab === 'tx') && (
             <Field label="Mã sản phẩm">
               <PickerInput value={partCode} onChange={setPartCode} onOpenPicker={() => setPicker('part')} placeholder="Tất cả SP" />
             </Field>
           )}
-          {(tab === 'bal' || tab === 'tx') && (
+          {(tab === 'tx') && (
             <Field label="Mã kho">
               <PickerInput value={invCode} onChange={setInvCode} onOpenPicker={() => setPicker('inv')} placeholder="Tất cả kho" />
             </Field>
@@ -308,31 +332,11 @@ export default function ReportsPage() {
         </>
       )}
 
-      {tab === 'bal' && (
-        <>
-          <div className="grid kpis" style={{ marginBottom: 14 }}>
-            <div className="kpi"><div className="v">{fmtNum(balData.count)}</div><div className="l">Dòng tồn kho</div></div>
-            <div className="kpi"><div className="v" style={{ color: 'var(--brand)' }}>{fmtNum(balData.totalQtyPlanTotal)}</div><div className="l">Tổng tồn kế hoạch</div></div>
-          </div>
-          <div className="card" style={{ padding: 0 }}>
-            <div className="table-scroll">
-              <table>
-                <thead><tr><th>Kho</th><th>Tên kho</th><th>Mã SP</th><th>Tên SP</th><th>Loại</th><th className="right">Tổng OK</th><th className="right">Khả dụng OK</th><th className="right">Tồn kế hoạch</th></tr></thead>
-                <tbody>
-                  {pgBal.pagedRows.map((r, i) => (
-                    <tr key={i} className="clickable" onClick={() => setDrawerRow({ kind: 'bal', item: r })} onDoubleClick={() => setDrawerRow({ kind: 'bal', item: r })} title="Nhấp đúp để xem chi tiết" style={{ cursor: 'pointer' }}>
-                      <td className="mono">{r.invCode}</td><td>{r.invName}</td><td className="mono"><b>{r.partCode}</b></td><td>{r.partName}</td><td>{r.partType}</td>
-                      <td className="right">{fmtNum(r.qtyTotalOK)}</td><td className="right">{fmtNum(r.qtyAvailOK)}</td><td className="right"><b>{fmtNum(r.qtyPlanTotal)}</b></td>
-                    </tr>
-                  ))}
-                  {pgBal.pagedRows.length === 0 && <tr><td colSpan={8} className="muted center" style={{ padding: 20 }}>Không có dữ liệu.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-            <Pagination page={pgBal.page} pageSize={pgBal.pageSize} totalCount={pgBal.totalCount} onPage={pgBal.setPage} onPageSize={pgBal.setPageSize} />
-          </div>
-        </>
-      )}
+      {balActive && <BalanceWorkspacePanel status={balance.status} report={balData} page={pgBal} selected={balSelected}
+        onSelect={row=>{if(balance.canUseReport())setBalSelection({owner:balance.owner,generation:balance.snapshot.generation,key:balanceRowKey(row)})}}
+        onClear={()=>setBalSelection(null)} onApply={()=>runReport('bal')}
+        onSerial={()=>{if(balance.canUseReport()){setBalSelection(null);nav('/serial-balance')}}}
+        onLedger={code=>{if(balance.canUseReport()){setPartCode(code);setBalSelection(null);switchTab('tx')}}}/>}
 
       {tab === 'month' && (
         <>
@@ -432,7 +436,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      {drawerRow && (
+      {!balActive && drawerRow && (
         <DetailDrawer
           title={`Chi tiết Báo cáo · ${drawerRow.item.partCode}`}
           subtitle={drawerRow.item.partName || `Kho ${drawerRow.item.invCode}`}
@@ -449,16 +453,6 @@ export default function ReportsPage() {
             </>
           }
         >
-          {drawerRow.kind === 'bal' && (
-            <dl className="dl">
-              <dt>Kho hàng</dt><dd className="mono">{drawerRow.item.invCode} · {drawerRow.item.invName}</dd>
-              <dt>Sản phẩm</dt><dd><b className="mono">{drawerRow.item.partCode}</b> — {drawerRow.item.partName}</dd>
-              <dt>Loại</dt><dd>{drawerRow.item.partType}</dd>
-              <dt>Tổng tồn OK</dt><dd><b>{fmtNum(drawerRow.item.qtyTotalOK)}</b></dd>
-              <dt>Khả dụng OK</dt><dd><b>{fmtNum(drawerRow.item.qtyAvailOK)}</b></dd>
-              <dt>Tồn kế hoạch</dt><dd><b>{fmtNum(drawerRow.item.qtyPlanTotal)}</b></dd>
-            </dl>
-          )}
           {drawerRow.kind === 'month' && (
             <dl className="dl">
               <dt>Kho hàng</dt><dd className="mono">{drawerRow.item.invCode}</dd>
@@ -501,27 +495,27 @@ export default function ReportsPage() {
         </DetailDrawer>
       )}
 
-      {picker === 'part' && (
+      {picker === 'part' && (!balActive || balance.pickers.ready) && (
         <PickerModal
           title="Chọn Sản phẩm"
-          items={parts}
+          items={balActive ? balance.pickers.parts : parts}
           rowKey={(p) => p.partCode}
           columns={[{ label: 'Mã SP', key: 'partCode', mono: true }, { label: 'Tên SP', key: 'partName' }]}
-          onSelect={(p) => { setPartCode(p.partCode); setPicker(null) }}
+          onSelect={(p) => { changePart(p.partCode); setPicker(null) }}
           onClose={() => setPicker(null)}
         />
       )}
-      {picker === 'inv' && (
+      {picker === 'inv' && (!balActive || balance.pickers.ready) && (
         <PickerModal
           title="Chọn Kho"
-          items={invs}
+          items={balActive ? balance.pickers.inventories : invs}
           rowKey={(i) => i.invCode}
           columns={[{ label: 'Mã kho', key: 'invCode', mono: true }, { label: 'Tên kho', key: 'invName' }]}
-          onSelect={(i) => { setInvCode(i.invCode); setPicker(null) }}
+          onSelect={(i) => { changeInv(i.invCode); setPicker(null) }}
           onClose={() => setPicker(null)}
         />
       )}
-      {picker === 'agent' && (
+      {!balActive && picker === 'agent' && (
         <PickerModal
           title="Chọn Đại lý"
           items={agents}
@@ -532,7 +526,7 @@ export default function ReportsPage() {
         />
       )}
 
-      {showUpsertMonth && (
+      {!balActive && showUpsertMonth && (
         <UpsertBalanceMonthModal
           parts={parts}
           invs={invs}
@@ -541,7 +535,7 @@ export default function ReportsPage() {
           onSaved={(msg) => { setShowUpsertMonth(false); setFlash({ ok: true, text: msg }); runReport('month', true) }}
         />
       )}
-    </>
+    </Root>
   )
 }
 

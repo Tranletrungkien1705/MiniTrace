@@ -129,6 +129,9 @@ export const api = {
 
   // Reports & Transactions & Balance Month
   rptInvBalanceSerial: (params) => req(`${v1}/reports/inv-balance-serial${qs(params)}`),
+  balanceWorkspaceReport: (params, signal) => req(`${v1}/reports/inv-balance-serial${qs({ ...params, projection: 'balance-workspace-v1' })}`, { signal, cache: 'no-store', redirect: 'error', _vcRefreshRetried: true }),
+  balanceWorkspaceParts: (signal) => req(`${v1}/mst-parts${qs({ page: 1, pageSize: 200, projection: 'balance-workspace-v1' })}`, { signal, cache: 'no-store', redirect: 'error', _vcRefreshRetried: true }),
+  balanceWorkspaceInventories: (signal) => req(`${v1}/mst/inventories${qs({ projection: 'balance-workspace-v1' })}`, { signal, cache: 'no-store', redirect: 'error', _vcRefreshRetried: true }),
   rptInvBalanceMonth: (params) => req(`${v1}/reports/inv-balance-month${qs(params)}`),
   rptInvInFGSum: (params) => req(`${v1}/reports/inv-in-fg-sum${qs(params)}`),
   rptInvOutFGSum: (params) => req(`${v1}/reports/inv-out-fg-sum${qs(params)}`),

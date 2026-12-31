@@ -714,14 +714,22 @@ public class ApiV1Controller(
         }));
 
     [HttpGet("mst/inventories")]
-    public async Task<IActionResult> GetMstInventories() =>
-        Ok((await db.MstInventories.AsNoTracking().OrderBy(x => x.InvCode).ToListAsync()).Select(i => new
+    public async Task<IActionResult> GetMstInventories([FromQuery] string? projection = null)
+    {
+        if (projection == BalanceWorkspaceRead.Projection)
+        {
+            Response.Headers.CacheControl = "no-store";
+            var metadata = await BalanceWorkspaceRead.InventoriesAsync(db, tenant.OrgId, HttpContext.RequestAborted);
+            return metadata == null ? Conflict(new { error = "Chưa xác định được danh mục kho hợp lệ." }) : Ok(metadata);
+        }
+        return Ok((await db.MstInventories.AsNoTracking().OrderBy(x => x.InvCode).ToListAsync()).Select(i => new
         {
             i.Id, i.InvCode, i.InvCodeParent, i.InvBUCode, i.InvBUPattern, i.InvLevel,
             i.InvLevelType, i.InvType, i.InvName, i.InvAddress,
             i.InvContactName, i.InvContactPhone, i.InvContactEmail,
             i.FlagActive, i.Remark, i.LogLUDTime, i.LogLUBy, i.CreateBy, i.UpdateBy
         }));
+    }
 
     [HttpPost("mst/inventories")]
     public async Task<IActionResult> CreateMstInventory([FromBody] MstInventory r)
@@ -806,8 +814,14 @@ public class ApiV1Controller(
 
     /// <summary>W2-5. Báo cáo tồn kho hiện tại (port 1:1 RptInvBalanceSerial.cshtml — Inv_InventoryBalance).</summary>
     [HttpGet("reports/inv-balance-serial")]
-    public async Task<IActionResult> RptInvBalanceSerial([FromQuery] string? partCode, [FromQuery] string? invCode)
+    public async Task<IActionResult> RptInvBalanceSerial([FromQuery] string? partCode, [FromQuery] string? invCode, [FromQuery] string? projection = null)
     {
+        if (projection == BalanceWorkspaceRead.Projection)
+        {
+            Response.Headers.CacheControl = "no-store";
+            var report = await BalanceWorkspaceRead.ReportAsync(db, tenant.OrgId, partCode, invCode, HttpContext.RequestAborted);
+            return report == null ? Conflict(new { error = "Chưa xác định được báo cáo tồn kho duy nhất và đầy đủ." }) : Ok(report);
+        }
         var rows = await invSvc.GetRptInvBalanceSerialAsync(partCode, invCode);
         return Ok(new
         {
@@ -1176,8 +1190,16 @@ public class ApiV1Controller(
     public async Task<IActionResult> ListMstParts(
         [FromQuery] string? partCode, [FromQuery] string? partName, [FromQuery] string? partType,
         [FromQuery] string? pmType, [FromQuery] string? brandCode, [FromQuery] string? flagActive,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? projection = null)
     {
+        if (projection == BalanceWorkspaceRead.Projection)
+        {
+            Response.Headers.CacheControl = "no-store";
+            if (page != 1 || pageSize != 200 || new[] { partCode, partName, partType, pmType, brandCode, flagActive }.Any(s => !string.IsNullOrEmpty(s)))
+                return BadRequest(new { error = "Phạm vi danh mục sản phẩm chưa hợp lệ." });
+            var metadata = await BalanceWorkspaceRead.PartsAsync(db, tenant.OrgId, HttpContext.RequestAborted);
+            return metadata == null ? Conflict(new { error = "Chưa xác định được danh mục sản phẩm hợp lệ." }) : Ok(metadata);
+        }
         var res = await catSvc.SearchPartsAsync(partCode, partName, partType, pmType, brandCode, flagActive, page, pageSize);
         return Ok(new
         {
