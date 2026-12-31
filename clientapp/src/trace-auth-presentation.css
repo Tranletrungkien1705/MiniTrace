@@ -1,0 +1,110 @@
+/* MiniTrace: existing unauthenticated SSO waiting/retry states only. */
+.mt-auth-view {
+  --mt-auth-surface: #142322;
+  --mt-auth-line: #365350;
+  --mt-auth-ink: #f1f8f7;
+  --mt-auth-muted: #b9ceca;
+  --mt-auth-accent: #70d4c6;
+  min-width: 0;
+  background: radial-gradient(ellipse at 50% 3%, #163b36 0, transparent 46%), #0a1214 !important;
+  color: var(--mt-auth-ink) !important;
+  padding: clamp(16px, 5vw, 32px) !important;
+  font-family: inherit;
+}
+.mt-auth-view .mt-auth-progress,
+.mt-auth-view .mt-auth-card {
+  max-width: min(420px, 100%);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(22px, 5vw, 34px);
+  border: 1px solid var(--mt-auth-line);
+  border-radius: 20px;
+  background: var(--mt-auth-surface);
+  box-shadow: 0 15px 45px #0005;
+  color: var(--mt-auth-ink);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.mt-auth-view .mt-auth-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 21px;
+  min-height: 160px;
+  font-size: 15px;
+  font-weight: 580;
+  line-height: 1.55;
+  color: var(--mt-auth-muted);
+}
+.mt-auth-view .mt-auth-progress::before {
+  content: "";
+  display: block;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid #33534f;
+  border-top-color: var(--mt-auth-accent);
+  border-right-color: var(--mt-auth-accent);
+  animation: mt-auth-progress-turn .9s linear infinite;
+}
+@keyframes mt-auth-progress-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.mt-auth-view .mt-auth-card h2 {
+  margin: 0 0 18px;
+  font-size: clamp(24px, 4vw, 31px);
+  line-height: 1.16;
+  font-weight: 730;
+  letter-spacing: -.045em;
+  color: var(--mt-auth-ink);
+}
+.mt-auth-view .mt-auth-card .flash.err {
+  margin: 0 0 22px;
+  padding: 12px 14px;
+  border: 1px solid #a96b65;
+  border-radius: 10px;
+  background: #352725;
+  color: #ffd9d5;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.55;
+  font-size: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.mt-auth-view .mt-auth-card .btn {
+  min-width: 44px;
+  min-height: 52px;
+  max-width: 100%;
+  padding: 12px 15px;
+  border-radius: 10px;
+  border: 1px solid #61bfb3;
+  background: #09746b;
+  color: #fff;
+  font-family: inherit; line-height: 1.45;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: normal;
+  transform: none !important;
+  box-shadow: none;
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.mt-auth-view .mt-auth-card .btn:focus-visible {
+  outline: 3px solid var(--mt-auth-accent);
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mt-auth-view .mt-auth-card .btn:not(:disabled):hover {
+    background: #075c56;
+    border-color: var(--mt-auth-accent);
+    box-shadow: 0 0 0 3px #70d4c622;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mt-auth-view .mt-auth-progress::before { animation: none !important; }
+  .mt-auth-view .mt-auth-card .btn { transition: none !important; animation: none !important; }
+}

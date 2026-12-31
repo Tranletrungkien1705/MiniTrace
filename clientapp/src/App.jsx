@@ -36,6 +36,7 @@ import {
 } from './vinacore-ui/index.js'
 import { VinaSkyTopbar } from './vinacore-ui/components/VinaSkyTopbar.jsx'
 import { api } from './api'
+import './trace-auth-presentation.css'
 
 // URL SSO lấy từ /api/auth/session (ssoPortalUrl / ssoRegisterUrl), không hardcode host.
 
@@ -591,16 +592,16 @@ export default function App() {
 
   if (!isPublicRoute && (!checked || (!authenticated && (!ssoError || ssoRetrying)))) {
     return (
-      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', fontSize: 15, padding: 24, textAlign: 'center' }}>
-        Đang đồng bộ phiên đăng nhập tập trung MiniSSO...
+      <div className="mt-auth-view mt-auth-loading" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', fontSize: 15, padding: 24, textAlign: 'center' }}>
+        <div className="mt-auth-progress">Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
       </div>
     )
   }
 
   if (!isPublicRoute && !authenticated) {
     return (
-      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', padding: 24 }}>
-        <div className="card" style={{ maxWidth: 420, width: '100%', textAlign: 'center' }}>
+      <div className="mt-auth-view mt-auth-error" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', padding: 24 }}>
+        <div className="card mt-auth-card" style={{ maxWidth: 420, width: '100%', textAlign: 'center' }}>
           <h2>MiniTrace</h2>
           <div className="flash err" style={{ justifyContent: 'center' }}>
             {SSO_ERROR_MESSAGES[ssoError] || ssoError}
