@@ -352,3 +352,54 @@ tr.selected td { background: var(--brand-soft); }
 .stepper .step-node.active { border-color: var(--brand); background: var(--brand-soft); }
 .stepper .step-node.done { border-color: var(--ok-border); }
 .recall-banner { position: static; clear: both; width: 100%; box-sizing: border-box; }
+
+/* MiniTrace: the actual Copilot command stays in the native topbar flow at all widths.
+   The native closed dialog/backdrop still owns its existing global layer. */
+html body .mt-copilot-shell > .vsky-topbar .mt-copilot-trigger {
+  display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; gap:6px;
+  min-width:44px; min-height:44px; height:44px; padding:0 11px; box-sizing:border-box;
+  border:1px solid #97c4ba; border-radius:11px; background:#edf9f6; color:#174e45;
+  font:inherit; font-weight:720; cursor:pointer; touch-action:manipulation; white-space:nowrap;
+  transition:background-color .16s ease,border-color .16s ease;
+}
+html body .mt-copilot-shell > .vsky-topbar .mt-copilot-trigger:not(:disabled):is(:hover,:active) {
+  background:#c9e9df; color:#174e45; border-color:#4f9583;
+}
+html body .mt-copilot-shell > .vsky-topbar .mt-copilot-trigger:focus-visible {
+  outline:3px solid #174e45; outline-offset:-4px;
+}
+html body .mt-copilot-shell > .vsky-topbar .mt-copilot-trigger:disabled { opacity:.6; cursor:not-allowed; }
+@media (max-width:1279px) {
+  html body .mt-copilot-shell > .vsky-topbar .mt-copilot-trigger { width:44px; padding:0; }
+  .mt-copilot-shell .mt-copilot-trigger-label { display:none; }
+}
+@media (max-width:640px) {
+  html body .mt-copilot-shell > .vsky-topbar {
+    display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; height:auto; min-height:56px;
+    gap:4px; padding:4px max(8px,env(safe-area-inset-right,0px)) 6px max(8px,env(safe-area-inset-left,0px));
+  }
+  html body .mt-copilot-shell > .vsky-topbar > .vsky-topbar-left {
+    width:100%; min-width:0; min-height:44px; height:auto; overflow:visible;
+  }
+  html body .mt-copilot-shell > .vsky-topbar > .vsky-topbar-right {
+    display:flex; min-width:0; width:100%; flex-wrap:wrap; justify-content:flex-start; overflow:visible; gap:4px;
+  }
+  html body .mt-copilot-shell > .vsky-topbar > .vsky-topbar-right > :first-child { margin-left:0; }
+  html body .mt-copilot-shell > .vsky-topbar :is(.vsky-hamburger,.vc-tb-apps,.vc-tb-icon,.mt-search-btn,.mt-sso-user-btn,.mt-logout-btn,.mt-sso-login-btn,.vefx-trigger-btn,.vrbac-btn,.vint-trigger-btn),
+  html body .mt-copilot-shell > .vsky-topbar > .vsky-topbar-right :is([role="group"] > button,select[data-no-translate="true"]) {
+    min-width:44px; min-height:44px; box-sizing:border-box;
+  }
+  html body .mt-copilot-shell > .vsky-topbar .vc-pop {
+    top:calc(var(--mt-copilot-header-height,108px) + 6px);
+    max-height:calc(100dvh - var(--mt-copilot-header-height,108px) - 18px);
+  }
+}
+html body .mt-copilot-shell > .vrbac-403-overlay { top:var(--mt-copilot-header-height,56px); }
+/* When the existing main owns a real nested blocker, it must cover its sticky
+   header even inside the inherited active-effect stacking context. */
+html body .mt-copilot-shell > .vsky-main:has(:is(.modal-bg,.drawer-bg,.vc-modal-backdrop,.vc-diff-backdrop,.vc-lightbox-backdrop)) {
+  position:relative; z-index:65;
+}
+@media (prefers-reduced-motion:reduce) {
+  html body .mt-copilot-shell > .vsky-topbar .mt-copilot-trigger { transition:none; }
+}

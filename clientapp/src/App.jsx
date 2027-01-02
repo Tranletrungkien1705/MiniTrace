@@ -3,7 +3,7 @@
  * - Thanh điều hướng ngang 56px: ⊞ Ứng dụng + Logo MiniTrace + 5 nhóm Priority+ Mega-Dropdown (trái) | Tìm nhanh + VinaNotifBell + VinaLanguageSwitcher + Phiên MiniSSO (phải).
  * - Định tuyến đầy đủ 26+ routes, VinaRowDetailHost toàn cục & export ngữ cảnh từng màn hình qua VinaPageExportContext.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import DashboardPage from './pages/DashboardPage'
 import { TraceUnitsPage, TraceProductsPage, PublicTracePage } from './pages/TracePages'
@@ -215,6 +215,12 @@ function SessionModal({ ssoSession, currentUser, onLogout, onClose }) {
   )
 }
 
+// The same closed native Drawer remains outside header layout. Only its old
+ // floating trigger is hidden for this opt-in local shell.
+const TRACE_COPILOT_INLINE_CSS = '.vc-copilot-fab { display:none; }'
+const TRACE_COPILOT_BLOCKERS = '.vrbac-403-overlay,.modal-bg,.drawer-bg,.vsky-drawer-backdrop,.vrbac-backdrop,.vint-backdrop,.vmh-backdrop,.vc-modal-backdrop,.vc-diff-backdrop,.vc-lightbox-backdrop,.vefx-popover-backdrop'
+const traceCopilotCovered = shell => !shell || Boolean(document.querySelector(TRACE_COPILOT_BLOCKERS))
+
 function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout }) {
   const [showSessionModal, setShowSessionModal] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
@@ -223,6 +229,32 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
   const location = useLocation()
   const navigate = useNavigate()
   const { exportConfig } = useVinaPageExportContext()
+
+  const traceShellRef = useRef(null)
+  const traceCopilotRef = useRef(null)
+  const traceCopilotControl = useRef(null)
+  const [traceCopilotBlocked, setTraceCopilotBlocked] = useState(false)
+  useLayoutEffect(() => {
+    const shell = traceShellRef.current
+    const header = shell?.querySelector(':scope > .vsky-topbar')
+    if (!header) return undefined
+    const syncBlocker = () => setTraceCopilotBlocked(traceCopilotCovered(shell))
+    const syncHeight = () => {
+      const height = Math.ceil(header.getBoundingClientRect().height)
+      if (height > 0) shell.style.setProperty('--mt-copilot-header-height', height + 'px')
+    }
+    syncBlocker(); syncHeight()
+    const size = typeof ResizeObserver === 'function' ? new ResizeObserver(syncHeight) : null
+    size?.observe(header)
+    const overlays = typeof MutationObserver === 'function' ? new MutationObserver(syncBlocker) : null
+    overlays?.observe(document.body, { childList: true, subtree: true })
+    window.addEventListener('resize', syncHeight)
+    return () => {
+      size?.disconnect(); overlays?.disconnect()
+      window.removeEventListener('resize', syncHeight)
+      shell.style.removeProperty('--mt-copilot-header-height')
+    }
+  }, [])
 
   const matched = useMemo(() => {
     if (location.pathname.startsWith('/inv-in-fg')) {
@@ -331,7 +363,7 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
       : 'Khách (Truy xuất công khai)'
 
   return (
-    <div className="vsky-shell">
+    <div className="vsky-shell mt-copilot-shell" ref={traceShellRef}>
       <VinaSkyTopbar
         brandName="MiniTrace"
         brandSub="GS1 Trace"
@@ -395,6 +427,15 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
                 <span className="mt-logout-label">Đăng xuất</span>
               </button>
             )}
+            <button type="button" ref={traceCopilotRef} className="mt-copilot-trigger"
+              aria-label="Mở TraceCopilot (Alt+C)" aria-haspopup="dialog" title="Trợ lý AI (Alt+C)"
+              disabled={traceCopilotBlocked} onClick={event => {
+                if (traceCopilotCovered(traceShellRef.current)) return
+                traceCopilotControl.current?.openFrom(event.currentTarget)
+              }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" /></svg>
+              <span className="mt-copilot-trigger-label" aria-hidden="true">Copilot</span>
+            </button>
           </>
         }
       />
@@ -465,6 +506,9 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
       <VinaCopilotDrawer
         key={ssoSession?.email || currentUser?.code || 'guest'}
         botName="TraceCopilot"
+        launcherCss={TRACE_COPILOT_INLINE_CSS}
+        launcherControlRef={traceCopilotControl}
+        inlineLauncherRef={traceCopilotRef}
         providerLabel="Gemini 3.5 Flash"
         roleLabel={copilotRoles}
         welcomeMessage="Xin chào! Tôi là TraceCopilot (Gemini 3.5 Flash AI v1.3.0) — trợ lý truy xuất GS1, kiểm soát chất lượng QA/QC & đối soát tồn kho ApprInvBal."

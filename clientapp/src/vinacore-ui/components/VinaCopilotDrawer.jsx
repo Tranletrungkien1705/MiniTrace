@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { VinaSecureShadowHost } from './VinaSecureShadowHost.jsx';
 import { secureFetch } from '../security/vinaEdgeClient.js';
 
@@ -134,6 +134,9 @@ function pickPrompts(...candidates) {
 
 const ACTION_STATUS = { Confirmed: 'Đã thực hiện', Cancelled: 'Đã hủy', Expired: 'Đã quá hạn' };
 
+const visibleInlineLauncher = element => Boolean(element?.isConnected && !element.disabled &&
+  element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
+
 export function VinaCopilotDrawer({
   apiBase = '',
   botName = 'VinaCore Copilot',
@@ -145,6 +148,9 @@ export function VinaCopilotDrawer({
   ssoLoginUrl = null,
   defaultOpen = false,
   useClosedShadow = true,
+  launcherCss = '',
+  launcherControlRef = null,
+  inlineLauncherRef = null,
   edgeClient = null,
   onActionConfirmed = null,
   onClientAction = null,
@@ -180,6 +186,30 @@ export function VinaCopilotDrawer({
 
   const endRef = useRef(null);
   const rafRef = useRef(null);
+  const inlineFocusOwner = useRef(null);
+  // Optional app-local presentation bridge only. Keep all native role, session,
+  // read, send and confirmation behavior inside this same closed Drawer.
+  useImperativeHandle(launcherControlRef, () => ({
+    openFrom(button) {
+      if (open || button !== inlineLauncherRef?.current || !visibleInlineLauncher(button)) return;
+      inlineFocusOwner.current = { button, focused: false };
+      setOpen(true);
+    },
+  }), [inlineLauncherRef, open]);
+  const focusInlineDialog = useCallback(node => {
+    const owner = inlineFocusOwner.current;
+    if (node && owner && !owner.focused) {
+      owner.focused = true;
+      node.focus({ preventScroll: true });
+    }
+  }, []);
+  useEffect(() => {
+    if (open || !inlineFocusOwner.current) return;
+    const owner = inlineFocusOwner.current;
+    inlineFocusOwner.current = null;
+    if (owner.button === inlineLauncherRef?.current && visibleInlineLauncher(owner.button))
+      owner.button.focus({ preventScroll: true });
+  }, [open, inlineLauncherRef]);
 
   const stopStreaming = useCallback(() => {
     if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
@@ -576,7 +606,7 @@ export function VinaCopilotDrawer({
   const isStreaming = Boolean(streamingState);
 
   return (
-    <VinaSecureShadowHost enabled={useClosedShadow}>
+    <VinaSecureShadowHost enabled={useClosedShadow} extraCss={launcherCss}>
       <button
         type="button"
         className="vc-copilot-fab"
@@ -597,6 +627,8 @@ export function VinaCopilotDrawer({
           />
           <section
             className="vc-copilot-drawer"
+            ref={launcherControlRef ? focusInlineDialog : undefined}
+            tabIndex={launcherControlRef ? -1 : undefined}
             role="dialog"
             aria-label={effectiveBotName}
           >
