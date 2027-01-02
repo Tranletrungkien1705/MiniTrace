@@ -643,7 +643,7 @@ export default function App() {
           }
         >
           <Route index element={<DashboardPage />} />
-          <Route path="units" element={<TraceUnitsPage />} />
+          <Route path="units" element={<TraceUnitsPage session={ssoSession} currentUser={currentUser} />} />
           <Route path="products" element={<TraceProductsPage />} />
           <Route path="trace" element={<PublicTracePage />} />
           <Route path="trace/:code" element={<PublicTracePage />} />

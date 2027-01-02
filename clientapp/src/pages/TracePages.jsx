@@ -2,12 +2,14 @@
  * TracePages.jsx — Quản lý Đơn vị truy xuất, Sản phẩm GS1 và Tra cứu công khai QR.
  */
 import QRCode from 'qrcode'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams, useParams, useNavigate, Link } from 'react-router-dom'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams, useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, STAGES } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Modal, Pagination, PickerInput, PickerModal, usePagination } from '../components/Ui'
 import { WorkflowStepper } from '../components/EnterprisePrimitives'
 import { openVinaMediaZoom, useVinaPageExport } from '../vinacore-ui/index.js'
+import { UNIT_LIMIT, unitsActor, unitsRoute, unitsQuery, unitsReceipt, unitsFiltered, unitsActionCurrent } from './traceUnitsModel.mjs'
+import './traceUnits.css'
 
 function buildProductThumbSvg(p) {
   const code = String(p?.code || 'GS1').slice(-8).toUpperCase()
@@ -61,38 +63,93 @@ function ProductPickerModal({ products, onSelect, onClose }) {
   )
 }
 
-export function TraceUnitsPage() {
+// Current native list receipts are document-bound; this is not a dealer grant.
+let unitsDocumentHold = ''
+const unitHoldListeners = new Set()
+function holdUnitsDocument(reason) {
+  if (unitsDocumentHold) return
+  unitsDocumentHold = reason
+  unitHoldListeners.forEach(listener => listener())
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('vina:auth-changed', () => holdUnitsDocument('changed'))
+  window.addEventListener('pagehide', () => holdUnitsDocument('changed'))
+  window.addEventListener('pageshow', event => { if (event.persisted) holdUnitsDocument('changed') })
+}
+
+export function TraceUnitsPage({ session, currentUser }) {
+  const location = useLocation(), owner = unitsActor(session, currentUser)
+  if (!owner) return <section className="tu-workspace" data-units-phase="owner-held" data-no-row-detail="true">
+    <header className="tu-heading"><div><span className="tu-eyebrow">Truy xuất nguồn gốc GS1</span><h1>Đơn vị &amp; lô truy xuất</h1></div></header>
+    <div className="tu-state" role="alert"><h2>Chưa xác định được phiên xem</h2><p>Tải lại trang sau khi đăng nhập hoặc liên hệ quản trị viên.</p></div>
+  </section>
+  return <TraceUnitsLedger key={JSON.stringify([owner,location.key])} />
+}
+
+function TraceUnitsLedger() {
   const nav = useNavigate()
-  const [rows, setRows] = useState([])
-  const [products, setProducts] = useState([])
-  const [q, setQ] = useState('')
-  const [stageFilter, setStageFilter] = useState('')
-  const [recallOnly, setRecallOnly] = useState(false)
-  const [openId, setOpenId] = useState(null)
-  const [showCreate, setShowCreate] = useState(false)
-  const [showBatch, setShowBatch] = useState(false)
-  const [flash, setFlash] = useState(null)
-
-  const load = async (search = q) => {
-    try {
-      const [uRes, pRes] = await Promise.all([api.units(search), api.products()])
-      setRows(uRes.data || [])
-      setProducts(pRes.data || [])
-    } catch (e) {
-      setFlash({ ok: false, text: e.message })
-    }
+  const [q,setQ] = useState(''), qRef = useRef('')
+  const [stageFilter,setStageFilter] = useState(''), [recallOnly,setRecallOnly] = useState(false)
+  const [snapshot,setSnapshot] = useState({phase:'dirty'}), snapshotRef = useRef({phase:'dirty'})
+  const generation = useRef(0), flight = useRef(null), alive = useRef(false)
+  const [action,setAction] = useState(null), actionRef = useRef(null), actionNumber = useRef(0)
+  const [flash,setFlash] = useState(null)
+  const runningRoute = () => unitsRoute(window.location.pathname)
+  const live = () => alive.current && !unitsDocumentHold && runningRoute() && !document.hidden
+  const setReceipt = next => { snapshotRef.current = next; setSnapshot(next) }
+  const closeAction = opening => {
+    if (opening && actionRef.current !== opening) return
+    actionRef.current = null; setAction(null)
   }
-
-  useEffect(() => { load('') }, [])
-
-  const filtered = useMemo(() => {
-    return rows.filter((r) => {
-      if (stageFilter && String(r.lastStageIndex ?? '') !== stageFilter) return false
-      if (recallOnly && r.flagRecall !== '1') return false
-      return true
-    })
-  }, [rows, stageFilter, recallOnly])
-
+  const invalidate = phase => {
+    generation.current++; flight.current?.abort(); flight.current = null
+    closeAction(); setReceipt({phase})
+  }
+  const readyNow = () => live() && snapshotRef.current.phase === 'ready' && snapshotRef.current.number === generation.current
+  const currentAction = opening => readyNow() && unitsActionCurrent(opening,actionRef.current,snapshotRef.current,generation.current)
+  const openAction = (kind,id=null) => {
+    if (!readyNow()) return
+    if (id != null && !snapshotRef.current.receipt.rows.some(row=>row.id===id)) return
+    if (actionRef.current?.kind===kind && actionRef.current?.id===id) return
+    const opening={kind,id,token:++actionNumber.current,number:generation.current}
+    actionRef.current=opening;setAction(opening)
+  }
+  const changeQuery = value => {
+    qRef.current=value;setQ(value);setFlash(null)
+    if (!unitsDocumentHold) invalidate('dirty')
+  }
+  const load = async (search=qRef.current) => {
+    if (!live() || flight.current) return
+    const wanted=unitsQuery(search)
+    if (wanted===null) { invalidate('error');return }
+    const number=++generation.current, controller=new AbortController()
+    flight.current=controller;closeAction();setReceipt({phase:'loading',number})
+    const current=()=>live() && generation.current===number && flight.current===controller && !controller.signal.aborted && unitsQuery(qRef.current)===wanted
+    try {
+      const [uRes,pRes]=await Promise.all([api.unitsWorkspace(wanted,controller.signal),api.unitsWorkspaceProducts(controller.signal)])
+      if (!current()) return
+      const receipt=unitsReceipt(uRes.data,pRes.data)
+      pg.setPage(1)
+      setReceipt(receipt ? {phase:'ready',number,applied:wanted,receipt} : {phase:'error'})
+    } catch (error) {
+      if (!current()) return
+      controller.abort()
+      if (error?.status===401) holdUnitsDocument('expired')
+      else setReceipt({phase:error?.status===403?'forbidden':'error'})
+    } finally { if (flight.current===controller) flight.current=null }
+  }
+  useLayoutEffect(() => {
+    alive.current=true
+    const held=()=>{qRef.current='';setQ('');setStageFilter('');setRecallOnly(false);setFlash(null);invalidate('owner-held')}
+    const hidden=()=>{if(document.hidden&&!unitsDocumentHold){setFlash(null);invalidate('dirty')}}
+    unitHoldListeners.add(held);document.addEventListener('visibilitychange',hidden)
+    if (unitsDocumentHold) held();else load('')
+    return ()=>{alive.current=false;generation.current++;flight.current?.abort();flight.current=null;actionRef.current=null;unitHoldListeners.delete(held);document.removeEventListener('visibilitychange',hidden)}
+  },[])
+  const phase=unitsDocumentHold?'owner-held':snapshot.phase
+  const ready=phase==='ready' && snapshot.number===generation.current
+  const rows=ready?snapshot.receipt.rows:[], products=ready?snapshot.receipt.products:[]
+  const filtered=useMemo(()=>unitsFiltered(rows,stageFilter,recallOnly),[rows,stageFilter,recallOnly])
   const unitsExportRef = useRef(null)
   unitsExportRef.current = () => ({
     title: 'Danh sách Đơn vị & Lô Truy xuất Nguồn gốc',
@@ -115,139 +172,49 @@ export function TraceUnitsPage() {
     onExcel: () => api.exportTableExcel(unitsExportRef.current()).catch(e => setFlash({ ok: false, text: e.message })),
     onPdf: () => api.exportTablePdf(unitsExportRef.current()).catch(e => setFlash({ ok: false, text: e.message }))
   }, [])
-
-  const pg = usePagination(filtered, 10)
-
-  return (
-    <>
-      <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Đơn vị &amp; Lô truy xuất nguồn gốc</h1>
-        <div className="sp" />
-        <input
-          style={{ maxWidth: 220 }}
-          placeholder="Tìm mã QR, số lô, tên SP…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && load(q)}
-        />
-        <select
-          style={{ maxWidth: 165 }}
-          value={stageFilter}
-          onChange={(e) => { setStageFilter(e.target.value); pg.setPage(1) }}
-        >
-          <option value="">Tất cả giai đoạn</option>
-          {STAGES.map((s) => <option key={s.id} value={String(s.id)}>{s.text}</option>)}
-        </select>
-        <label style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-          <input type="checkbox" checked={recallOnly} onChange={(e) => { setRecallOnly(e.target.checked); pg.setPage(1) }} />
-          Chỉ lô thu hồi
-        </label>
-        <button type="button" className="btn ghost sm" onClick={() => load(q)}>Tìm</button>
-        <button type="button" className="btn ghost sm" onClick={() => setShowBatch(true)} data-testid="btn-open-batch-units">
-          + Sinh hàng loạt Lô/Serial
-        </button>
-        <button type="button" className="btn sm" onClick={() => setShowCreate(true)} data-testid="btn-open-create-unit">
-          + Tạo đơn vị
-        </button>
-      </div>
-
-      <Flash msg={flash} onClose={() => setFlash(null)} />
-
-      <div className="card" style={{ padding: 0 }}>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Mã truy xuất</th>
-                <th>Sản phẩm</th>
-                <th>Số lô</th>
-                <th className="right">Số sự kiện</th>
-                <th>Giai đoạn hiện tại</th>
-                <th>Cảnh báo</th>
-                <th>Ngày tạo</th>
-                <th className="right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pg.pagedRows.map((u) => (
-                <tr key={u.id} className="clickable" onDoubleClick={() => setOpenId(u.id)} onClick={() => setOpenId(u.id)}>
-                  <td className="mono"><b>{u.code}</b></td>
-                  <td>
-                    <b>{u.product}</b>
-                    {u.productCode && <div className="muted mono" style={{ fontSize: 11.5 }}>{u.productCode}</div>}
-                  </td>
-                  <td className="mono">{u.lotNo || '—'}</td>
-                  <td className="right tnum">{u.events}</td>
-                  <td>
-                    {u.lastStage ? (
-                      <Badge text={u.lastStage} css={u.lastStage === 'Đã bán' ? 'success' : 'info'} />
-                    ) : '—'}
-                  </td>
-                  <td>
-                    {u.flagRecall === '1'
-                      ? <Badge text="Thu hồi" css="danger" />
-                      : <Badge text="Bình thường" css="secondary" />}
-                  </td>
-                  <td>{fmtDate(u.createdAt)}</td>
-                  <td className="right" onClick={(e) => e.stopPropagation()}>
-                    <button type="button" className="btn xs ghost" onClick={() => setOpenId(u.id)} style={{ marginRight: 6 }}>
-                      Chi tiết
-                    </button>
-                    <button type="button" className="btn xs gray" onClick={() => nav(`/trace?code=${encodeURIComponent(u.code)}`)}>
-                      Xem QR
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {pg.pagedRows.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="muted center" style={{ padding: 24 }}>
-                    Chưa có đơn vị truy xuất phù hợp.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pg.setPage} onPageSize={pg.setPageSize} />
-      </div>
-
-      {openId && (
-        <UnitDetailDrawer
-          id={openId}
-          onClose={() => setOpenId(null)}
-          onChanged={() => load(q)}
-          onPreviewInternal={(code) => nav(`/trace?code=${encodeURIComponent(code)}`)}
-        />
-      )}
-
-      {showCreate && (
-        <UnitCreateModal
-          products={products}
-          onClose={() => setShowCreate(false)}
-          onSaved={(msg) => {
-            setShowCreate(false)
-            setFlash({ ok: true, text: msg })
-            load(q)
-          }}
-        />
-      )}
-
-      {showBatch && (
-        <BatchUnitsModal
-          products={products}
-          onClose={() => setShowBatch(false)}
-          onSaved={(msg) => {
-            setShowBatch(false)
-            setFlash({ ok: true, text: msg })
-            load(q)
-          }}
-        />
-      )}
-    </>
-  )
+  const pg=usePagination(filtered,10)
+  const pageChange=next=>{if(readyNow()){closeAction();pg.setPage(next)}}
+  const pageSizeChange=next=>{if(readyNow()){closeAction();pg.setPageSize(next)}}
+  const changeStage=value=>{closeAction();setStageFilter(value);pg.setPage(1)}
+  const changeRecall=value=>{closeAction();setRecallOnly(value);pg.setPage(1)}
+  const labels={dirty:['Chưa tra cứu mã này','Nhấn Tìm kiếm để lấy dữ liệu theo mã đang nhập.'],loading:['Đang đọc danh sách','Kết quả cũ được ẩn trong khi chờ phản hồi hiện tại.'],error:['Chưa tải được danh sách','Không dùng kết quả cũ. Thử lại bộ lọc đang nhập.'],forbidden:['Phiên không được phép xem','Kiểm tra quyền truy cập với quản trị viên.'],'owner-held':[unitsDocumentHold==='expired'?'Phiên xem đã hết hạn':'Phiên xem đã thay đổi','Tải lại trang để xác nhận phiên mới.']}
+  return <><section className="tu-workspace" data-units-phase={phase} data-no-row-detail="true" aria-busy={phase==='loading'}>
+    <header className="tu-heading">
+      <div><span className="tu-eyebrow">Truy xuất nguồn gốc GS1</span><h1>Đơn vị &amp; lô truy xuất nguồn gốc</h1><p>Đối chiếu mã truy xuất, sản phẩm, lô hàng và giai đoạn đang ghi nhận.</p></div>
+      <div className="tu-count"><strong>{ready?filtered.length.toLocaleString('vi-VN'):'—'}</strong><span>{ready?'Bản ghi theo bộ lọc':'Chưa có kết quả hiện tại'}</span><span>{ready?`Trong ${rows.length.toLocaleString('vi-VN')} bản ghi nhận được`:''}</span></div>
+    </header>
+    <form className="tu-form" onSubmit={e=>{e.preventDefault();load(qRef.current)}}>
+      <label>Mã cần đối chiếu<input value={q} onChange={e=>changeQuery(e.target.value)} placeholder="Mã QR, số lô, tên SP…" disabled={phase==='owner-held'} /></label>
+      <label>Giai đoạn<select value={stageFilter} onChange={e=>changeStage(e.target.value)} disabled={phase==='owner-held'}><option value="">Tất cả giai đoạn</option>{STAGES.map(s=><option key={s.id} value={String(s.id)}>{s.text}</option>)}</select></label>
+      <label className="tu-recall"><input type="checkbox" checked={recallOnly} onChange={e=>changeRecall(e.target.checked)} disabled={phase==='owner-held'} />Chỉ lô thu hồi</label>
+      <button type="submit" className="tu-search" disabled={phase==='owner-held'||phase==='loading'}>Tìm kiếm</button>
+    </form>
+    <div className="tu-subline" role="status"><span>{ready?<><b>{snapshot.applied?`Mã đã tra: ${snapshot.applied}`:'Không lọc mã'}</b>{stageFilter?' · '+(STAGES.find(s=>String(s.id)===stageFilter)?.text||''):''}{recallOnly?' · Chỉ lô thu hồi':''}</>:<b>Chưa có kết quả cho lần tra hiện tại</b>}</span><span>Tối đa {UNIT_LIMIT} bản ghi mới theo thời điểm tạo; không phải tổng toàn bộ.</span></div>
+    <Flash msg={phase==='owner-held'?null:flash} onClose={()=>setFlash(null)} />
+    {!ready&&<div className="tu-state" role={['error','forbidden','owner-held'].includes(phase)?'alert':'status'}>{phase==='loading'&&<div className="tu-load" aria-hidden="true" />}<h2>{labels[phase]?.[0]}</h2><p>{labels[phase]?.[1]}</p>{phase==='error'&&<button type="button" className="tu-search" onClick={()=>load(qRef.current)}>Thử lại</button>}</div>}
+    {ready&&<>
+      <div className="tu-actions"><button type="button" className="tu-action" onClick={()=>openAction('batch')} data-testid="btn-open-batch-units" disabled={!products.length}>+ Sinh hàng loạt Lô/Serial</button><button type="button" className="tu-search" onClick={()=>openAction('create')} data-testid="btn-open-create-unit" disabled={!products.length}>+ Tạo đơn vị</button></div>
+      {!filtered.length?<div className="tu-state" role="status"><h2>Không có đơn vị phù hợp</h2><p>Thử mã khác hoặc đổi bộ lọc giai đoạn và thu hồi.</p></div>:<>
+        <div className="tu-order"><b>Đơn vị mới trước</b><span>Thứ tự theo phản hồi hiện tại từ hệ thống</span></div>
+        <div className="tu-table-wrap"><table className="tu-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col">Mã truy xuất</th><th scope="col">Sản phẩm</th><th scope="col">Số lô</th><th scope="col">Sự kiện</th><th scope="col">Giai đoạn</th><th scope="col">Cảnh báo / ngày tạo</th><th scope="col">Thao tác</th></tr></thead>
+          <tbody role="rowgroup">{pg.pagedRows.map(u=><tr role="row" key={u.id} className="clickable" data-units-row={u.id} onDoubleClick={()=>openAction('detail',u.id)} onClick={()=>openAction('detail',u.id)}>
+            <td role="cell" data-label="Mã truy xuất"><b>{u.code}</b></td>
+            <td role="cell" data-label="Sản phẩm"><b>{u.product||'—'}</b>{u.productCode&&<span className="tu-secondary">{u.productCode}</span>}</td>
+            <td role="cell" data-label="Số lô">{u.lotNo||'—'}</td>
+            <td role="cell" data-label="Sự kiện">{u.events}</td>
+            <td role="cell" data-label="Giai đoạn">{u.lastStage?<span className="tu-stage">{u.lastStage}</span>:'—'}</td>
+            <td role="cell" data-label="Cảnh báo / ngày tạo"><span className="tu-stage" data-recall={u.flagRecall==='1'}>{u.flagRecall==='1'?'Thu hồi':'Bình thường'}</span><span className="tu-secondary">{fmtDate(u.createdAt)}</span></td>
+            <td role="cell" data-label="Thao tác" onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}><div className="tu-row-actions"><button type="button" className="tu-action" onClick={()=>openAction('detail',u.id)}>Chi tiết</button><button type="button" className="tu-action" onClick={()=>{if(readyNow()&&snapshotRef.current.receipt.rows.some(row=>row.id===u.id))nav(`/trace?code=${encodeURIComponent(u.code)}`)}}>Xem QR</button></div></td>
+          </tr>)}</tbody></table></div>
+        <div className="tu-pager"><label>Số dòng mỗi trang<select aria-label="Số dòng mỗi trang" value={pg.pageSize} onChange={e=>pageSizeChange(Number(e.target.value))}>{[10,15,25,50].map(n=><option key={n} value={n}>{n}</option>)}</select></label><Pagination page={pg.page} pageSize={pg.pageSize} totalCount={pg.totalCount} onPage={pageChange} /></div>
+      </>}
+    </>}
+  </section>
+    {ready&&action?.kind==='detail'&&<UnitDetailDrawer key={action.token} id={action.id} onClose={()=>closeAction(action)} onChanged={()=>{if(currentAction(action))load(q)}} onPreviewInternal={code=>{if(currentAction(action))nav(`/trace?code=${encodeURIComponent(code)}`)}} />}
+    {ready&&action?.kind==='create'&&<UnitCreateModal key={action.token} products={products} onClose={()=>closeAction(action)} onSaved={msg=>{if(!currentAction(action))return;closeAction(action);setFlash({ok:true,text:msg});load(q)}} />}
+    {ready&&action?.kind==='batch'&&<BatchUnitsModal key={action.token} products={products} onClose={()=>closeAction(action)} onSaved={msg=>{if(!currentAction(action))return;closeAction(action);setFlash({ok:true,text:msg});load(q)}} />}
+  </>
 }
-
 function UnitCreateModal({ products, initialProduct, onClose, onSaved }) {
   const [pickedProd, setPickedProd] = useState(() => initialProduct || products[0] || null)
   const [showPicker, setShowPicker] = useState(false)

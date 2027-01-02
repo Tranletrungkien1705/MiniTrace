@@ -49,6 +49,8 @@ export const api = {
   importTraceUnits: (rows) => req('/api/import/units', { method: 'POST', body: rows }),
 
   units: (q) => req(`${v1}/units${qs({ q })}`),
+  unitsWorkspace: (q, signal) => req(`${v1}/units${qs({ q })}`, { signal, cache: 'no-store', redirect: 'error', _vcRefreshRetried: true }),
+  unitsWorkspaceProducts: signal => req(`${v1}/products`, { signal, cache: 'no-store', redirect: 'error', _vcRefreshRetried: true }),
   unit: (id) => req(`${v1}/units/${id}`),
   createUnit: (b) => req(`${v1}/units`, { method: 'POST', body: b }),
   createUnitsBatch: (b) => req(`${v1}/units/batch`, { method: 'POST', body: b }),
