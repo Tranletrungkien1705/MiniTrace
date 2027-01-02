@@ -43,9 +43,10 @@ function HistoryLedger() {
     setSnapshot({ phase })
   }
   const change = next => {
+    if (documentHold) return
     draftRef.current = next
     setDraft(next)
-    if (!documentHold) invalidate('dirty')
+    invalidate('dirty')
   }
   const load = async event => {
     event?.preventDefault()
@@ -74,7 +75,7 @@ function HistoryLedger() {
   }
   useLayoutEffect(() => {
     alive.current = true
-    const onHold = () => invalidate('owner-held')
+    const onHold = () => { draftRef.current = initialDraft; setDraft(initialDraft); invalidate('owner-held') }
     const onHidden = () => { if (document.hidden && !documentHold) invalidate('dirty') }
     holdListeners.add(onHold)
     document.addEventListener('visibilitychange', onHidden)
