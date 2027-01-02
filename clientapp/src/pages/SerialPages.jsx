@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { api } from '../api'
 import { Badge, DetailDrawer, ExportButtons, Field, Flash, Pagination, PickerInput, PickerModal, usePagination, ROW, openRowDetail } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
+import SerialHistoryPage from './SerialHistoryPage.jsx'
 
 export function SerialBalancePage() {
   const nav = useNavigate()
@@ -426,20 +427,24 @@ const SCAN_MODES = [
   }
 ]
 
-export function SerialScanWorkspacePage() {
+export function SerialScanWorkspacePage({ historySession }) {
   const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlMode = searchParams.get('mode') || 'part-box-can'
   const [mode, setMode] = useState(SCAN_MODES.some((m) => m.id === urlMode) ? urlMode : 'part-box-can')
+  const historyActive = urlMode === 'history'
+  const showScan = !historyActive && mode !== 'history'
+  const historyTabs = useRef(null)
+  useEffect(() => {
+    const rail = historyTabs.current, active = rail?.querySelector('[aria-current="page"]')
+    if (historyActive && active) rail.scrollLeft = Math.max(0, active.offsetLeft - 4)
+  }, [historyActive])
   const [rawText, setRawText] = useState('')
   const [userBox, setUserBox] = useState('kcs01')
   const [userCan, setUserCan] = useState('kcs01')
   const [userKCS, setUserKCS] = useState('kcs01')
   const [rows, setRows] = useState([])
   const [scanFilter, setScanFilter] = useState('')
-  const [historyRows, setHistoryRows] = useState([])
-  const [historyQ, setHistoryQ] = useState('')
-  const [historyFlow, setHistoryFlow] = useState('')
   const [summary, setSummary] = useState(null)
   const [detailRow, setDetailRow] = useState(null)
   const [flash, setFlash] = useState(null)
@@ -447,21 +452,12 @@ export function SerialScanWorkspacePage() {
 
   const curMode = SCAN_MODES.find((m) => m.id === mode) || SCAN_MODES[0]
 
-  const loadHistory = async (flow = historyFlow, q = historyQ) => {
-    try {
-      const r = await api.serialMapHistory({ flowCode: flow, q })
-      setHistoryRows(r.data?.items || [])
-    } catch (e) {
-      setFlash({ ok: false, text: e.message })
-    }
-  }
-
   useEffect(() => {
     const valid = SCAN_MODES.some((m) => m.id === urlMode) ? urlMode : 'part-box-can'
     setMode(valid)
     setRows([])
     setSummary(null)
-    if (valid === 'history') loadHistory()
+    if (valid === 'history') setDetailRow(null)
   }, [urlMode])
 
   const changeMode = (id) => {
@@ -470,7 +466,7 @@ export function SerialScanWorkspacePage() {
     setRows([])
     setSummary(null)
     setFlash(null)
-    if (id === 'history') loadHistory()
+    if (id === 'history') setDetailRow(null)
   }
 
   const filteredScanRows = useMemo(() => {
@@ -479,7 +475,6 @@ export function SerialScanWorkspacePage() {
     return rows.filter((r) => [r.partCode, r.serialNo_Actual, r.boxNo, r.canNo, r.agentCode, r.errMapCode].some((v) => String(v || '').toLowerCase().includes(t)))
   }, [rows, scanFilter])
   const pgScan = usePagination(filteredScanRows, 12)
-  const pgHist = usePagination(historyRows, 15)
 
   const fillSample = async () => {
     try {
@@ -578,33 +573,30 @@ export function SerialScanWorkspacePage() {
     }
   }
 
+  const Root = historyActive ? 'div' : React.Fragment
   return (
-    <>
+    <Root {...(historyActive ? { className: 'trace-history-route' } : {})}>
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Bàn quét ghép Serial · Hộp · Thùng · Xuất kho</h1>
         <div className="sp" />
-        <ExportButtons
+        {showScan && <ExportButtons
           onError={(text) => setFlash({ ok: false, text })}
-          getPayload={() => mode === 'history' ? ({
-            title: 'Lịch sử Quét & Ghép Serial',
-            fileName: 'MiniTrace-SerialMapHistory',
-            headers: ['Luồng', 'Màn hình', 'Chứng từ', 'Kho', 'Mã SP', 'Serial', 'Mã Hộp', 'Mã Thùng', 'Đại lý', 'Người thực hiện'],
-            rows: historyRows.map((h) => [h.flowCode, h.screenName, h.docNo || '', h.invCode, h.partCode || '', h.serialNo_Actual || '', h.boxNo || '', h.canNo || '', h.agentCode || '', h.actor])
-          }) : ({
+          getPayload={() => ({
             title: `Kết quả quét: ${curMode.label}`,
             fileName: `MiniTrace-${mode}`,
             headers: ['#', 'Mã SP', 'Serial', 'Mã Hộp', 'Mã Thùng', 'Đại lý / Kho', 'Trạng thái', 'Lỗi'],
             rows: filteredScanRows.map((r, i) => [r.idx ?? i + 1, r.partCode || '', r.serialNo_Actual || '', r.boxNo || '', r.canNo || '', r.agentCode || r.invCode || '', r.inputStatus === '1' ? 'Hợp lệ' : 'Lỗi', r.errMapCode || 'OK'])
           })}
-        />
+        />}
       </div>
 
-      <div className="tabs">
+      <div className="tabs" ref={historyActive ? historyTabs : undefined}>
         {SCAN_MODES.map((m) => (
           <button
             key={m.id}
             type="button"
-            className={`tab-btn ${mode === m.id ? 'active' : ''}`}
+            className={`tab-btn ${(historyActive ? m.id === 'history' : mode === m.id) ? 'active' : ''}`}
+            aria-current={historyActive && m.id === 'history' ? 'page' : undefined}
             onClick={() => changeMode(m.id)}
           >
             {m.label}
@@ -612,51 +604,9 @@ export function SerialScanWorkspacePage() {
         ))}
       </div>
 
-      <Flash msg={flash} onClose={() => setFlash(null)} />
+      {showScan && <Flash msg={flash} onClose={() => setFlash(null)} />}
 
-      {mode === 'history' ? (
-        <div className="card" style={{ padding: 0 }}>
-          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input style={{ maxWidth: 240 }} placeholder="Tìm serial, hộp, thùng, SP, phiếu…" value={historyQ} onChange={(e) => setHistoryQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadHistory(historyFlow, historyQ)} />
-            <select style={{ maxWidth: 220 }} value={historyFlow} onChange={(e) => { setHistoryFlow(e.target.value); loadHistory(e.target.value, historyQ) }}>
-              <option value="">Tất cả luồng ghép</option>
-              <option value="SerialNoPartBoxCan">SerialNoPartBoxCan</option>
-              <option value="SerialNoBoxPartCode">SerialNoBoxPartCode</option>
-              <option value="SerialNoCanNoPartCode">SerialNoCanNoPartCode</option>
-              <option value="BoxNoCanNo">BoxNoCanNo</option>
-              <option value="SerialNoCanNo">SerialNoCanNo</option>
-              <option value="SerialNoPartCode">SerialNoPartCode</option>
-              <option value="CanNoAgentCode">CanNoAgentCode</option>
-              <option value="CanNoAgentCodeSV">CanNoAgentCodeSV</option>
-              <option value="CanNoAgentCodeDC">CanNoAgentCodeDC</option>
-              <option value="CanBoxReplace">CanBoxReplace</option>
-            </select>
-            <button type="button" className="btn ghost sm" onClick={() => loadHistory(historyFlow, historyQ)}>Tìm kiếm</button>
-          </div>
-          <div className="table-scroll">
-            <table>
-              <thead><tr><th>Luồng</th><th>Màn hình</th><th>Chứng từ</th><th>Kho</th><th>Mã SP</th><th>Serial</th><th>Hộp / Thùng</th><th>Đại lý</th><th>Người thao tác</th></tr></thead>
-              <tbody>
-                {pgHist.pagedRows.map((h) => (
-                  <tr key={h.id} {...ROW}>
-                    <td className="mono"><b>{h.flowCode}</b></td>
-                    <td className="mono" style={{ fontSize: 12 }}>{h.screenName}</td>
-                    <td className="mono">{h.docNo || '—'}</td>
-                    <td className="mono">{h.invCode}</td>
-                    <td className="mono">{h.partCode || '—'}</td>
-                    <td className="mono" style={{ maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={h.serialNo_Actual || ''}>{h.serialNo_Actual || '—'}</td>
-                    <td className="mono">{[h.boxNo, h.canNo].filter(Boolean).join(' / ') || '—'}</td>
-                    <td className="mono">{h.agentCode || '—'}</td>
-                    <td>{h.actor}</td>
-                  </tr>
-                ))}
-                {pgHist.pagedRows.length === 0 && <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Chưa có lịch sử quét ghép phù hợp.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-          <Pagination page={pgHist.page} pageSize={pgHist.pageSize} totalCount={pgHist.totalCount} onPage={pgHist.setPage} />
-        </div>
-      ) : (
+      {historyActive ? <SerialHistoryPage session={historySession} /> : showScan && (
         <>
           <div className="card">
         <div className="card-header-row">
@@ -759,7 +709,7 @@ export function SerialScanWorkspacePage() {
         </>
       )}
 
-      {detailRow && (
+      {showScan && detailRow && (
         <DetailDrawer
           title="Chi tiết Dòng Quét Ghép"
           subtitle={`Quy trình: ${curMode.label}`}
@@ -794,7 +744,7 @@ export function SerialScanWorkspacePage() {
           </dl>
         </DetailDrawer>
       )}
-    </>
+    </Root>
   )
 }
 

@@ -298,8 +298,8 @@ function Layout({ currentUser, ssoSession, ssoError, onDismissSsoError, onLogout
   )
 
   // Màn hình không phải dạng bảng/báo cáo: tuyệt đẹp KHÔNG hiển thị nút xuất.
-  const NO_EXPORT_PATHS = ['/login', '/sys-admin', '/sys-group', '/khuyen-mai', '/contact', '/pin-verify', '/trace', '/recalls', '/', '/serial-scan', '/can-box-replace']
-  const exportAllowed = !NO_EXPORT_PATHS.includes(location.pathname)
+  const NO_EXPORT_PATHS = ['/login', '/sys-admin', '/sys-group', '/khuyen-mai', '/contact', '/pin-verify', '/trace', '/recalls', '/', '/serial-scan', '/serial-scan/', '/can-box-replace']
+  const exportAllowed = !NO_EXPORT_PATHS.includes(location.pathname) && !/^\/serial-scan\/*$/i.test(location.pathname)
   const excelFn = exportAllowed ? (exportConfig?.onExportExcel || exportConfig?.onExcel) : null
   const pdfFn = exportAllowed ? (exportConfig?.onExportPdf || exportConfig?.onPdf) : null
 
@@ -657,7 +657,7 @@ export default function App() {
           <Route path="pallets/:sscc" element={<PalletDetailPage />} />
           <Route path="pin-verify" element={<BrandPinPage />} />
           <Route path="serial-balance" element={<SerialBalancePage />} />
-          <Route path="serial-scan" element={<SerialScanWorkspacePage />} />
+          <Route path="serial-scan" element={<SerialScanWorkspacePage historySession={ssoSession} />} />
           <Route path="can-box-replace" element={<CanBoxReplacePage />} />
           <Route path="secrets-boxes" element={<SecretsAndBoxesPage />} />
           <Route path="inv-in" element={<InvInFGPage />} />

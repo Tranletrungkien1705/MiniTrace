@@ -85,7 +85,7 @@ export const api = {
   parseCanBoxReplace: (b) => req(`${v1}/serial-balance/parse-can-box-replace`, { method: 'POST', body: b }),
   saveCanBoxReplace: (b) => req(`${v1}/serial-balance/can-box-replace`, { method: 'POST', body: b }),
   replaceLogs: () => req(`${v1}/serial-balance/replace-logs`),
-  serialMapHistory: (params) => req(`${v1}/serial-balance/map-history${qs(params)}`),
+  serialMapHistory: (params, signal) => req(`${v1}/serial-balance/map-history${qs(params)}`, { signal, cache: 'no-store', redirect: 'error', _vcRefreshRetried: true }),
 
   // Secrets, Boxes, CanDlcs, ErrMaps
   invSecrets: (q) => req(`${v1}/inv/secrets${qs({ q })}`),
